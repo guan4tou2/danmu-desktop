@@ -260,6 +260,7 @@ Coverage: `make coverage` (HTML report at `server/htmlcov/index.html`).
 | Document | What it covers |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Project layout, how a message travels, where state lives |
+| [User needs and workflows](docs/product/user-flows.md) | Audience, host and display tasks, UX gaps and acceptance scenarios |
 | [docs/FEATURES.md](docs/FEATURES.md) | Feature inventory, admin route map, persistence map |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Docker, HTTPS modes, VPS deployment, upgrades |
 | [server/PLUGIN_GUIDE.md](server/PLUGIN_GUIDE.md) | Writing server plugins |

@@ -1,56 +1,36 @@
-# Docs Overview / 文件索引
+# 專案文件索引
 
-This folder contains project reference material. Prefer the current source-of-truth files below before reading dated handoff notes.
+第一次架設請從[快速開始](wiki/Quick-Start.md)進入。修改產品前，先區分要查的是使用者任務、介面規範，還是程式實際的資料流。
 
-## Current Sources Of Truth
+## 依工作找文件
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — project layout, runtime data flow, where each concern lives.
-- [wiki/](wiki/Home.md) — user manual (繁體中文), screenshot-led: quick start, host guide, audience, FAQ. Written in GitHub-wiki layout (`Home.md`, `_Sidebar.md`, `images/`); to publish, copy the folder's contents into the `danmu-desktop.wiki` repository. It is wiki source, not a repository-browsable guide: links between its pages are wiki page names (`Quick-Start`, not `Quick-Start.md`) and resolve only once published. In the repository, open the pages directly: [Quick-Start](wiki/Quick-Start.md) · [Host-Guide](wiki/Host-Guide.md) · [Audience](wiki/Audience.md) · [FAQ](wiki/FAQ.md).
-- [FEATURES.md](FEATURES.md) — canonical feature inventory, product boundaries, admin route map, and vocabulary guardrails.
-- [../DESIGN.md](../DESIGN.md) — high-level design-system notes. Runtime tokens and contract tests are authoritative when they disagree.
-- [designs/README.md](designs/README.md) — how to read design drafts, historical handoffs, and prototype files.
-- [../DEPLOYMENT.md](../DEPLOYMENT.md) — Docker, HTTPS, and VPS deployment guide.
-- [IMPROVEMENTS.md](IMPROVEMENTS.md) — implemented and planned enhancements.
-- [../CHANGELOG.md](../CHANGELOG.md) — per-version release notes.
-- [../TODOS.md](../TODOS.md) — open and deferred work.
-- [../server/PLUGIN_GUIDE.md](../server/PLUGIN_GUIDE.md) — writing server plugins.
-- [../slido-extension/README.md](../slido-extension/README.md) — Chrome extension that turns Slido questions into danmu.
-- [agent-ops/](agent-ops/README.md) — operating rules for AI coding sessions (harness pitfalls, model dispatch, judgment rubrics, delegation templates, maintenance protocol). Not product documentation.
+| 我想做什麼 | 從哪裡開始 |
+|---|---|
+| 辦活動、投影、邀請觀眾 | [快速開始](wiki/Quick-Start.md) · [主持人指南](wiki/Host-Guide.md) · [觀眾指南](wiki/Audience.md) · [常見問題](wiki/FAQ.md) |
+| 分析角色需求、操作步驟或 UX 問題 | [使用需求與操作流程](product/user-flows.md) |
+| 查某個後端操作有沒有按鈕、設定存在哪裡 | [後端能力與前端入口對照](product/backend-ui-coverage.md) |
+| 查功能邊界、後台路由、資料保存 | [功能清單](FEATURES.md) · [架構與目錄](ARCHITECTURE.md) |
+| 設計或審查畫面、狀態、用語 | [DESIGN.md](../DESIGN.md) |
+| 部署、設定 HTTPS、維運 | [部署指南](../DEPLOYMENT.md) · [後端說明](../server/README.md) |
+| 開發、測試、整合 | [貢獻指南](../CONTRIBUTING.md) · [插件指南](../server/PLUGIN_GUIDE.md) · [Slido 擴充功能](../slido-extension/README.md) |
+| 查某項改動是否已發行、還有哪些待辦 | [CHANGELOG](../CHANGELOG.md) · [TODOS](../TODOS.md) |
 
-## Implementation Contracts
+## 文件放在哪裡
 
-Use these tests as the living UI/design contracts:
+| 位置 | 收錄內容 | 維護方式 |
+|---|---|---|
+| 根目錄 | 雙語 README、設計規範、部署、貢獻、版本紀錄、待辦 | 保持對外入口穩定。跨端 UI 規則統一更新在 DESIGN.md。 |
+| [product/](product/user-flows.md) | 使用情境、跨角色流程、UX 分析與驗收 | 描述現況時指到程式或手冊，建議另列。 |
+| [wiki/](wiki/Home.md) | 面向主持人與觀眾的圖文操作手冊 | 保留 GitHub Wiki 的頁名、側欄與圖片結構。Wiki 內部連結使用頁名，在儲存庫閱讀可用上表的直接連結。 |
+| [ARCHITECTURE.md](ARCHITECTURE.md)、[FEATURES.md](FEATURES.md) | 程式目錄、訊息流、功能與產品邊界 | 行為變更時更新對應章節。 |
+| [plans/](plans/) | 有日期的實作規劃與待決事項 | 記錄適用版本及進度；已發行項目以版本紀錄查證。 |
+| [designs/](designs/README.md)、[設計交接稿](../.design-sync/specs/README.md) | 原型、視覺提案、交接與決策背景 | 保留當時語境；採用的規則寫回 DESIGN.md。 |
+| [audits/](audits/)、[perf/](perf/)、[releases/](releases/) | 稽核報告、效能基準、發版驗證 | 保留日期、版本與驗證條件。 |
+| [archive/](archive/)、[superpowers/](superpowers/) | 舊版整理紀錄、早期規格與計畫 | 供追溯，現行說明回到上方任務入口。 |
+| [agent-ops/](agent-ops/README.md) | 本專案的代理協作與維護流程 | 涉及產品介面時連到共用設計規範。 |
 
-- [../danmu-desktop/tests/design-style-contract.test.js](../danmu-desktop/tests/design-style-contract.test.js)
-- [../danmu-desktop/tests/admin-layout-compact.test.js](../danmu-desktop/tests/admin-layout-compact.test.js)
-- [../danmu-desktop/tests/design-mirror-desktop.test.js](../danmu-desktop/tests/design-mirror-desktop.test.js)
+### 保留原路徑的歷史文件
 
-Runtime styling lives in:
+五月的[後端盤點](backend-prep-2026-05-04.md)、[工程計畫](engineering-plan-2026-05-04.md)、[設計 v2 待辦](design-v2-backlog.md)以及[早期改善紀錄](IMPROVEMENTS.md)仍供舊引用查閱。目前追蹤中的工作見 [TODOS](../TODOS.md) 與[後續工作規劃](plans/2026-11-15-next-steps.md)。
 
-- [../shared/tokens.css](../shared/tokens.css)
-- [../shared/danmu-effects.js](../shared/danmu-effects.js) and [../shared/particle-bg.js](../shared/particle-bg.js) — shared effect and background scripts (not styling, listed for completeness)
-- [../server/static/css/viewer-v2.css](../server/static/css/viewer-v2.css)
-- [../server/static/css/style.css](../server/static/css/style.css)
-
-## Historical / Reference Docs
-
-- [designs/](designs/) — dated design briefs and prototype handoffs. Many mention old names such as `admin-v2-*` or user-facing "Overlay"; treat those as historical unless the design README says otherwise.
-- [plans/](plans/) — dated implementation plans. The latest is [plans/2026-11-15-next-steps.md](plans/2026-11-15-next-steps.md) (planning document for the work after 5.12.0, no implementation).
-- [superpowers/](superpowers/) — earlier plans and specs (`plans/`, `specs/`, April–July 2026).
-- [perf/](perf/) — performance baselines ([baseline-v4.6.1.md](perf/baseline-v4.6.1.md)).
-- [releases/](releases/) — per-release notes and smoke-test records ([v5.3.1.md](releases/v5.3.1.md), [windows-ui-overlay-smoke.md](releases/windows-ui-overlay-smoke.md)).
-- [audits/](audits/) — past audit reports.
-- [archive/](archive/) — legacy fix logs and simplification notes.
-- [release-readiness-5.1.0.md](release-readiness-5.1.0.md) — historical release checklist.
-- [backend-prep-2026-05-04.md](backend-prep-2026-05-04.md) and [engineering-plan-2026-05-04.md](engineering-plan-2026-05-04.md) — May 2026 planning notes for the P0-0 admin IA migration (endpoint audit and engineering plan).
-- [color-system-v2-proposal.md](color-system-v2-proposal.md) and [design-v2-backlog.md](design-v2-backlog.md) — colour-system proposal (2026-07-24, marked as a proposal awaiting a decision) and the design v2 backlog.
-- [pentest_dynamic_https_2026-03-07.md](pentest_dynamic_https_2026-03-07.md) — dynamic penetration verification of the `https` compose profile (March 2026).
-
-## Vocabulary
-
-- User-facing display surface: **Desktop**.
-- Technical route/API compatibility name: `/overlay`, `overlay_status`, overlay CSS/JS internals may remain.
-- Shared admin UI primitives: `admin-ui-*`.
-- Legacy production names such as `admin-v2-*` should not appear in runtime code.
-
-If you add new guides, list them here so contributors can find them quickly.
+已歸位的歷史文件包括[色彩提案](designs/color-system-v2-proposal.md)、[5.1.0 發版檢查](releases/release-readiness-5.1.0.md)及[HTTPS 部署稽核](audits/pentest_dynamic_https_2026-03-07.md)。

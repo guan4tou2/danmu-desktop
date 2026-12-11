@@ -240,11 +240,14 @@ def fire_effect(name):
     try:
         # forward_to_ws_server skips its broadcast-gate logic for non-danmu
         # payloads (no "text" key), so this hits overlay even in STANDBY.
-        messaging.forward_to_ws_server(payload)
+        result = messaging.forward_to_ws_server(payload)
+        if result.get("status") != "sent":
+            return _json_response({"error": "Effect broadcast failed"}, 503)
     except Exception as exc:
         current_app.logger.warning(
             "effect_pulse overlay forward failed: %s", sanitize_log_string(str(exc))
         )
+        return _json_response({"error": "Effect broadcast failed"}, 503)
 
     current_app.logger.info(
         "Effect fired: %s (target=%s duration=%dms)",

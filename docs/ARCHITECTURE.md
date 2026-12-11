@@ -1,6 +1,6 @@
 # Architecture / 專案架構
 
-> Status: 5.13.1 · last reviewed 2026-11-19.
+> Status: 5.14.0 · last reviewed 2026-12-11.
 > Scope: where things live and how a message travels. For the feature
 > inventory see [FEATURES.md](FEATURES.md); for deployment see
 > [../DEPLOYMENT.md](../DEPLOYMENT.md).
@@ -64,6 +64,15 @@ display surfaces use) and `particle-bg.js`.
 ├── setup.sh                 interactive setup: init, check, gen-secret
 └── Makefile                 `make help` lists every target
 ```
+
+### Find the implementation for an operator task
+
+| Task | Entry point | Follow the action |
+|---|---|---|
+| Compose and send | [Viewer template](../server/templates/index.html) | [Send button, polling and draft state](../server/static/js/main.js) → [public API](../server/routes/api.py) |
+| Moderate held messages | [Moderation queue UI](../server/static/js/admin-modqueue.js) | [Admin routes](../server/routes/admin/modqueue.py) → [queue decisions](../server/services/mod_queue.py) → [message forwarding](../server/services/messaging.py) |
+| Connect a projector | [Desktop control window](../danmu-desktop/index.html) | [Connection controls](../danmu-desktop/renderer-modules/ws-manager.js) → [projection window](../danmu-desktop/child.html) and its [WebSocket client](../danmu-desktop/renderer-modules/overlay-ws.js) |
+| Trace a delivery | [Server-side delivery tracker](../server/services/delivery_tracking.py) | Compare the message's recorded status with the display acknowledgement. See [event-day workflows](product/user-flows.md) for the operator-facing checks. |
 
 ## How a message travels
 
@@ -154,6 +163,7 @@ order of scripts is
 | `server/static/locales/*/translation.json` | `cd server && npm run build:i18n` | `server/static/js/i18n*.js` |
 | `danmu-desktop/locales/*/translation.json` | `cd danmu-desktop && npm run build:i18n` | `danmu-desktop/i18n.js` |
 | Tailwind classes in server templates/scripts | `cd server && npm run build:css` | `server/static/css/tailwind.css` |
+| Viewer base styles drawn from server CSS | `cd server && npm run build:viewer-css` | `server/static/css/viewer-base.css` |
 | Electron sources | `cd danmu-desktop && npx webpack` | `danmu-desktop/dist/` (not committed) |
 
 The two i18n generators are independent; CI checks both.

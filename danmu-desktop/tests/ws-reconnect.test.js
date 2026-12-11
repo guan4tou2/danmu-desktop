@@ -107,9 +107,11 @@ function startClient(MockWS) {
 
 describe("WebSocket reconnection logic", () => {
   let MockWS;
+  let eventListeners;
 
   beforeEach(() => {
     jest.useFakeTimers();
+    eventListeners = jest.spyOn(document, "addEventListener");
     MockWS = createMockWebSocketClass();
     makeStatusTracker();
     // Reset document visibility to 'visible' default
@@ -120,6 +122,10 @@ describe("WebSocket reconnection logic", () => {
   });
 
   afterEach(() => {
+    for (const [type, handler] of eventListeners.mock.calls) {
+      if (type === "visibilitychange") document.removeEventListener(type, handler);
+    }
+    jest.restoreAllMocks();
     jest.useRealTimers();
     delete global.WebSocket;
   });
@@ -188,6 +194,69 @@ describe("WebSocket reconnection logic", () => {
 
     // A second WebSocket should have been created
     expect(MockWS.instances.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("becoming visible leaves an in-progress handshake alone", () => {
+    startClient(MockWS);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(MockWS.instances).toHaveLength(1);
+    expect(MockWS.instances[0].readyState).toBe(MockWS.CONNECTING);
+  });
+
+  test("becoming visible waits for the closing socket's close event", () => {
+    startClient(MockWS);
+    const original = MockWS.instances[0];
+    original.simulateOpen();
+    original.readyState = MockWS.CLOSING;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(MockWS.instances).toHaveLength(1);
+  });
+
+  test("becoming visible retries once and keeps a quickly restored connection online", () => {
+    const statusCalls = makeStatusTracker();
+    startClient(MockWS);
+    MockWS.instances[0].simulateOpen();
+    jest.advanceTimersByTime(300);
+    MockWS.instances[0].simulateClose(1006);
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(MockWS.instances).toHaveLength(2);
+    const replacement = MockWS.instances[1];
+    replacement.simulateOpen();
+    jest.advanceTimersByTime(5000);
+
+    expect(MockWS.instances).toHaveLength(2);
+    expect(replacement.readyState).toBe(MockWS.OPEN);
+    expect(statusCalls.at(-1).status).toBe("connected");
+  });
+
+  test("becoming visible after a policy rejection does not restart the connection", () => {
+    startClient(MockWS);
+    MockWS.instances[0].simulateOpen();
+    MockWS.instances[0].simulateClose(1008);
+    document.dispatchEvent(new Event("visibilitychange"));
+    jest.advanceTimersByTime(5000);
+    expect(MockWS.instances).toHaveLength(1);
+  });
+
+  test.each([0, 10])("recovers on visibility after network failure ends %i automatic retries", (retries) => {
+    const statusCalls = makeStatusTracker();
+    startClient(MockWS);
+    if (retries > 0) MockWS.instances[0].simulateOpen();
+    for (let attempt = 0; attempt < retries; attempt++) {
+      MockWS.instances.at(-1).simulateClose(1006);
+      jest.advanceTimersByTime(40000);
+    }
+    MockWS.instances.at(-1).simulateClose(1006);
+    jest.advanceTimersByTime(40000);
+    expect(MockWS.instances).toHaveLength(retries + 1);
+    expect(statusCalls.at(-1).status).toBe("connection-failed");
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(MockWS.instances).toHaveLength(retries + 2);
+    MockWS.instances.at(-1).simulateOpen();
+    jest.advanceTimersByTime(300);
+    expect(statusCalls.at(-1).status).toBe("connected");
   });
 
   // -------------------------------------------------------------------------
@@ -261,38 +330,17 @@ describe("WebSocket reconnection logic", () => {
   // 7. Exponential backoff — delays grow with each attempt
   // -------------------------------------------------------------------------
   test("exponential backoff: reconnect delay grows with each attempt", () => {
+    jest.spyOn(Math, "random").mockReturnValue(0.5); // no jitter
     startClient(MockWS);
     MockWS.instances[0].simulateOpen();
 
-    const reconnectTimes = [];
-    let lastInstanceCount = MockWS.instances.length;
-
-    // Simulate 4 consecutive failures after each reconnect
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const ws = MockWS.instances[MockWS.instances.length - 1];
-      ws.simulateClose(1006);
-
-      // Find the delay by advancing time until a new instance is created
-      let elapsed = 0;
-      while (MockWS.instances.length === lastInstanceCount && elapsed < 40000) {
-        jest.advanceTimersByTime(500);
-        elapsed += 500;
-      }
-      reconnectTimes.push(elapsed);
-      lastInstanceCount = MockWS.instances.length;
-
-      // Connect succeeds so we can trigger another disconnect
-      const newWs = MockWS.instances[MockWS.instances.length - 1];
-      if (newWs && newWs !== ws) {
-        newWs.simulateOpen();
-      }
+    for (const delay of [3000, 6000, 12000, 24000, 30000, 30000]) {
+      const count = MockWS.instances.length;
+      MockWS.instances.at(-1).simulateClose(1006);
+      jest.advanceTimersByTime(delay - 1);
+      expect(MockWS.instances).toHaveLength(count);
+      jest.advanceTimersByTime(1);
+      expect(MockWS.instances).toHaveLength(count + 1);
     }
-
-    // Delays should generally increase (with ±20% jitter, at least 1 of 4 should grow)
-    let growthCount = 0;
-    for (let i = 1; i < reconnectTimes.length; i++) {
-      if (reconnectTimes[i] >= reconnectTimes[i - 1]) growthCount++;
-    }
-    expect(growthCount).toBeGreaterThanOrEqual(1);
   });
 });

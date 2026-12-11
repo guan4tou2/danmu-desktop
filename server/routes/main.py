@@ -13,7 +13,7 @@ from flask import (
 )
 
 from ..config import save_runtime_hash
-from ..services import danmu_style
+from ..services import danmu_style, event_logo
 from ..services.admin_session import start_admin_session
 from ..services.security import (
     hash_password,
@@ -44,12 +44,18 @@ def poll_media(rel_path: str):
     return _safe_send_poll_media(rel_path)
 
 
+@main_bp.route("/event-logo")
+def audience_logo():
+    return event_logo.serve()
+
+
 @main_bp.route("/")
 def index():
     options = get_options()
     defaults = danmu_style.effective_defaults(options)
     return render_template(
         "index.html",
+        has_event_logo=event_logo.current() is not None,
         options=options,
         color_presets=DEFAULT_COLOR_PRESETS,
         color_palette=get_color_palette(options),

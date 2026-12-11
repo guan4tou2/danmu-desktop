@@ -802,6 +802,9 @@ button:disabled,
   opacity: 0.7;
 }
 
+.admin-vt-logo-actions[hidden] { display: none; }
+.admin-vt-logo-drop:focus-within { outline: 2px solid var(--color-primary); }
+
 .admin-vt-logo-actions {
   display: flex;
   gap: var(--space-1);
@@ -2508,6 +2511,7 @@ button:disabled,
 }
 .hud-effect-card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
 }
@@ -6251,6 +6255,7 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   flex-wrap: wrap;
 }
 .admin-mq__health { color: var(--color-ink-success); }
+.admin-mq__health.is-stale { color: var(--color-ink-warning); }
 
 @media (max-width: 1100px) {
   .admin-mq__body { flex-direction: column; }
@@ -14179,6 +14184,8 @@ body.is-light .admin-login-wordmark.is-on-light,
   transition: border-color var(--motion-fast) ease;
 }
 
+
+.admin-stickers-tile label, .admin-stickers-tile select { max-width: 100%; }
 
 .admin-stickers-tile:hover {
   border-color: var(--color-primary);

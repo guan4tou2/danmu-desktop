@@ -42,7 +42,7 @@
 ## 設計系統 / Design System
 - 單一來源：[`DESIGN.md`](./DESIGN.md) 涵蓋品牌定位、色彩、字型、間距、動效、無障礙、語氣
 - 設計 tokens 於 `shared/tokens.css`（server 與 Electron 兩邊共用，build 時自動同步）
-- 字型：Bebas Neue（hero display only）+ Noto Sans 家族（Latin/TC/JP/KR）+ JetBrains Mono
+- 字型跟隨 DESIGN.md 的語意 token；實際字族與各平台 fallback 定義在 shared/tokens.css。
 - 新色、新間距、新字級 **先加 token**，不要硬寫 hex / rem
 - CSS token 防回歸有 CI lint 把關：`make lint-css`（= `node scripts/check-css-tokens.mjs`，對照
   `scripts/css-token-baseline.json`）。CSS 檔新增裸 hex 色碼會讓 `.github/workflows/test.yml` 失敗。

@@ -7,8 +7,8 @@
  * themes); shows up under the top-level Viewer route.
  *
  * Mirrors prototype admin-viewer-theme.jsx. Client-side state via
- * localStorage(danmu.viewerTheme.v1); backend persistence pending
- * (backlog P0-2).
+ * localStorage(danmu.viewerTheme.v1); published logos use /admin/logo
+ * for shared audience branding.
  *
  * Renders into #settings-grid on `admin-panel-rendered`. Fully
  * self-contained: PRESETS / WCAG helpers / event wiring all here.
@@ -108,9 +108,10 @@
               <label class="admin-vt-logo-drop" data-vt-logo-drop>
                 <span class="hint-empty">${ServerI18n.t("viewerThemeLogoDropHint")}<br><small>${ServerI18n.t("viewerThemeLogoDropHintSmall")}</small></span>
                 <img class="hint-preview" hidden data-vt-logo-preview alt="logo" />
-                <input type="file" accept="image/png,image/jpeg" hidden data-vt-logo-input />
+                <input type="file" accept="image/png,image/jpeg" class="sr-only" data-vt-logo-input />
               </label>
               <div class="admin-vt-logo-actions" hidden data-vt-logo-actions>
+                <button type="button" data-vt-logo-publish>${ServerI18n.t("publishEventLogo")}</button>
                 <button type="button" data-vt-logo-remove>${ServerI18n.t("viewerThemeLogoRemove")}</button>
               </div>
             </div>
@@ -222,6 +223,8 @@
       const raw = localStorage.getItem(STORAGE);
       if (raw) state = { ...state, ..._sanitizeStored(JSON.parse(raw)) };
     } catch (_) { /* */ }
+    let publishedLogo = window.DANMU_CONFIG?.hasEventLogo ? "/admin/logo" : null;
+    let savingLogo = false;
     let presetId = "default";
 
     function persist() { try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch (_) { /* */ } }
@@ -311,8 +314,12 @@
       const preview = root.querySelector("[data-vt-logo-preview]");
       const hint = root.querySelector(".hint-empty");
       const actions = root.querySelector("[data-vt-logo-actions]");
-      if (state.logo) {
-        preview.src = state.logo;
+      root.querySelector("[data-vt-logo-publish]").hidden = !state.logo;
+      root.querySelector("[data-vt-logo-input]").disabled = savingLogo;
+      actions.querySelector("[data-vt-logo-remove]").textContent = ServerI18n.t(state.logo ? "eventLogoDiscard" : "viewerThemeLogoRemove");
+      actions.querySelectorAll("button").forEach(button => { button.disabled = savingLogo; });
+      if (state.logo || publishedLogo) {
+        preview.src = state.logo || publishedLogo;
         preview.hidden = false;
         hint.style.display = "none";
         actions.hidden = false;
@@ -354,10 +361,10 @@
       stage.style.setProperty("--vt-fg", fg);
       stage.style.fontFamily = state.font;
       const logoEl = root.querySelector("[data-vt-preview-logo]");
-      if (state.logo) {
+      if (state.logo || publishedLogo) {
         // 用 DOM 建而不是拼 HTML：src 走屬性設定，不經 HTML 解析。
         const img = document.createElement("img");
-        img.src = state.logo;
+        img.src = state.logo || publishedLogo;
         img.style.maxHeight = "40px";
         logoEl.replaceChildren(img);
       } else {
@@ -452,6 +459,7 @@
         }
         const reader = new FileReader();
         reader.onload = () => {
+          if (e.target.files?.[0] !== f) return;
           state.logo = String(reader.result || "");
           persist(); render();
         };
@@ -459,7 +467,7 @@
       }
     });
 
-    root.addEventListener("click", (e) => {
+    root.addEventListener("click", async (e) => {
       const modeBtn = e.target.closest("[data-vt-mode-btn]");
       if (modeBtn) {
         state.mode = modeBtn.dataset.vtModeBtn;
@@ -481,10 +489,42 @@
         postForceMode("ViewerLangMode", forceLang);
         return;
       }
-      const logoRem = e.target.closest("[data-vt-logo-remove]");
-      if (logoRem) {
-        state.logo = null;
-        persist(); render();
+      const logoAction = e.target.closest("[data-vt-logo-remove], [data-vt-logo-publish]");
+      if (logoAction) {
+        if (savingLogo) return;
+        const publish = logoAction.hasAttribute("data-vt-logo-publish");
+        if (!publish && state.logo) {
+          state.logo = null;
+          root.querySelector("[data-vt-logo-input]").value = "";
+          persist(); render();
+          return;
+        }
+        savingLogo = true;
+        renderLogo();
+        try {
+          const options = { method: publish ? "POST" : "DELETE" };
+          if (publish) {
+            const [header, content] = state.logo.split(",");
+            const type = header.slice(5, header.indexOf(";"));
+            const bytes = Uint8Array.from(atob(content), ch => ch.charCodeAt(0));
+            options.body = new FormData();
+            options.body.append("logo", new Blob([bytes], { type }), "logo");
+          }
+          const res = await window.csrfFetch("/admin/logo", options);
+          const result = await res.json();
+          if (!res.ok) throw new Error(result.error || ServerI18n.t("updateFailed"));
+          publishedLogo = publish ? "/admin/logo?v=" + Date.now() : null;
+          window.DANMU_CONFIG.hasEventLogo = publish;
+          state.logo = null;
+          root.querySelector("[data-vt-logo-input]").value = "";
+          persist();
+          window.showToast(ServerI18n.t(publish ? "eventLogoPublished" : "viewerThemeLogoRemoved"));
+        } catch (err) {
+          window.showToast(err.message || ServerI18n.t("updateFailed"), false);
+        } finally {
+          savingLogo = false;
+          render();
+        }
         return;
       }
       const dev = e.target.closest("[data-vt-device-btn]");

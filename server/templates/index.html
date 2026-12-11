@@ -57,10 +57,14 @@
             <!-- 字標只出現在 4 個品牌位置之一（設計稿 12）：觀眾頁頂欄。
                  用轉外框的 SVG，不依賴字型下載。 -->
             <h1 class="viewer-topbar-title">
+              {% if has_event_logo %}
+              <img src="{{ url_for('main.audience_logo') }}" alt="Logo" class="viewer-topbar-wordmark" style="max-width:160px;object-fit:contain">
+              {% else %}
               <img src="{{ url_for('static', filename='wordmark-dark.svg') }}"
                    alt="Danmu Fire" class="viewer-topbar-wordmark is-on-dark" width="540" height="96">
               <img src="{{ url_for('static', filename='wordmark-light.svg') }}"
                    alt="" aria-hidden="true" class="viewer-topbar-wordmark is-on-light" width="540" height="96">
+              {% endif %}
             </h1>
             <p class="viewer-topbar-subtitle" data-i18n="mainSubtitle">
               把想說的話送上大螢幕
@@ -621,6 +625,10 @@
 
       </div>
     </main>
+    <dialog id="viewer-session-ended-overlay" aria-labelledby="viewer-session-ended-title">
+      <h2 id="viewer-session-ended-title" data-i18n="viewerSessionEnded">本場活動已結束</h2>
+      <p data-i18n="viewerSessionEndedThanks">感謝您的參與！</p>
+    </dialog>
 
     <!-- Footer -->
     <footer class="site-footer">

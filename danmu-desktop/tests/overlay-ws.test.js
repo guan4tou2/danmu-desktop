@@ -268,6 +268,16 @@ describe("heartbeat and control messages", () => {
 // ===========================================================================
 
 describe("danmu dispatch and admin messages", () => {
+  test("live effect renders for its requested duration without creating a danmu", () => {
+    window.showdanmu = jest.fn();
+    const ws = startClient();
+    openAndSettle(ws);
+    ws.simulateMessage({type:"effect_pulse", target:"banner", name:"bounce", duration_ms:300});
+    expect(document.querySelector("[data-effect-banner]").textContent).toBe("bounce");
+    jest.advanceTimersByTime(300);
+    expect(document.querySelector("[data-effect-banner]")).toBeNull();
+    expect(window.showdanmu).not.toHaveBeenCalled();
+  });
   test("danmu message calls window.showdanmu with normalized args", () => {
     window.showdanmu = jest.fn();
     const ws = startClient();

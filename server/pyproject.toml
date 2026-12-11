@@ -31,6 +31,7 @@ dependencies = [
     "fonttools>=4.63.0",
     "urllib3>=2.8.0",
     "flask-sock>=0.7.0",
+    "regex>=2026.11.9",
 ]
 
 [project.optional-dependencies]

@@ -200,8 +200,8 @@
 
 - **標為歷史或更新** — `docs/engineering-plan-2026-05-04.md`、
   `docs/backend-prep-2026-05-04.md`（描述的缺口都已補上）、
-  `docs/color-system-v2-proposal.md`（Phase 1／2 已合併，仍寫待決策）、
-  `docs/release-readiness-5.1.0.md`、`docs/IMPROVEMENTS.md`；
+  `docs/designs/color-system-v2-proposal.md`（Phase 1／2 已合併，仍寫待決策）、
+  `docs/releases/release-readiness-5.1.0.md`、`docs/IMPROVEMENTS.md`；
   `docs/FEATURES.md` 停在 v5.0.0。**Priority:** P3
 - **過期註解** — `admin-message-drawer.js:241`（monolabel 決議待決）、
   `track-manager.js:30`（maxTracks 未接線）。**Priority:** P4

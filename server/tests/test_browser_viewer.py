@@ -212,6 +212,37 @@ def _go_offline(page):
     _mock_display(page, 0)
 
 
+@pytest.mark.parametrize("status", ["sent", "queued", "queued_for_review"])
+def test_pending_fire_preserves_next_draft(viewer_page, status):
+    page, live_url = viewer_page
+    _mock_display(page, 1)
+    pending = []
+    page.route("**/fire", lambda route: pending.append(route))
+    page.goto(f"{live_url}/")
+    dismiss = page.locator("[data-nameask-dismiss]")
+    if dismiss.is_visible():
+        dismiss.click()
+
+    draft = page.locator("#danmuText")
+    send = page.locator("#btnSend")
+    draft.fill("第一則")
+    with page.expect_request("**/fire"):
+        send.click()
+    draft.fill("下一則")
+    assert send.is_disabled()
+    draft.press("Enter")
+    assert len(pending) == 1
+    assert pending[0].request.post_data_json["text"] == "第一則"
+    pending[0].fulfill(status=200 if status == "sent" else 202, json={"status": status})
+
+    page.locator("#sendStatusBanner").wait_for(state="visible")
+    assert draft.input_value() == "下一則"
+    assert page.locator("#charCount").text_content() == "3/100"
+    if status == "sent":
+        assert page.locator("#sendStatusBanner").text_content() == "已送出"
+        assert page.locator(".viewer-sent-text").text_content() == "第一則"
+
+
 def test_queued_for_review_gives_feedback_and_clears_input(viewer_page):
     """/fire 命中人工審核規則時回 202 + queued_for_review。
 
@@ -245,8 +276,6 @@ def test_queued_for_review_gives_feedback_and_clears_input(viewer_page):
     banner = page.locator("#sendStatusBanner")
     assert "等待主辦方審核" in banner.text_content()
     assert "is-queued" in banner.get_attribute("class")
-    # 不能誤報成「已送上螢幕」，也不能用綠色的 is-sent
-    assert "已送上螢幕" not in banner.text_content()
     assert "is-sent" not in banner.get_attribute("class")
 
 
@@ -453,8 +482,9 @@ def test_voted_marker_does_not_leak_into_the_next_poll(viewer_page, admin_http):
 
 
 def test_reconnected_toast_appears_and_disappears(viewer_page):
-    """模擬離線→恢復：.viewer-reconnected-toast 應出現，約 2 秒後自動消失"""
+    """觀眾重連後可繼續編輯草稿與樣式，重連提示約 2 秒後消失。"""
     page, live_url = viewer_page
+    page.set_viewport_size({"width": 375, "height": 812})
 
     # Route state toggle: drives the real _pollViewerState() /
     # updateConnectionUI() / _syncOfflineBanner() path end-to-end rather than
@@ -480,15 +510,13 @@ def test_reconnected_toast_appears_and_disappears(viewer_page):
 
     page.goto(f"{live_url}/")
     page.wait_for_timeout(2500)  # boot + at least one successful tick
+    draft = page.locator("#danmuText")
+    draft.fill("斷線前的草稿")
 
     state["fail"] = True
-    # Wait long enough for 3 consecutive poll failures at 2s interval.
-    page.wait_for_timeout(7500)
-
-    # Confirm we actually reached the offline banner state before flipping
-    # back — otherwise the reconnect toast wouldn't be expected to fire.
-    was_offline = page.evaluate("() => !!document.querySelector('.admin-offline-banner')")
-    assert was_offline, "Expected offline banner to appear after 3 consecutive poll failures"
+    page.locator(".viewer-offline-card").wait_for(state="visible", timeout=15000)
+    assert page.locator(".admin-offline-banner").count() == 1
+    assert draft.is_disabled()
 
     # 重連 toast 只活大約 2 秒，所以不能「先等固定秒數、再去抓它」—— 那是在賭
     # 取樣點正好落在它的存活窗口內，CI 稍慢或稍快都會落空（實測就是這樣紅的）。
@@ -519,6 +547,11 @@ def test_reconnected_toast_appears_and_disappears(viewer_page):
         "() => !document.querySelector('.viewer-reconnected-toast')", timeout=15000
     )
     assert page.locator(".viewer-reconnected-toast").count() == 0
+    assert draft.input_value() == "斷線前的草稿"
+    draft.fill("恢復後的預覽")
+    assert page.locator("#previewText").text_content() == "恢復後的預覽"
+    page.locator("#viewerStyleRow").click()
+    assert page.locator("#viewerStyleSheet").is_visible()
 
 
 # ─── 4. 色票 i18n aria-label ──────────────────────────────────────────────────
@@ -677,3 +710,41 @@ def test_mobile_style_sheet_traps_focus_and_releases_background_on_resize(viewer
     page.set_viewport_size({"width": 375, "height": 900})
     page.wait_for_function("() => document.querySelector('#viewerStyleSheet').hidden")
     assert not page.locator("[inert]").count()
+
+
+@pytest.mark.parametrize("behavior", ["continue", "ended_screen", "reload"])
+def test_viewer_applies_session_close_policy_once(viewer_page, behavior):
+    page, live_url = viewer_page
+    state = {
+        "status": "idle",
+        "viewer_end_behavior": behavior,
+        "display": {"overlay_count": 1, "mode": "live"},
+    }
+    page.route("**/session/public-state", lambda route: route.fulfill(json=state))
+    with page.expect_response("**/session/public-state"):
+        page.goto(live_url)
+    dialog = page.locator("#viewer-session-ended-overlay")
+    assert not dialog.is_visible()
+    state["status"] = "live"
+    with page.expect_response("**/session/public-state"):
+        pass
+    state["status"] = "idle"
+    with page.expect_response("**/session/public-state"):
+        pass
+    if behavior == "ended_screen":
+        dialog.wait_for(state="visible")
+        page.keyboard.press("Escape")
+        assert dialog.is_visible()
+        state["status"] = "live"
+        dialog.wait_for(state="hidden")
+    elif behavior == "reload":
+        page.wait_for_function("performance.getEntriesByType('navigation')[0]?.type === 'reload'")
+        marker = page.evaluate("performance.timeOrigin")
+        # Two idle polls after reloading must not schedule a second reload.
+        for _ in range(3):
+            with page.expect_response("**/session/public-state"):
+                pass
+        assert page.evaluate("performance.timeOrigin") == marker
+    else:
+        assert not dialog.is_visible()
+        assert page.evaluate("performance.getEntriesByType('navigation')[0]?.type") != "reload"

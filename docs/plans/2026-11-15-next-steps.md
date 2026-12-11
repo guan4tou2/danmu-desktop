@@ -256,7 +256,7 @@
 
 **(a) 同一份資料有多個出口，欄位各不相同。**
 
-- 彈幕紀錄有 4 個畫面出口（精靈、場次面板、場次詳情、搜尋），再加一個**沒有任何畫面在用**的後端端點 `GET /admin/history/export`。四種 CSV 的欄位都不一樣。
+- 彈幕紀錄有 4 個畫面出口（精靈、場次面板、場次詳情、搜尋），場次頁現也可用 `GET /admin/history/export` 下載最近 N 小時的紀錄。四種 CSV 的欄位都不一樣。
 - 操作紀錄有 2 個出口，一個篩選、一個不篩選。
 - `/get_settings` 有 3 個出口：設定快照（`{settings}`）、彈幕樣式匯出（`{options}`）、完整備份裡的 `runtime/settings.json`。彈幕樣式頁匯出的檔丟進「還原設定檔」會被拒絕：外層的 `exported_at` 會被當成未知的設定鍵，回 400（由程式碼確認，未實跑；`admin-backup.js:215`、`managers/settings.py:276-278`）。也就是說那顆匯出鈕產出的檔案沒有地方能匯入。
 
@@ -275,20 +275,14 @@
 
 原因是完整備份只收 `runtime` 下的 `.json`、`effects` 下的 `.dme`、外掛的 `.py`（`services/backup.py:92-96`）。命令列的 `scripts/backup.sh` 與後台的「完整備份」互不包含：腳本收了整個 `runtime`、字型與 `static`（所以上表多數資料它有），但沒收 `server/effects` 與 `server/plugins`；後台備份則相反。目前沒有任何一種備份是完整的。
 
-**(c) 時間軸匯出精靈大半是空殼。**
+**(c) 時間軸匯出已完成區間與篩選修正。**
 
-- 「自訂」範圍沒有日期輸入框，實際等於 24 小時；「昨天」是 48 小時、會連今天一起算。
-- 內容篩選判斷的欄位（`is_poll`、`muted`、`banned`）在紀錄裡不存在：「投票」「已遮蔽」開關沒有作用，關掉「原文」會把所有紀錄濾光。
-- 三種格式的說明與 SRT 徽章不會顯示（程式讀 `desc`／`badge`，資料定義的是 `descKey`／`badgeKey`）。
-- 要求 10000 筆，後端截到 5000。
-- 記憶體預設只留 24 小時的紀錄，所以「近 7 天」拿到的通常更少。啟動時從檔案載入不依時間過濾，而清理每小時才跑一次，所以重啟後約一小時內拿得到比較舊的紀錄，之後就被清掉——同一個範圍在不同時間匯出，結果不一樣（`services/history.py:74-110`、:385-396）。
-- 「最近匯出」清單只存在瀏覽器的 localStorage。
+備份頁的預覽與製檔共用伺服器查詢。昨天依當地日曆日計算，自訂可輸入起訖，本場依實際開場時間計算。新紀錄可辨識以彈幕送出的有效投票；未保存投票標記的舊紀錄仍按一般訊息處理。下載涵蓋篩選後仍保存的紀錄，預覽會顯示筆數及首末時間。詳見[散場交付與驗收](../product/user-flows.md)。
 
 **(d) 文案與實作不符。**
 
 | i18n key | 文案說 | 實際 |
 |---|---|---|
-| `historyV2PrivacyBody` | 含 IP／指紋的匯出檔 24 小時後自動刪除 | 檔案是瀏覽器直接下載，沒有任何刪除機制 |
 | `backupFullPackRestoreNote` | 中途失敗不會留下半套狀態 | 逐檔替換，沒有整包回滾 |
 | `backupPackContentList` | 所有設定、動畫效果、擴充與素材 | 不含素材檔、主題、字型、Logo |
 | `backupSettingsSnapshotDesc` | 審核、顯示層、觀眾頁、主題 | 只有 11 個鍵（10 個樣式相關的，加上送出後冷卻秒數） |
@@ -644,7 +638,7 @@
 | 路由容器同步的觸發範圍 | P4 | MutationObserver 監看整個主內容區，每秒約同步一次。 |
 | `admin.bundle.js` 依路由切片、`style.css` 拆檔 | P4 | 減法做完再量一次。 |
 | deepmerge 忽略到期檢查 | P3 | `server/osv-scanner.toml` 與 `danmu-desktop/osv-scanner.toml` 的例外都在 **2027-02-14** 到期。 |
-| 文件標為歷史或更新 | P3 | `docs/engineering-plan-2026-05-04.md`、`docs/backend-prep-2026-05-04.md`、`docs/color-system-v2-proposal.md`、`docs/release-readiness-5.1.0.md`、`docs/IMPROVEMENTS.md`；`docs/FEATURES.md` 停在 v5.0.0。 |
+| 文件標為歷史或更新 | P3 | `docs/engineering-plan-2026-05-04.md`、`docs/backend-prep-2026-05-04.md`、`docs/designs/color-system-v2-proposal.md`、`docs/releases/release-readiness-5.1.0.md`、`docs/IMPROVEMENTS.md`；`docs/FEATURES.md` 停在 v5.0.0。 |
 | 過期註解 | P4 | `admin-message-drawer.js:241`、`danmu-desktop/renderer-modules/track-manager.js:30`，以及本文件 2.5 第 8 項、2.5 第 12 項列的幾處。 |
 | 委派教訓寫進 agent-ops | P3 | 見 [§9.3](#93-這幾批學到還沒寫進-agent-ops-的事)。 |
 

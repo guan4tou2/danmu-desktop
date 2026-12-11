@@ -1,3 +1,5 @@
+const showEffectBanner = require("../../shared/effect-pulse");
+
 // overlay-ws.js — WebSocket client for the overlay (child) window.
 //
 // Historically this logic lived as an 800-line template string in
@@ -43,6 +45,8 @@ function initOverlayWs(config) {
   }
   let ws = null;
   let reconnectAttempts = 0;
+  let reconnectTimer = null;
+  let policyRejected = false;
   const maxReconnectAttempts = 10;
   // Exponential backoff: base 3s, doubles each attempt, cap at 30s, +jitter
   const reconnectBaseDelay = 3000;
@@ -73,11 +77,12 @@ function initOverlayWs(config) {
   }
 
   function sendConnectionStatus(status, attempt, maxAttempts) {
-    if (lastSentStatus === status && status !== "disconnected") {
-      return;
-    }
     if (statusSendTimeout) {
       clearTimeout(statusSendTimeout);
+      statusSendTimeout = null;
+    }
+    if (lastSentStatus === status && status !== "disconnected") {
+      return;
     }
     statusSendTimeout = setTimeout(() => {
       if (window.API && typeof window.API.sendConnectionStatus === "function") {
@@ -124,13 +129,9 @@ function initOverlayWs(config) {
   }
 
   function connect() {
-    if (ws) {
-      try {
-        ws.close();
-      } catch (e) {
-        console.error("Error closing old connection:", e.message);
-      }
-    }
+    let nextEffect = null;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
 
     if (connectionTimeout) {
       clearTimeout(connectionTimeout);
@@ -464,6 +465,7 @@ function initOverlayWs(config) {
       // surface the failure to the user. (Capacity limits close with 1013
       // Try Again Later instead, which falls through to normal backoff.)
       if (event.code === 1008) {
+        policyRejected = true;
         console.error("WebSocket rejected by server (1008):", event.reason);
         sendConnectionStatus("connection-failed");
         reconnectAttempts = maxReconnectAttempts;
@@ -484,7 +486,7 @@ function initOverlayWs(config) {
         console.log(
           `Attempting to reconnect in ${(delay / 1000).toFixed(1)}s (attempt ${nextAttempt}/${maxReconnectAttempts})...`
         );
-        setTimeout(connect, delay);
+        reconnectTimer = setTimeout(connect, delay);
         reconnectAttempts++;
       } else {
         console.log("Max reconnection attempts reached, stopping reconnection");
@@ -544,6 +546,16 @@ function initOverlayWs(config) {
 
           // 顯示層設定（設計稿 16 · OS1／OS2）：投影安全區與淺底描邊。
           // admin 一改就推過來，不必重開顯示層。
+          if (data.type === "effect_pulse") {
+            if (data.target === "next-danmu") nextEffect = data;
+            else showEffectBanner(data);
+            return;
+          }
+          if (nextEffect && typeof data.text === "string") {
+            data.effectCss = nextEffect;
+            nextEffect = null;
+          }
+
           if (data.type === "display_layer") {
             if (window.OverlayDisplayLayer) window.OverlayDisplayLayer.apply(data.settings);
             return;
@@ -551,6 +563,8 @@ function initOverlayWs(config) {
 
           // 管理員 Remote Control：清除所有彈幕（保留 #danmu-counter 等非彈幕元素）
           if (data.type === "clear") {
+            nextEffect = null;
+            document.querySelectorAll("[data-effect-banner]").forEach(el => el.remove());
             document
               .querySelectorAll("h1.danmu, img.danmu, div.danmu-wrapper, div[style*='translateX']")
               .forEach((el) => el.remove());
@@ -842,12 +856,9 @@ function initOverlayWs(config) {
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      console.log("Page visible again, checking connection status");
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
-        console.log("Connection lost, attempting to reconnect");
-        connect();
-      }
+    // Waking the display can recover from network loss even after automatic retries stop.
+    if (document.visibilityState === "visible" && ws?.readyState === WebSocket.CLOSED && !policyRejected) {
+      connect();
     }
   });
 

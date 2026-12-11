@@ -1,8 +1,8 @@
 # Danmu Fire — Feature Specification
 
-**Status:** Canonical feature inventory (synced 2026-11-19 against v5.13.1; the admin IA and route map below are current, the 5.0.0 notes further down are a historical snapshot)
+**Status:** Canonical feature inventory (synced 2026-12-11 against v5.14.0; the admin IA and route map below are current, the 5.0.0 notes further down are a historical snapshot)
 **Audience:** designers, PMs, Claude Design agents
-**Pairs with:** [DESIGN.md](../DESIGN.md) (design tokens), [CLAUDE.md](../CLAUDE.md) (project rules)
+**Pairs with:** [DESIGN.md](../DESIGN.md) (cross-surface UI and UX rules), [CLAUDE.md](../CLAUDE.md) (project rules)
 
 ---
 
@@ -25,6 +25,7 @@ One line per release, taken from [CHANGELOG.md](../CHANGELOG.md) (the authority;
 - **5.11.0** (2026-11-15) — "Viewer" page renamed Danmu style (彈幕樣式 in the sidebar): one page for themes, defaults and viewer-page appearance; theme font and viewer default colour now take effect.
 - **5.12.0** (2026-11-15) — Time limit on regex matching of each message (shared 0.25 s budget; rules that cannot finish fail closed).
 - **5.13.0** (2026-11-19) — Send limits become one form covering seven scopes; saved limits survive a restart; cooldown and on-screen cap get controls; `/fire` traffic is counted; rate-limit 429s carry `Retry-After`.
+- **5.14.0** (2026-12-11) — Publish an audience logo, move stickers between packs, broadcast effects and export retained messages by exact time range. Bulk moderation shows actual counts and the audience page follows the configured end-of-session behavior.
 - **5.13.1** (2026-11-19) — Event-day fixes: the entry QR and public address no longer silently say `localhost`; the console's message count and clock belong to the running session; the notification bell can reach zero; incoming webhooks honour review rules; the admin panel makes far fewer requests of its own.
 
 The sidebar is now 10 rows (5.11.0 merged Themes into Danmu style). Work after 5.12.0 is planned in [plans/2026-11-15-next-steps.md](plans/2026-11-15-next-steps.md).
@@ -72,7 +73,7 @@ Triggered by Claude Design fetching a refreshed handoff bundle (5 new admin comp
 Designers keep inventing features that already exist under different names, or proposing new features the codebase does not support. This doc is the complete, frozen feature map. **Before adding any new card, modal, button, or section to a mockup, confirm the feature is listed here.** If it is not, it does not exist — raise it as a separate scope discussion, do not silently expand the design.
 
 Product boundaries:
-- **Danmu Fire = overlay controller for livestreams.** A streamer sends text, the text flies across an OBS Browser Source overlay. That is the job.
+- **Danmu Fire brings audience messages onto a shared screen.** Viewers send from the web page, the host operates the admin console, and an Electron display or OBS Browser Source renders the messages.
 - **Not** a chat app, **not** a full CMS, **not** a streaming platform, **not** a payment tool. Do not design toward those.
 
 ### Product axes (v5.0.0 polestar — 2026-05-04)
@@ -117,7 +118,7 @@ Roles re-stated for v5.0.0:
 
 ## User roles
 
-Only four. Designs must respect them — no hybrid "power viewer" role etc.
+The table lists human operators and machine integrations. One host may also operate the projection computer. See [user needs and workflows](product/user-flows.md) for the event-day handoffs.
 
 | Role | How they arrive | What they can do |
 |---|---|---|
@@ -249,6 +250,8 @@ Designers should show these controls on the admin UI but **never invent new ones
 ---
 
 ## Server admin route map → UI pages
+
+For the HTTP method, client caller, configuration surface and known gaps, see the [backend-to-UI inventory](product/backend-ui-coverage.md).
 
 The sidebar is 3 groups and 10 rows (5.11.0). The single sources of truth are
 `EXPECTED_NAV_ORDER` in
@@ -385,7 +388,7 @@ unpublished while Windows remains portable-only.
 
 ## End-to-end scenarios
 
-These are the canonical flows. Designs should cover all of them, and **only** these.
+These scenarios preserve the v5.0 design baseline. For current roles, interface labels, event-day handoffs and recovery paths, use [user needs and workflows](product/user-flows.md).
 
 ### Scenario A — Streamer preparing to go live (v5.0.0)
 1. Launch desktop app → Connection tab accepts host/port → "Test connection" runs `wss://${host}:${port}/ws` against the configured server

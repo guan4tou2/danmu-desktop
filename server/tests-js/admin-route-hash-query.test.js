@@ -30,6 +30,8 @@ const detailIds = () => fetched
   .map((u) => decodeURIComponent(u.split("/").pop()));
 
 beforeAll(() => {
+  // Keep deferred panel initialization within the lifetime of this test window.
+  window.requestIdleCallback = (callback) => window.setTimeout(callback, 0);
   window.fetch = jest.fn((url) => {
     fetched.push(String(url));
     if (url === "/get_settings") return Promise.resolve({ ok: true, json: async () => ({}) });

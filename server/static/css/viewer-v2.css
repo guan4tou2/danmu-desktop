@@ -2851,3 +2851,12 @@ input[type="range"]:focus-visible {
 .viewer-sheet-preview-track { position: relative; inset: auto; display: flex; align-items: center; justify-content: center; gap: var(--space-2); height: 100%; padding: 0 var(--space-4); animation: none; }
 .viewer-sheet-preview-nick { max-width: 35%; margin-right: 0; overflow: hidden; text-overflow: ellipsis; }
 .viewer-sheet-preview-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+#viewer-session-ended-overlay {
+  margin: auto;
+  padding: var(--space-6);
+  text-align: center;
+  border: 0;
+  border-radius: var(--radius-md);
+}
+#viewer-session-ended-overlay::backdrop { background: var(--color-overlay); }

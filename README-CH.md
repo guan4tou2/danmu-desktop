@@ -250,6 +250,7 @@ make lint-css                                # CSS token 檢查（CI 也會跑�
 | 文件 | 內容 |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 專案結構、訊息流程、狀態存放位置 |
+| [使用需求與操作流程](docs/product/user-flows.md) | 角色分工、現場流程、UX 問題與驗收情境 |
 | [docs/FEATURES.md](docs/FEATURES.md) | 功能清單、後台路由對照、持久化對照 |
 | [DEPLOYMENT.md](DEPLOYMENT.md) | Docker、HTTPS 模式、VPS 部署、升級 |
 | [server/PLUGIN_GUIDE.md](server/PLUGIN_GUIDE.md) | 撰寫伺服器插件 |

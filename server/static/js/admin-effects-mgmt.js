@@ -722,6 +722,7 @@
         </div>
         <div class="hud-effect-card-actions">
           <span class="hud-effect-chip is-on" data-role="on">ON</span>
+          <button type="button" class="hud-effect-chip" data-role="fire">${ServerI18n.t("effectBroadcastNow")}</button>
           <button type="button" class="hud-effect-chip" data-role="edit">${ServerI18n.t("lbEdit")}</button>
           <button type="button" class="hud-effect-chip is-danger" data-role="delete" style="margin-left:auto">${ServerI18n.t("lbDelete")}</button>
         </div>
@@ -753,6 +754,21 @@
       card.addEventListener("click", (e) => {
         if (e.target.closest("[data-role]")) return;
         selectEffect(eff);
+      });
+      const fireBtn = card.querySelector('[data-role="fire"]');
+      fireBtn.addEventListener("click", async () => {
+        if (fireBtn.disabled) return;
+        fireBtn.disabled = true;
+        try {
+          const res = await csrfFetch("/admin/effects/" + encodeURIComponent(eff.name) + "/fire", { method: "POST" });
+          const result = await res.json();
+          if (!res.ok || !result.fired) throw new Error(result.error || ServerI18n.t("updateFailed"));
+          showToast(ServerI18n.t("effectBroadcastSent"), true);
+        } catch (err) {
+          showToast(err.message || ServerI18n.t("effectsNetworkError"), false);
+        } finally {
+          fireBtn.disabled = false;
+        }
       });
       const editBtn = card.querySelector('[data-role="edit"]');
       const delBtn = card.querySelector('[data-role="delete"]');

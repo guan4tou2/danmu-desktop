@@ -37,6 +37,8 @@
     stats: { throughput: 0, avg_review_sec: 0, auto_reject_pct: 0 },
     timer: 0,
     countdownTimer: 0,
+    lastUpdated: null,
+    readFailed: false,
     autoRejectSec: AUTO_REJECT_DEFAULT_SEC,
   };
 
@@ -59,8 +61,9 @@
   }
 
   function _countdown(msg) {
-    if (!msg.created_at_ms) return null;
-    const elapsed = (Date.now() - msg.created_at_ms) / 1000;
+    const createdAt = msg.created_at_ms ?? msg.created_at * 1000;
+    if (!Number.isFinite(createdAt)) return null;
+    const elapsed = (Date.now() - createdAt) / 1000;
     const left = Math.max(0, _state.autoRejectSec - elapsed);
     return Math.ceil(left);
   }
@@ -160,7 +163,23 @@
     const root = document.getElementById(SECTION_ID);
     if (!root) return;
     const total = _state.pending.length + _state.approved.length + _state.rejected.length;
-    if (total === 0) { _renderEmpty(); return; }
+    const status = root.querySelector("[data-mq-status]");
+    const statusText = _state.readFailed
+      ? (_state.lastUpdated ? ServerI18n.t("mqReadStale", { time: _state.lastUpdated.toLocaleTimeString(ServerI18n.dateLocale?.()) }) : ServerI18n.t("mqReadFailed"))
+      : ServerI18n.t(_state.lastUpdated ? "mqQueueHealthy" : "loading");
+    if (status.textContent !== statusText) status.textContent = statusText;
+    status.classList.toggle("is-stale", _state.readFailed);
+    if (total === 0 && (_state.readFailed || !_state.lastUpdated)) {
+      if (!_state.lastUpdated) {
+        root.querySelectorAll("[data-mq-cnt-pending], [data-mq-cnt-approved], [data-mq-cnt-rejected]").forEach(el => {
+          if (el.textContent !== "—") el.textContent = "—";
+        });
+      }
+      root.querySelector("[data-mq-empty]").hidden = true;
+      root.querySelector(".admin-mq__body").hidden = true;
+      root.querySelectorAll("[data-mq-bulk]").forEach(b => { b.disabled = true; });
+      return;
+    }
 
     root.querySelector(".admin-mq__body").hidden = false;
     const emptyHost = root.querySelector("[data-mq-empty]");
@@ -182,10 +201,11 @@
 
     // 佇列空時停用批次動作（2026-07-30 場中審查）——沒東西可批次，
     // 「APPROVE ALL / REJECT ALL」仍可點是誤導。
-    const noPending = _state.pending.length === 0;
+    const noPending = _state.readFailed || _state.pending.length === 0;
+    if (_state.readFailed) root.querySelectorAll("[data-mq-action]").forEach(b => { b.disabled = true; });
     root.querySelectorAll("[data-mq-bulk]").forEach((b) => { b.disabled = noPending; });
 
-    const oldest = _state.pending[_state.pending.length - 1];
+    const oldest = _state.pending[0];
     const oldestEl = root.querySelector("[data-mq-oldest]");
     if (oldestEl) {
       const left = oldest ? _countdown(oldest) : null;
@@ -198,27 +218,34 @@
     setCnt("[data-mq-avg-review]", _state.stats.avg_review_sec.toFixed
       ? _state.stats.avg_review_sec.toFixed(1) : _state.stats.avg_review_sec);
     setCnt("[data-mq-auto-rate]",  Math.round((_state.stats.auto_reject_pct || 0)) + "%");
+    if (total === 0) _renderEmpty();
   }
 
   // ── Network ────────────────────────────────────────────────────────
 
+  let requestSequence = 0;
+  let appliedSequence = 0;
   async function _fetch() {
+    const seq = ++requestSequence;
     try {
       const r = await fetch(LIST_URL, { credentials: "same-origin" });
-      if (!r.ok) {
-        // Backend not yet shipped → treat as empty queue.
-        _state.pending = []; _state.approved = []; _state.rejected = [];
-        _render();
-        return;
-      }
+      if (!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
-      _state.pending  = Array.isArray(j.pending)  ? j.pending  : [];
-      _state.approved = Array.isArray(j.approved) ? j.approved : [];
-      _state.rejected = Array.isArray(j.rejected) ? j.rejected : [];
-      _state.stats    = j.stats || _state.stats;
+      if (![j.pending, j.approved, j.rejected].every(Array.isArray)) throw new Error("Invalid queue");
+      if (seq < appliedSequence) return;
+      _state.pending = j.pending;
+      _state.approved = j.approved;
+      _state.rejected = j.rejected;
+      _state.lastUpdated = new Date();
+      _state.readFailed = false;
+      Object.assign(_state.stats, j.stats);
       if (typeof j.auto_reject_sec === "number") _state.autoRejectSec = j.auto_reject_sec;
-      _render();
-    } catch (_) { /* silent retry next tick */ }
+    } catch (_) {
+      if (seq < appliedSequence) return;
+      _state.readFailed = true;
+    }
+    appliedSequence = seq;
+    _render();
   }
 
   async function _act(id, action, body) {
@@ -230,8 +257,11 @@
         body: JSON.stringify({ id, ...(body || {}) }),
       });
       if (r.ok) {
-        window.showToast && window.showToast(
-          action === "approve" ? ServerI18n.t("modqueueToastApproved") : ServerI18n.t("modqueueToastRejected"), true);
+        const approved = (body?.action || action) === "approve";
+        const msg = action === "bulk"
+          ? ServerI18n.t(approved ? "mqBulkApproved" : "mqBulkRejected", { n: (await r.json()).applied })
+          : ServerI18n.t(approved ? "modqueueToastApproved" : "modqueueToastRejected");
+        window.showToast?.(msg, true);
         _fetch();
       } else {
         const j = await r.json().catch(() => ({}));
@@ -315,7 +345,7 @@
           <span>${ServerI18n.t("mqStatAvgReview")} · <span data-mq-avg-review>0</span>s</span>
           <span>${ServerI18n.t("mqStatAutoRejectRate")} · <span data-mq-auto-rate>0%</span></span>
           <span class="admin-mq__spacer"></span>
-          <span class="admin-mq__health">● ${ServerI18n.t("mqQueueHealthy")}</span>
+          <span class="admin-mq__health" role="status" data-mq-status></span>
         </div>
       </div>`;
   }
@@ -345,7 +375,7 @@
             : ServerI18n.t("modqueueBulkRejectBody"),
           confirmLabel: approving ? ServerI18n.t("modqueueBulkApproveConfirm") : ServerI18n.t("modqueueBulkRejectConfirm"),
         });
-        if (!ok) return;
+        if (!ok || _state.readFailed) return;
         const action = kind.startsWith("approve") ? "approve" : "reject";
         const severity = kind.endsWith("low") ? "low" : "high";
         _act(null, "bulk", { action, severity });
@@ -397,6 +427,7 @@
     if (!grid || document.getElementById(SECTION_ID)) return;
     grid.insertAdjacentHTML("beforeend", _template());
     _bind();
+    _render();
     _syncVisibility();
   }
 

@@ -26,15 +26,15 @@ but not the lock — admins should run a single worker, which matches the
 project's existing /admin/ratelimit deployment story.
 """
 
-import errno
 import json
 import logging
 import math
-import os
 import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from .atomic_file import write_atomic_json as _atomic_write_json
 
 logger = logging.getLogger(__name__)
 
@@ -68,29 +68,6 @@ _DEFAULT_STATE: Dict[str, Any] = {
 def _normalize_mode(mode: str) -> str:
     """Translate polestar alias (overlay_on/off) → legacy live/standby."""
     return _MODE_ALIASES.get(mode, mode)
-
-
-def _atomic_write_json(path: Path, payload: Any) -> None:
-    """Atomic write via tmp + os.replace. Caller must hold _lock."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}.{threading.get_ident()}")
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    fd = os.open(tmp, flags, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError as exc:
-            if exc.errno not in (errno.ENOSYS, errno.EPERM):
-                raise
-        tmp.replace(path)
-    except Exception:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
 
 
 def _log_write_failure_once(exc: Exception) -> None:

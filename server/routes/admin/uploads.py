@@ -1,11 +1,11 @@
 """Font, sticker, and event-logo upload/delete routes."""
 
-import os
 import time
 
 import magic
-from flask import current_app, request, send_file
+from flask import current_app, request
 
+from ...services import event_logo
 from ...services.fonts import (
     SUBSET_PRESETS,
     delete_uploaded_font,
@@ -27,27 +27,17 @@ from . import (
     sanitize_log_string,
 )
 
-_LOGO_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "runtime")
 _LOGO_ALLOWED_MIME = {"image/png", "image/jpeg", "image/svg+xml"}
 _LOGO_MAX_SIZE = 2 * 1024 * 1024  # 2 MB
 _LOGO_EXT_MAP = {"image/png": "png", "image/jpeg": "jpg", "image/svg+xml": "svg"}
 
 
-def _logo_path():
-    for ext in ("png", "jpg", "jpeg", "svg"):
-        p = os.path.join(_LOGO_DIR, f"event_logo.{ext}")
-        if os.path.isfile(p):
-            return p
-    return None
-
-
 @admin_bp.route("/logo", methods=["GET"])
 @require_login
 def get_logo():
-    p = _logo_path()
-    if not p:
+    if event_logo.current() is None:
         return _json_response({"error": "No logo uploaded"}, 404)
-    return send_file(p)
+    return event_logo.serve()
 
 
 @admin_bp.route("/logo", methods=["POST"])
@@ -65,24 +55,13 @@ def upload_logo():
     if mime not in _LOGO_ALLOWED_MIME:
         return _json_response({"error": f"Only PNG/JPG/SVG allowed (got {mime})"}, 400)
 
-    data = f.read()
+    data = f.read(_LOGO_MAX_SIZE + 1)
     if len(data) > _LOGO_MAX_SIZE:
         return _json_response({"error": "File too large (max 2 MB)"}, 413)
 
-    # Remove any pre-existing logo files
-    for ext in ("png", "jpg", "jpeg", "svg"):
-        old = os.path.join(_LOGO_DIR, f"event_logo.{ext}")
-        try:
-            os.remove(old)
-        except FileNotFoundError:
-            pass
-
     ext = _LOGO_EXT_MAP[mime]
-    dest = os.path.join(_LOGO_DIR, f"event_logo.{ext}")
-    os.makedirs(_LOGO_DIR, exist_ok=True)
     try:
-        with open(dest, "wb") as fh:
-            fh.write(data)
+        event_logo.replace(ext, data)
     except OSError as exc:
         current_app.logger.error("Logo save failed: %s", sanitize_log_string(str(exc)))
         return _json_response({"error": "Failed to save logo"}, 500)
@@ -98,14 +77,7 @@ def upload_logo():
 @require_csrf
 @require_login
 def delete_logo():
-    deleted = False
-    for ext in ("png", "jpg", "jpeg", "svg"):
-        p = os.path.join(_LOGO_DIR, f"event_logo.{ext}")
-        try:
-            os.remove(p)
-            deleted = True
-        except FileNotFoundError:
-            pass
+    deleted = event_logo.remove()
     current_app.logger.info("Event logo deleted")
     return _json_response({"deleted": deleted})
 

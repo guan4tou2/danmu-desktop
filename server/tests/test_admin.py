@@ -931,3 +931,72 @@ def test_blocked_danmu_is_recorded_with_the_rule_that_caught_it(client):
     assert sessions[0]["blocked_count"] == 1
     # 「訊息」算的是真的播出去的，被擋的另外算一欄
     assert sessions[0]["msg_count"] == 1
+
+
+def test_filtered_history_downloads(client, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from server.services import history, session_service
+
+    login(client)
+    store = history.DanmuHistory(persist=False)
+    monkeypatch.setattr(history, "danmu_history", store)
+    since = "2026-01-01T00:00:00+00:00"
+    until = "2026-01-02T00:00:00+00:00"
+    for timestamp, message, fields in [
+        (since, "first", {}),
+        ("2026-01-01T00:01:00+00:00", "reviewed", {"status": "blocked", "blockedBy": "rule"}),
+        ("2026-01-01T00:02:00+00:00", "B", {"is_poll": True}),
+        (until, "next day", {}),
+    ]:
+        store.add({"text": message, "fingerprint": "example-fp", "clientIp": "192.0.2.1", **fields})
+        store._records[-1]["timestamp"] = timestamp
+
+    def get(**query):
+        return client.get(
+            "/admin/history/selection", query_string={"since": since, "until": until, **query}
+        )
+
+    assert get(preview="1").get_json() == {
+        "count": 2,
+        "first": since,
+        "last": "2026-01-01T00:02:00+00:00",
+    }
+    rows = get().get_json()
+    assert [r["text"] for r in rows] == ["B", "first"]
+    assert all("fingerprint" not in r and "clientIp" not in r for r in rows)
+    assert "reviewed" in get(masked="1").get_data(as_text=True)
+    csv = get(format="csv", polls="0").get_data(as_text=True)
+    assert "first" in csv and "fingerprint" not in csv and "192.0.2.1" not in csv
+    assert "example-fp" in get(format="csv", metadata="1").get_data(as_text=True)
+    assert [r["text"] for r in get(rawText="0").get_json()] == ["B"]
+    srt = get(format="srt").get_data(as_text=True)
+    assert "00:00:00,000 --> 00:02:00,000\nfirst" in srt
+    assert "00:02:00,000 --> 00:02:03,000\nB" in srt
+    assert get(until=since).status_code == 400
+    monkeypatch.setattr(session_service, "get_state", lambda: {"status": "idle"})
+    assert get(range="live").status_code == 409
+    now = datetime.now(timezone.utc)
+    store.clear()
+    for seconds_ago, text in [(20, "previous session"), (5, "live session")]:
+        store.add({"text": text})
+        store._records[-1]["timestamp"] = (now - timedelta(seconds=seconds_ago)).isoformat()
+    monkeypatch.setattr(
+        session_service, "get_state", lambda: {"status": "live", "started_at": now.timestamp() - 10}
+    )
+    assert [r["text"] for r in get(range="live").get_json()] == ["live session"]
+    monkeypatch.setattr(history, "danmu_history", None)
+    assert get(preview="1").get_json()["error"] == "historyV2Unavailable"
+
+
+def test_filtered_history_includes_more_than_list_limit(client, monkeypatch):
+    from server.services import history
+
+    login(client)
+    store = history.DanmuHistory(persist=False)
+    monkeypatch.setattr(history, "danmu_history", store)
+    timestamp = "2026-01-01T01:00:00+00:00"
+    store._records.extend([{"timestamp": timestamp, "text": "x"}] * 5001)
+    params = {"since": "2026-01-01T00:00:00Z", "until": "2026-01-02T00:00:00Z"}
+    response = client.get("/admin/history/selection", query_string=params)
+    assert len(response.get_json()) == int(response.headers["X-Record-Count"]) == 5001

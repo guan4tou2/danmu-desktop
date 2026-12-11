@@ -32,6 +32,7 @@ beforeAll(() => {
     return { onfinish: null, cancel() {}, finished: new Promise(() => {}) };
   };
   jest.spyOn(console, "log").mockImplementation(() => {});
+  loadScript("effect-pulse.js");
   loadScript("overlay.js");
 });
 
@@ -64,4 +65,13 @@ test("a server-marked image renders as <img> with the same size cap as Electron"
 test("a flagged non-http URL is not loaded as an image", () => {
   deliver({ ...base, text: "javascript:alert(1)", isImage: true });
   expect(document.querySelector("#danmubody img")).toBeNull();
+});
+
+test("host pulse appears as an animated banner and clear removes it", () => {
+  deliver({type:"effect_pulse", target:"banner", name:"bounce", animation:"bounce 1s", duration_ms:200});
+  const banner = document.querySelector("[data-effect-banner]");
+  expect(banner.textContent).toBe("bounce");
+  expect(banner.firstChild.style.animationName).toBe("bounce");
+  deliver({type:"clear"});
+  expect(banner.isConnected).toBe(false);
 });
