@@ -48,7 +48,11 @@ test("downloads the server's selected file and records its actual count", async 
   loadScript("admin-history-v2.js");
   document.dispatchEvent(new Event("admin-panel-rendered"));
   const blob = new Blob(["captions"]);
-  window.fetch = jest.fn(async () => ({ok: true, blob: async () => blob, headers: new Headers({"X-Record-Count": "2"})}));
+  window.fetch = jest.fn(async () => ({
+    ok: true,
+    blob: async () => blob,
+    headers: { get: name => name === "X-Record-Count" ? "2" : null },
+  }));
   URL.createObjectURL = jest.fn(() => "blob:export");
   URL.revokeObjectURL = jest.fn();
   const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
