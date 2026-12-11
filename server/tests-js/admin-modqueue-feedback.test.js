@@ -1,3 +1,4 @@
+require("./helpers/cleanup-observers")();
 const loadScript = require("./helpers/load-script");
 const zh = require("../static/locales/zh/translation.json");
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));

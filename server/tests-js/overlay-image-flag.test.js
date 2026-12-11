@@ -71,7 +71,7 @@ test("host pulse appears as an animated banner and clear removes it", () => {
   deliver({type:"effect_pulse", target:"banner", name:"bounce", animation:"bounce 1s", duration_ms:200});
   const banner = document.querySelector("[data-effect-banner]");
   expect(banner.textContent).toBe("bounce");
-  expect(banner.firstChild.style.animationName).toBe("bounce");
+  expect(banner.firstChild.style.animation.split(/\s+/).sort()).toEqual(["1s", "bounce"]);
   deliver({type:"clear"});
   expect(banner.isConnected).toBe(false);
 });
