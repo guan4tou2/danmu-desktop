@@ -738,7 +738,10 @@ def test_viewer_applies_session_close_policy_once(viewer_page, behavior):
         state["status"] = "live"
         dialog.wait_for(state="hidden")
     elif behavior == "reload":
-        page.wait_for_function("performance.getEntriesByType('navigation')[0]?.type === 'reload'")
+        # Observe the reload itself; polling a string expression can be blocked
+        # by the viewer's script-src policy while the new document is loading.
+        page.wait_for_event("domcontentloaded")
+        assert page.evaluate("performance.getEntriesByType('navigation')[0]?.type") == "reload"
         marker = page.evaluate("performance.timeOrigin")
         # Two idle polls after reloading must not schedule a second reload.
         for _ in range(3):
