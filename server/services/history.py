@@ -199,6 +199,7 @@ class DanmuHistory:
             "message_id": danmu_data.get("message_id"),
             "delivery_updated_at": current_time.isoformat(),
             "blockedBy": danmu_data.get("blockedBy") or "",
+            "is_poll": bool(danmu_data.get("is_poll")),
             "fontInfo": danmu_data.get("fontInfo"),
             "clientIp": danmu_data.get("clientIp"),
             "fingerprint": danmu_data.get("fingerprint"),
@@ -260,7 +261,7 @@ class DanmuHistory:
         self,
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
-        limit: int = 1000,
+        limit: Optional[int] = 1000,
     ) -> List[Dict]:
         """
         獲取彈幕記錄

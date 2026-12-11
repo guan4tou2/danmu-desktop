@@ -1,18 +1,14 @@
-"""Moderation Queue endpoints (P0-4, design v4-r3 2026-05-18).
+"""Admin decisions on messages held by a review rule.
 
-Front-end backing surface for the swimlane Kanban (pending / approved /
-rejected). Until the filter engine ships a ``review`` action that holds
-matched messages for human decision, this returns an empty queue and the
-admin-modqueue.js page shows the "All Clear" empty state.
+Approving a message, individually or in bulk, submits it to the overlay
+under the current broadcast and on-screen limits.
 
-Endpoints (stable contract — backend logic will land later):
+Endpoints:
     GET  /admin/modqueue/list             → { pending, approved, rejected, stats }
     POST /admin/modqueue/approve {id}     → { ok }
     POST /admin/modqueue/reject  {id, reason?} → { ok }
     POST /admin/modqueue/bulk    {action, severity?} → { applied: N }
 
-Audit-logged via ``services.audit_log`` so the audit page reflects
-decisions even before the full pending-queue store ships.
 """
 
 from flask import current_app, request
@@ -42,18 +38,7 @@ def modqueue_list():
     return _json_response(mod_queue.snapshot())
 
 
-@admin_bp.route("/modqueue/approve", methods=["POST"])
-@rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
-@require_csrf
-@require_login
-def modqueue_approve():
-    payload = request.get_json(silent=True) or {}
-    qid = _normalize_id(payload)
-    if not qid:
-        return _json_response({"error": "id required"}, 400)
-    resolved = mod_queue.approve(qid)
-    if resolved is None:
-        return _json_response({"error": "not found"}, 404)
+def _forward_approved(resolved):
     # Approved → forward the original message to overlay. bypass the
     # filter pipeline since admin already decided.
     try:
@@ -78,6 +63,21 @@ def modqueue_approve():
             session_service.note_message()
     except Exception as exc:  # pragma: no cover — log + continue
         current_app.logger.warning("modqueue approve forward failed: %s", exc)
+
+
+@admin_bp.route("/modqueue/approve", methods=["POST"])
+@rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
+@require_csrf
+@require_login
+def modqueue_approve():
+    payload = request.get_json(silent=True) or {}
+    qid = _normalize_id(payload)
+    if not qid:
+        return _json_response({"error": "id required"}, 400)
+    resolved = mod_queue.approve(qid)
+    if resolved is None:
+        return _json_response({"error": "not found"}, 404)
+    _forward_approved(resolved)
     return _json_response({"ok": True, "id": qid})
 
 
@@ -108,7 +108,7 @@ def modqueue_bulk():
         return _json_response({"error": "action must be approve|reject"}, 400)
     if severity not in ("low", "medium", "high", ""):
         return _json_response({"error": "severity must be low|medium|high"}, 400)
-    applied = mod_queue.bulk(action, severity=severity or None)
+    applied = mod_queue.bulk(action, severity=severity or None, on_approve=_forward_approved)
     return _json_response({"ok": True, "applied": applied})
 
 

@@ -155,6 +155,11 @@
       '<img src="' + escapeAttr(sticker.url) + '" alt="' + escapeAttr(label) + '" ' +
       'width="56" height="56" loading="lazy" />' +
       '<span class="label" title="' + escapeAttr(label) + '">' + escapeHtml(label) + "</span>" +
+      (_packs.length > 1 ? '<label>' + escapeHtml(ServerI18n.t("stickerMovePack")) +
+        '<select class="admin-ui-input" data-move-sticker="' + escapeAttr(sticker.name) + '">' +
+        _packs.map(pack => '<option value="' + escapeAttr(pack.id) + '"' +
+          (pack.id === sticker.pack_id ? ' selected' : '') + '>' + escapeHtml(pack.name) + '</option>').join("") +
+        '</select></label>' : '') +
       '<div class="actions">' +
       '<button type="button" class="admin-ui-chip sticker-copy-btn" data-label="' +
       escapeAttr(label) + '" title="' + escapeAttr(ServerI18n.t("copyToClipboard")) + '">' +
@@ -488,6 +493,26 @@
 
     var grid = document.getElementById("stickerGrid");
     if (grid) {
+      grid.addEventListener("change", async (e) => {
+        const select = e.target.closest("[data-move-sticker]");
+        if (!select || select.disabled) return;
+        select.disabled = true;
+        const name = select.dataset.moveSticker;
+        try {
+          const resp = await window.csrfFetch("/admin/stickers/" + encodeURIComponent(name) + "/assign", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pack_id: select.value }),
+          });
+          if (!resp.ok) throw new Error((await resp.json()).error || ServerI18n.t("updateFailed"));
+          window.showToast(ServerI18n.t("stickerPackMoved"));
+          await fetchAndRender();
+        } catch (err) {
+          select.value = _stickers.find(item => item.name === name)?.pack_id || "default";
+          window.showToast(err.message || ServerI18n.t("updateFailed"), false);
+        } finally {
+          select.disabled = false;
+        }
+      });
       grid.addEventListener("click", function (e) {
         var copyBtn = e.target.closest(".sticker-copy-btn");
         if (copyBtn) {

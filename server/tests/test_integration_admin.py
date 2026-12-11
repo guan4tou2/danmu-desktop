@@ -22,6 +22,37 @@ def ws_ready():
     ws_queue.dequeue_all()
 
 
+def test_bulk_moderation_forwards_only_newly_approved_messages(client, monkeypatch):
+    from server.routes.admin import modqueue
+    from server.services import session_service
+    from server.services.mod_queue import _ModQueue
+
+    queue = _ModQueue()
+    monkeypatch.setattr(modqueue, "mod_queue", queue)
+    token = _login(client)
+    session_service.open_session("Moderated event")
+    queue.enqueue("first", severity="low")
+    queue.enqueue("held", severity="high")
+    queue.enqueue("second", severity="low")
+
+    def bulk(action, severity):
+        response = client.post(
+            "/admin/modqueue/bulk",
+            json={"action": action, "severity": severity},
+            headers={"X-CSRF-Token": token},
+        )
+        assert response.status_code == 200
+        return response.get_json()["applied"]
+
+    assert bulk("approve", "low") == 2
+    assert [msg["text"] for msg in ws_queue.dequeue_all()] == ["first", "second"]
+    assert session_service.get_message_count() == 2
+    assert bulk("approve", "low") == 0
+    assert bulk("reject", "high") == 1
+    assert ws_queue.dequeue_all() == []
+    assert session_service.get_message_count() == 2
+
+
 # ─── 黑名單 add / remove 工作流 ───────────────────────────────────────────────
 
 
@@ -244,3 +275,34 @@ def test_admin_clear_history_empties_records(client):
         assert resp.get_json()["stats"]["total"] == 0
     finally:
         hist_svc.danmu_history = original
+
+
+def test_published_event_logo_is_visible_to_an_independent_audience(
+    client, app, tmp_path, monkeypatch
+):
+    import io
+
+    from server.services import event_logo
+
+    monkeypatch.setattr(event_logo, "DIRECTORY", tmp_path)
+    audience = app.test_client()
+    headers = {"X-CSRF-Token": _login(client)}
+    assert audience.get("/admin/logo").status_code == 401
+    assert audience.get("/event-logo").status_code == 404
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle r="3"/></svg>'
+    result = client.post(
+        "/admin/logo", headers=headers, data={"logo": (io.BytesIO(svg), "logo.svg")}
+    )
+    assert result.status_code == 200
+    image = audience.get("/event-logo")
+    assert image.data == svg
+    assert "sandbox" in image.headers["Content-Security-Policy"]
+    assert b'src="/event-logo"' in audience.get("/").data
+    invalid = client.post(
+        "/admin/logo", headers=headers, data={"logo": (io.BytesIO(b"bad"), "no.png")}
+    )
+    assert invalid.status_code == 400
+    assert audience.get("/event-logo").data == svg
+    assert client.delete("/admin/logo", headers=headers).json["deleted"]
+    assert audience.get("/event-logo").status_code == 404
+    assert b'src="/event-logo"' not in audience.get("/").data

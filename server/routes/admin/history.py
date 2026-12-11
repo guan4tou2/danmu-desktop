@@ -3,7 +3,7 @@
 import csv
 import io
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import current_app, make_response, request
 
@@ -213,6 +213,115 @@ def export_history():
         "application/json",
         f"danmu-timeline-{hours}h.json",
     )
+
+
+def _selection_csv(rows, include_pii):
+    fields = [
+        "timestamp",
+        "nickname",
+        "text",
+        "color",
+        "size",
+        "speed",
+        "opacity",
+        "isImage",
+        "fontName",
+    ]
+    if include_pii:
+        fields.extend(_EXPORT_PII_FIELDS)
+    fields.extend(["status", "delivery_reason"])
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=fields, extrasaction="ignore")
+    writer.writeheader()
+    for row in rows:
+        font = row.get("fontInfo")
+        color = str(row.get("color") or "").lstrip("#")
+        cells = {
+            **row,
+            "color": f"#{color}" if color else "",
+            "fontName": font.get("name", "") if isinstance(font, dict) else "",
+            "isImage": "true" if row.get("isImage") else "false",
+        }
+        writer.writerow({field: _csv_safe_cell(cells.get(field, "")) for field in fields})
+    return "\ufeff" + out.getvalue()
+
+
+@admin_bp.route("/history/selection", methods=["GET"])
+@rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
+@require_login
+def export_history_selection():
+    """Preview or download the retained records selected on the backup page."""
+    history = history_service.danmu_history
+    if history is None:
+        return _json_response({"error": "historyV2Unavailable"}, 409)
+
+    until = datetime.now(timezone.utc)
+    if request.args.get("range") == "live":
+        from ...services import session_service
+
+        session = session_service.get_state()
+        if session.get("status") != "live" or not session.get("started_at"):
+            return _json_response({"error": "historyV2NoSession"}, 409)
+        since = datetime.fromtimestamp(session["started_at"], tz=timezone.utc)
+    else:
+        try:
+            since = _parse_ts(request.args.get("since", ""))
+            until = _parse_ts(request.args.get("until", ""))
+            if since.tzinfo is None or until.tzinfo is None or since >= until:
+                raise ValueError
+        except ValueError:
+            return _json_response({"error": "historyV2InvalidRange"}, 400)
+
+    # Half-open intervals let adjacent days share midnight without sharing a row.
+    records = history.get_records(since, until - timedelta(microseconds=1), limit=None)
+    masked = request.args.get("masked") == "1"
+    polls = request.args.get("polls", "1") == "1"
+    raw = request.args.get("rawText", "1") == "1"
+
+    def selected(row):
+        blocked = row.get("status") in ("blocked", "muted", "banned") or any(
+            row.get(flag) for flag in ("blockedBy", "banned", "muted")
+        )
+        if blocked and not masked:
+            return False
+        if row.get("is_poll"):
+            return polls
+        return blocked or raw
+
+    rows = [row for row in records if selected(row)]
+    if request.args.get("preview") == "1":
+        return _json_response(
+            {
+                "count": len(rows),
+                "first": rows[-1]["timestamp"] if rows else None,
+                "last": rows[0]["timestamp"] if rows else None,
+            }
+        )
+    if not rows:
+        return _json_response({"error": "historyV2NoMatchingRecords"}, 404)
+    include_pii = request.args.get("metadata") == "1"
+    fmt = request.args.get("format", "json")
+    if fmt == "srt":
+        timeline = _history_timeline(rows)
+        for cue, row in zip(timeline["records"], reversed(rows)):
+            if row.get("nickname"):
+                cue["text"] = f"[{row['nickname']}] {cue['text']}"
+        body, content_type = _timeline_to_srt(timeline), "application/x-subrip"
+    elif fmt == "csv":
+        body, content_type = _selection_csv(rows, include_pii), "text/csv"
+    elif fmt == "json":
+        if not include_pii:
+            rows = [{k: v for k, v in row.items() if k not in _EXPORT_PII_FIELDS} for row in rows]
+        body, content_type = json.dumps(rows, ensure_ascii=False, indent=2), "application/json"
+    else:
+        return _json_response({"error": "Unsupported export format"}, 400)
+    stamp = until.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    response = _download_response(
+        body, content_type + "; charset=utf-8", f"danmu-history-{stamp}.{fmt}"
+    )
+    response.cache_control.no_store = True
+    response.headers["X-Record-Count"] = str(len(rows))
+    return response
 
 
 @admin_bp.route("/sessions", methods=["GET"])

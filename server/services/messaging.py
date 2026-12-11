@@ -109,7 +109,7 @@ def _raw_forward(data) -> bool:
 
 # 控制訊息：不是彈幕，不該和彈幕搶 onscreen limiter 的名額。
 # 畫面滿載時主持人最需要的就是 recall / clear，不能被排隊或丟棄。
-_CONTROL_TYPES = frozenset({"settings_changed", "recall", "clear"})
+_CONTROL_TYPES = frozenset({"settings_changed", "recall", "clear", "effect_pulse"})
 
 
 def forward_to_ws_server(data, bypass_broadcast_gate=False):

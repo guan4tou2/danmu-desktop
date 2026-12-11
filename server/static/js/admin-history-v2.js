@@ -24,7 +24,7 @@
     rawText: true,
     polls: true,
     masked: false,
-    metadata: true,
+    metadata: false,
   };
 
   // D-4：常數層在模組 parse 時求值（ServerI18n 尚未 init），故存 labelKey /
@@ -87,77 +87,43 @@
     } catch (_) { return iso || ""; }
   }
 
-  function _hoursForRange(k) {
-    if (k === "1h") return 1;
-    if (k === "24h") return 24;
-    if (k === "7d") return 168;
-    if (k === "today") {
-      var now = new Date();
-      var start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      return Math.max(1, Math.ceil((now - start) / 3600000));
+  function _selection() {
+    var query = new URLSearchParams({ format: state.format.toLowerCase() });
+    Object.entries(state.filters).forEach(function ([key, enabled]) {
+      query.set(key, enabled ? "1" : "0");
+    });
+    if (state.range === "live") {
+      query.set("range", "live");
+      return query;
     }
-    if (k === "yest") return 48;
-    if (k === "live") return 6; // best-effort: 本場活動 ≈ 過去 6 小時
-    return 24;
-  }
-
-  function _filterRecords(records) {
-    return records.filter(function (r) {
-      if (!state.filters.rawText && !r.is_poll && !r.muted && !r.banned) return false;
-      if (!state.filters.polls && r.is_poll) return false;
-      if (!state.filters.masked && (r.muted || r.banned)) return false;
-      return true;
-    }).map(function (r) {
-      if (!state.filters.metadata) {
-        var clone = Object.assign({}, r);
-        delete clone.clientIp;
-        delete clone.fingerprint;
-        return clone;
+    var until = new Date();
+    var since;
+    if (state.range === "custom") {
+      since = new Date(document.getElementById("histv2-from").value);
+      until = new Date(document.getElementById("histv2-until").value);
+      if (!(since < until)) throw new Error(ServerI18n.t("historyV2InvalidRange"));
+    } else if (state.range === "today" || state.range === "yest") {
+      since = new Date(until.getFullYear(), until.getMonth(), until.getDate());
+      if (state.range === "yest") {
+        until = new Date(since);
+        since.setDate(since.getDate() - 1);
       }
-      return r;
-    });
+    } else {
+      var preset = TIME_PRESETS.find(function (item) { return item.k === state.range; });
+      since = new Date(until.getTime() - preset.hours * 3600000);
+    }
+    query.set("since", since.toISOString());
+    query.set("until", until.toISOString());
+    return query;
   }
 
-  function _csv(records) {
-    var headers = ["timestamp", "nickname", "text", "color", "size", "speed", "opacity", "isImage", "fontName", "clientIp", "fingerprint", "status", "delivery_reason"];
-    var esc = window.AdminUtils.csvCell;
-    var status = function (r) {
-      if (r.status) return r.status;
-      if (r.banned) return "banned"; if (r.muted) return "muted"; if (r.is_poll) return "poll"; return "ok";
-    };
-    var rows = records.map(function (r) {
-      return [
-        r.timestamp || "",
-        r.nickname || "",
-        r.text || "",
-        r.color ? "#" + r.color : "",
-        r.size != null ? r.size : "",
-        r.speed != null ? r.speed : "",
-        r.opacity != null ? r.opacity : "",
-        r.isImage ? "true" : "false",
-        (r.fontInfo && r.fontInfo.name) || "",
-        r.clientIp || "",
-        r.fingerprint || "",
-        status(r),
-        r.delivery_reason || "",
-      ].map(esc).join(",");
-    });
-    return [headers.join(","), rows.join("\r\n")].filter(Boolean).join("\r\n");
-  }
-
-  function _srt(records) {
-    // Naive: use record timestamps as start; each line gets 3s duration.
-    return records.map(function (r, i) {
-      var start = new Date(r.timestamp || Date.now());
-      var startT = _srtTime(start);
-      var endT = _srtTime(new Date(start.getTime() + 3000));
-      var text = (r.nickname ? "[" + r.nickname + "] " : "") + (r.text || "");
-      return (i + 1) + "\n" + startT + " --> " + endT + "\n" + text + "\n";
-    }).join("\n");
-  }
-  function _srtTime(d) {
-    var pad = function (n, w) { return String(n).padStart(w || 2, "0"); };
-    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()) + "," + pad(d.getMilliseconds(), 3);
+  async function _request(query) {
+    var res = await fetch("/admin/history/selection?" + query, { credentials: "same-origin", cache: "no-store" });
+    if (!res.ok) {
+      var error = await res.json().catch(function () { return {}; });
+      throw new Error(error.error && error.error.startsWith("historyV2") ? ServerI18n.t(error.error) : "HTTP " + res.status);
+    }
+    return res;
   }
 
   function _download(blob, name) {
@@ -167,52 +133,24 @@
     URL.revokeObjectURL(url);
   }
 
-  function _doExport() {
-    var hours = _hoursForRange(state.range);
+  async function _doExport() {
     var btn = document.getElementById("histv2-go");
-    if (btn) { btn.disabled = true; btn.dataset.busy = "1"; }
-    fetch("/admin/history?hours=" + hours + "&limit=10000", { credentials: "same-origin" })
-      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
-      .then(function (data) {
-        var raw = (data && data.records) || [];
-        var rows = _filterRecords(raw);
-        if (rows.length === 0) {
-          if (window.showToast) window.showToast(ServerI18n.t("historyV2NoMatchingRecords"), false);
-          return;
-        }
-        var ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-        var name, blob;
-        if (state.format === "JSON") {
-          var json = JSON.stringify(rows, null, 2);
-          blob = new Blob([json], { type: "application/json" });
-          name = "danmu-history-" + ts + ".json";
-        } else if (state.format === "CSV") {
-          blob = new Blob(["﻿" + _csv(rows)], { type: "text/csv;charset=utf-8;" });
-          name = "danmu-history-" + ts + ".csv";
-        } else {
-          blob = new Blob([_srt(rows)], { type: "application/x-subrip;charset=utf-8;" });
-          name = "danmu-history-" + ts + ".srt";
-        }
-        _download(blob, name);
-        _pushRecent({
-          name: name, fmt: state.format, size: blob.size,
-          when: new Date().toISOString(), count: rows.length,
-        });
-        _renderRecent();
-        _renderEstimate(rows.length, blob.size);
-        if (window.showToast) window.showToast(ServerI18n.t("historyV2ToastExported", { n: rows.length }), true);
-      })
-      .catch(function (err) {
-        console.error("[history-v2] export failed", err);
-        if (window.showToast) window.showToast(ServerI18n.t("historyV2ToastExportFailed", { msg: err.message || err }), false);
-      })
-      .finally(function () { if (btn) { btn.disabled = false; delete btn.dataset.busy; } });
-  }
-
-  function _renderEstimate(count, bytes) {
-    var el = document.getElementById("histv2-estimate");
-    if (!el) return;
-    el.textContent = ServerI18n.t("historyV2Estimate", { count: count || "—", size: bytes ? _formatBytes(bytes) : "— MB" });
+    var format = state.format;
+    btn.disabled = true;
+    try {
+      var res = await _request(_selection());
+      var blob = await res.blob();
+      var count = Number(res.headers.get("X-Record-Count"));
+      var name = "danmu-history-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + format.toLowerCase();
+      _download(blob, name);
+      _pushRecent({ name: name, fmt: format, size: blob.size, when: new Date().toISOString(), count: count });
+      _renderRecent();
+      if (window.showToast) window.showToast(ServerI18n.t("historyV2ToastExported", { n: count }), true);
+    } catch (err) {
+      if (window.showToast) window.showToast(ServerI18n.t("historyV2ToastExportFailed", { msg: err.message }), false);
+    } finally {
+      btn.disabled = false;
+    }
   }
 
   function _renderRecent() {
@@ -254,16 +192,11 @@
       var on = state.range === p.k;
       return (
         '<button type="button" class="histv2-chip' + (on ? " is-active" : "") + '" data-histv2-range="' + p.k + '">' +
-        _esc(ServerI18n.t(p.labelKey)) + (p.k === "live" ? ' · ' + _now() : "") +
+        _esc(ServerI18n.t(p.labelKey)) +
         '</button>'
       );
     }).join("");
   }
-  function _now() {
-    var d = new Date();
-    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + "–" + ServerI18n.t("historyV2Now");
-  }
-
   function _renderToggles() {
     var defs = [
       { k: "rawText", labelKey: "historyV2ToggleRawText" },
@@ -274,7 +207,7 @@
     return defs.map(function (d) {
       var on = !!state.filters[d.k];
       return (
-        '<button type="button" class="histv2-toggle' + (on ? " is-on" : "") + '" data-histv2-toggle="' + d.k + '">' +
+        '<button type="button" class="histv2-toggle' + (on ? " is-on" : "") + '" aria-pressed="' + on + '" data-histv2-toggle="' + d.k + '">' +
         '<span class="histv2-toggle-mark">' + (on ? "✓" : "○") + '</span>' +
         '<span>' + _esc(ServerI18n.t(d.labelKey)) + '</span>' +
         '</button>'
@@ -288,9 +221,9 @@
       return (
         '<button type="button" class="histv2-fmt' + (on ? " is-selected" : "") + '" data-histv2-fmt="' + f.k + '">' +
         (on ? '<span class="histv2-fmt-check">✓</span>' : "") +
-        (f.badge ? '<span class="histv2-fmt-badge">' + _esc(f.badge) + '</span>' : "") +
+        (f.badgeKey ? '<span class="histv2-fmt-badge">' + _esc(ServerI18n.t(f.badgeKey)) + '</span>' : "") +
         '<div class="histv2-fmt-ext">' + f.k + '</div>' +
-        '<div class="histv2-fmt-desc">' + _esc(f.desc) + '</div>' +
+        '<div class="histv2-fmt-desc">' + _esc(ServerI18n.t(f.descKey)) + '</div>' +
         '</button>'
       );
     }).join("");
@@ -305,6 +238,9 @@
           '<div class="histv2-section-hd">' + ServerI18n.t("historyV2StepTime") + '</div>' +
           '<div class="histv2-chips" id="histv2-chips">' + _renderRangeChips() + '</div>' +
 
+          '<div id="histv2-custom" hidden><label>' + _esc(ServerI18n.t("historyV2From")) +
+            ' <input class="admin-ui-input" type="datetime-local" id="histv2-from"></label> <label>' + _esc(ServerI18n.t("historyV2Until")) +
+            ' <input class="admin-ui-input" type="datetime-local" id="histv2-until"></label></div>' +
           '<div class="histv2-section-hd">' + ServerI18n.t("historyV2StepFilter") + '</div>' +
           '<div class="histv2-toggles" id="histv2-toggles">' + _renderToggles() + '</div>' +
 
@@ -313,7 +249,7 @@
 
           '<div class="histv2-actions">' +
             '<button type="button" id="histv2-go" class="histv2-go">' + ServerI18n.t("historyV2GoButton") + '</button>' +
-            '<span id="histv2-estimate" class="histv2-estimate">' + ServerI18n.t("historyV2Estimate", { count: "—", size: "— MB" }) + '</span>' +
+            '<span id="histv2-estimate" class="histv2-estimate" role="status"></span>' +
           '</div>' +
         '</div>' +
 
@@ -331,19 +267,27 @@
       '</div>';
 
     sec.addEventListener("click", _onClick);
+    sec.addEventListener("input", _refreshEstimate);
+    document.getElementById("histv2-custom").hidden = state.range !== "custom";
     _renderRecent();
     _refreshEstimate();
   }
 
   function _onClick(e) {
     var rangeBtn = e.target.closest("[data-histv2-range]");
-    if (rangeBtn) { state.range = rangeBtn.dataset.histv2Range; _refreshChips(); _refreshEstimate(); return; }
+    if (rangeBtn) {
+      state.range = rangeBtn.dataset.histv2Range;
+      document.getElementById("histv2-custom").hidden = state.range !== "custom";
+      _refreshChips();
+      _refreshEstimate();
+      return;
+    }
     var togBtn = e.target.closest("[data-histv2-toggle]");
     if (togBtn) { var k = togBtn.dataset.histv2Toggle; state.filters[k] = !state.filters[k]; _refreshToggles(); _refreshEstimate(); return; }
     var fmtBtn = e.target.closest("[data-histv2-fmt]");
     if (fmtBtn) { state.format = fmtBtn.dataset.histv2Fmt; _refreshFormats(); _refreshEstimate(); return; }
     var goBtn = e.target.closest("#histv2-go");
-    if (goBtn && !goBtn.dataset.busy) { _doExport(); return; }
+    if (goBtn && !goBtn.disabled) { _doExport(); return; }
   }
 
   function _refreshChips() {
@@ -358,22 +302,27 @@
     var el = document.getElementById("histv2-formats");
     if (el) el.innerHTML = _renderFormats();
   }
+  var estimateVersion = 0;
+  var estimateTimer;
   function _refreshEstimate() {
-    // Best-effort estimate: hit /admin/history with current hours range,
-    // but only count without downloading. For perf, debounce.
-    if (_refreshEstimate._t) clearTimeout(_refreshEstimate._t);
-    _refreshEstimate._t = setTimeout(function () {
-      var hours = _hoursForRange(state.range);
-      fetch("/admin/history?hours=" + hours + "&limit=10000", { credentials: "same-origin" })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) {
-          if (!data) return _renderEstimate(0, 0);
-          var rows = _filterRecords((data && data.records) || []);
-          // Rough size estimate per format
-          var avg = state.format === "JSON" ? 220 : state.format === "CSV" ? 110 : 80;
-          _renderEstimate(rows.length, rows.length * avg);
-        })
-        .catch(function () { _renderEstimate(0, 0); });
+    var version = ++estimateVersion;
+    var el = document.getElementById("histv2-estimate");
+    if (!el) return;
+    clearTimeout(estimateTimer);
+    el.textContent = "";
+    estimateTimer = setTimeout(async function () {
+      try {
+        var query = _selection();
+        query.set("preview", "1");
+        var res = await _request(query);
+        var data = await res.json();
+        if (version !== estimateVersion) return;
+        el.textContent = data.count ? ServerI18n.t("historyV2Coverage", {
+          count: data.count, first: new Date(data.first).toLocaleString(), last: new Date(data.last).toLocaleString(),
+        }) : ServerI18n.t("historyV2NoMatchingRecords");
+      } catch (err) {
+        if (version === estimateVersion) el.textContent = err.message;
+      }
     }, 250);
   }
 

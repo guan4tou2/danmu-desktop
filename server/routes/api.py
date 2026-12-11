@@ -201,7 +201,9 @@ def _resolve_danmu_style(data):
     return data
 
 
-def _record_history_if_enabled(data, fingerprint, client_ip, *, blocked_by=None, status=None):
+def _record_history_if_enabled(
+    data, fingerprint, client_ip, *, blocked_by=None, status=None, is_poll=False
+):
     """Record one danmu into history.
 
     ``blocked_by`` 有值時代表這則**沒有上大螢幕**——擋它的規則名寫進紀錄。
@@ -219,6 +221,7 @@ def _record_history_if_enabled(data, fingerprint, client_ip, *, blocked_by=None,
 
     history_payload = dict(data)
     history_payload["clientIp"] = client_ip
+    history_payload["is_poll"] = is_poll
     history_payload["fingerprint"] = fingerprint
     if status:
         history_payload["status"] = data.get("_delivery_status") or status
@@ -485,6 +488,7 @@ def fire():
                 fingerprint,
                 client_ip,
                 status="forwarded" if status == "sent" else "queued",
+                is_poll=bool(poll_vote_meta and poll_vote_meta["accepted"]),
             )
 
             # Webhook: emit on_danmu event (fire-and-forget)
@@ -657,8 +661,7 @@ def session_public_state():
 
     Returns the lightweight session state (status / name / started_at
     / viewer_end_behavior). Viewer polls this every ~5 s and triggers
-    `_handleSessionEnded(behavior)` when status transitions
-    live → ended.
+    the configured close behavior when status transitions from live to idle.
 
     **`poll_active`（2026-09-08 新增）**：設計稿 05 · V6 要求投票分段控制
     「有投票時才浮出」，所以觀眾頁必須知道現在有沒有投票。但要是為此讓每支

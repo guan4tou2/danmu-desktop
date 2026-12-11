@@ -5,7 +5,7 @@ swimlane. Messages enter the queue when a filter rule with
 ``action="review"`` matches; admin then approves (re-forward to overlay)
 or rejects (drop). After ``AUTO_REJECT_SEC`` the message is auto-rejected.
 
-Backed by a deque so we can cap memory at ``MAX_PENDING`` entries
+Pending items are indexed by ID in arrival order and capped at ``MAX_PENDING`` entries
 (oldest dropped). Thread-safe via a single lock.
 
 Decisions emit audit_log entries so the audit page reflects the action.
@@ -20,8 +20,8 @@ import logging
 import threading
 import time
 import uuid
-from collections import deque
-from typing import Any, Dict, List, Optional
+from collections import OrderedDict, deque
+from typing import Any, Callable, Dict, List, Optional
 
 from . import audit_log
 
@@ -52,7 +52,7 @@ def _infer_severity(rule_name: str, pattern: str) -> str:
 class _ModQueue:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._pending: deque[Dict[str, Any]] = deque(maxlen=MAX_PENDING)
+        self._pending: OrderedDict[str, Dict[str, Any]] = OrderedDict()
         self._approved: deque[Dict[str, Any]] = deque(maxlen=MAX_RECENT_RESOLVED)
         self._rejected: deque[Dict[str, Any]] = deque(maxlen=MAX_RECENT_RESOLVED)
         # Throughput counters (60s rolling window).
@@ -95,7 +95,7 @@ class _ModQueue:
         now = time.time()
         expired_ids: List[str] = []
         with self._lock:
-            for item in list(self._pending):
+            for item in self._pending.values():
                 if now - item["created_at"] >= AUTO_REJECT_SEC:
                     expired_ids.append(item["id"])
         for qid in expired_ids:
@@ -138,7 +138,11 @@ class _ModQueue:
             "integration": (integration or "")[:32],
         }
         with self._lock:
-            self._pending.append(item)
+            while qid in self._pending:
+                qid = item["id"] = uuid.uuid4().hex[:12]
+            self._pending[qid] = item
+            if len(self._pending) > MAX_PENDING:
+                self._pending.popitem(last=False)
         return qid
 
     def approve(self, qid: str) -> Optional[Dict[str, Any]]:
@@ -147,70 +151,75 @@ class _ModQueue:
     def reject(self, qid: str) -> Optional[Dict[str, Any]]:
         return self._resolve(qid, action="reject")
 
-    def bulk(self, action: str, severity: Optional[str] = None) -> int:
-        """Apply approve/reject to all pending items matching `severity`."""
+    def bulk(
+        self,
+        action: str,
+        severity: Optional[str] = None,
+        *,
+        on_approve: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ) -> int:
+        """Resolve matching items and forward newly approved ones outside the lock."""
         if action not in ("approve", "reject"):
             return 0
         with self._lock:
             target_ids = [
-                p["id"] for p in list(self._pending) if severity in (None, "", p.get("severity"))
+                qid
+                for qid, item in self._pending.items()
+                if severity in (None, "", item["severity"])
             ]
-        applied = 0
+        resolved_items = []
         for qid in target_ids:
-            if self._resolve(qid, action=action) is not None:
-                applied += 1
-        return applied
+            item = self._resolve(qid, action=action)
+            if item is not None:
+                resolved_items.append(item)
+        if action == "approve" and on_approve is not None:
+            for item in resolved_items:
+                on_approve(item)
+        return len(resolved_items)
 
     def _resolve(self, qid: str, *, action: str, auto: bool = False) -> Optional[Dict[str, Any]]:
         if action not in ("approve", "reject"):
             return None
         now = time.time()
         with self._lock:
-            for i, item in enumerate(self._pending):
-                if item["id"] != qid:
-                    continue
-                # Remove from pending (deque doesn't support index removal
-                # cheaply but n ≤ MAX_PENDING so the rotation is fine).
-                resolved = dict(item)
-                rest = [p for p in self._pending if p["id"] != qid]
-                self._pending.clear()
-                self._pending.extend(rest)
+            item = self._pending.pop(qid, None)
+            if item is None:
+                return None
+            resolved = dict(item)
+            resolved["resolved_at"] = now
+            resolved["resolved_by"] = "admin" if not auto else "auto"
+            resolved["auto_rejected"] = bool(auto and action == "reject")
+            resolved["resolved_ago"] = "just now"
 
-                resolved["resolved_at"] = now
-                resolved["resolved_by"] = "admin" if not auto else "auto"
-                resolved["auto_rejected"] = bool(auto and action == "reject")
-                resolved["resolved_ago"] = "just now"
+            self._review_durations.append(now - resolved["created_at"])
+            self._decisions_window.append(now)
+            if auto:
+                self._auto_rejected_count += 1
+            else:
+                self._manual_decisions_count += 1
 
-                self._review_durations.append(now - resolved["created_at"])
-                self._decisions_window.append(now)
-                if auto:
-                    self._auto_rejected_count += 1
-                else:
-                    self._manual_decisions_count += 1
+            if action == "approve":
+                self._approved.appendleft(resolved)
+            else:
+                self._rejected.appendleft(resolved)
 
-                if action == "approve":
-                    self._approved.appendleft(resolved)
-                else:
-                    self._rejected.appendleft(resolved)
+            # Audit trail (outside the lock would risk re-entry; safe
+            # here because audit_log.append is short and append-only).
+            try:
+                audit_log.append(
+                    "modqueue",
+                    f"{action}d" + ("_auto" if auto else ""),
+                    actor="auto" if auto else "admin",
+                    meta={
+                        "id": qid,
+                        "severity": resolved.get("severity"),
+                        "rule": resolved.get("rule"),
+                    },
+                )
+            except Exception:
+                logger.warning("audit_log.append failed for modqueue/%s", action, exc_info=True)
 
-                # Audit trail (outside the lock would risk re-entry; safe
-                # here because audit_log.append is short and append-only).
-                try:
-                    audit_log.append(
-                        "modqueue",
-                        f"{action}d" + ("_auto" if auto else ""),
-                        actor="auto" if auto else "admin",
-                        meta={
-                            "id": qid,
-                            "severity": resolved.get("severity"),
-                            "rule": resolved.get("rule"),
-                        },
-                    )
-                except Exception:
-                    logger.warning("audit_log.append failed for modqueue/%s", action, exc_info=True)
-
-                return resolved
-        return None
+            return resolved
 
     # ── reads ──────────────────────────────────────────────────────────
 
@@ -218,7 +227,7 @@ class _ModQueue:
         """Frontend payload for /admin/modqueue/list."""
         now = time.time()
         with self._lock:
-            pending = list(self._pending)
+            pending = list(self._pending.values())
             approved = list(self._approved)
             rejected = list(self._rejected)
             # Drop decisions older than 60 s so throughput is "per minute".

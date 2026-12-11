@@ -432,7 +432,7 @@
       renderSent();
       _lastText = "";
       if (window.showToast) {
-        try { showToast(t("viewerSentToast", "已送上大螢幕"), "success"); } catch (_) {}
+        try { showToast(t("viewerSentToast", "已送出"), "success"); } catch (_) {}
       }
     }).observe(banner, { attributes: true, attributeFilter: ["class", "hidden"] });
 
@@ -442,9 +442,6 @@
       if (danmuText && danmuText.value.trim()) _lastText = danmuText.value.trim();
     };
     if (btnSend) btnSend.addEventListener("click", remember, true);
-    if (danmuText) {
-      danmuText.addEventListener("keydown", (e) => { if (e.key === "Enter") remember(); }, true);
-    }
   }
 
   // ── 起始渲染 ───────────────────────────────────────────────────────

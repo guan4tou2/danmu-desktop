@@ -1,6 +1,6 @@
 """Atomic file replace, for files that may hold secrets.
 
-The temp file is always newly created (``O_EXCL``) under a unique dotfile
+In ``write_atomic``, the temp file is newly created (``O_EXCL``) under a unique dotfile
 name next to the target. A temp file left behind by an interrupted write is
 never reused, so its permissions cannot leak into the new content.
 
@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import json
 import logging
 import os
 import secrets
 import threading
 from pathlib import Path
-from typing import Iterator, Union
+from typing import Any, Iterator, Union
 
 logger = logging.getLogger(__name__)
 
@@ -128,3 +129,26 @@ def write_atomic(
         raise
     if durable:
         _fsync_dir(target.parent)
+
+
+def write_atomic_json(path: Path, payload: Any) -> None:
+    """Stream JSON for broadcast and session state. The caller holds its lock."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}.{threading.get_ident()}")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    fd = os.open(tmp, flags, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError as exc:
+            if exc.errno not in (errno.ENOSYS, errno.EPERM):
+                raise
+        tmp.replace(path)
+    except Exception:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise

@@ -100,13 +100,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // --- State management ---
   let currentSettings = {};
-  let ws = null;
-  // Design v3-r10 viewer-send state. Declared up-front so `setSendLoading`,
+  // Design v3-r10 viewer-send state. Declared up-front so `_renderSendButton`,
   // `_refreshSendButtonGate`, and the early input listener (which fires
   // before script parsing reaches the cooldown/banner section) can read
   // them without hitting a TDZ ReferenceError.
   let _overlayOnline = true; // optimistic — flips false after first poll says 0
   let _displayState = null;
+  let _sendPending = false;
+  let _draftRevision = 0;
   let _cooldownEnd = 0;
   let _cooldownTimer = null;
   // 冷卻總長，給送出鍵的環形進度換算比例用（設計稿 05 · V5）。
@@ -948,6 +949,7 @@ document.addEventListener("DOMContentLoaded", () => {
     _refreshSendButtonGate();
   };
   elements.danmuText.addEventListener("input", () => {
+    _draftRevision++;
     updateCharCount();
     updatePreview();
     updateSendEnabled();
@@ -1494,56 +1496,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ── Effects System (dynamically loaded from .dme files) ───────────────────
 
-  function _renderParamControl(effectName, paramKey, paramDef, currentVal) {
-    const wrap = document.createElement("div");
-    wrap.className = "flex items-center gap-2 text-xs text-slate-400";
-
-    const lbl = document.createElement("span");
-    lbl.className = "w-20 shrink-0";
-    lbl.textContent = paramDef.label || paramKey;
-    wrap.appendChild(lbl);
-
-    if (paramDef.type === "select") {
-      const sel = document.createElement("select");
-      sel.className = "bg-slate-800 border border-slate-700 text-slate-200 text-xs rounded px-2 py-1";
-      sel.dataset.effectName = effectName;
-      sel.dataset.paramKey = paramKey;
-      (paramDef.options || []).forEach((opt) => {
-        const o = document.createElement("option");
-        o.value = opt.value;
-        o.textContent = opt.label;
-        if (opt.value === (currentVal ?? paramDef.default)) o.selected = true;
-        sel.appendChild(o);
-      });
-      sel.addEventListener("change", () => {
-        if (selectedEffects[effectName]) selectedEffects[effectName][paramKey] = sel.value;
-      });
-      wrap.appendChild(sel);
-    } else {
-      const slider = document.createElement("input");
-      slider.type = "range";
-      slider.className = "flex-1";
-      slider.min = paramDef.min ?? 0;
-      slider.max = paramDef.max ?? 10;
-      slider.step = paramDef.step ?? 0.1;
-      slider.value = currentVal ?? paramDef.default;
-      slider.dataset.effectName = effectName;
-      slider.dataset.paramKey = paramKey;
-
-      const val = document.createElement("span");
-      val.className = "w-10 text-right text-slate-300";
-      val.textContent = slider.value;
-
-      slider.addEventListener("input", () => {
-        val.textContent = slider.value;
-        if (selectedEffects[effectName]) selectedEffects[effectName][paramKey] = Number(slider.value);
-      });
-      wrap.appendChild(slider);
-      wrap.appendChild(val);
-    }
-    return wrap;
-  }
-
   // 2026-05-17 design v3-r10: per-effect parameter cards.
   // Spec mirrors viewer.jsx in the design bundle — { key, label, value,
   // unit, min, max } per param. step is derived (1 when max > 10, 0.1
@@ -1581,10 +1533,6 @@ document.addEventListener("DOMContentLoaded", () => {
       { key: "rate",       label: "頻率",       value: 1,   unit: "Hz",  min: 0.5, max: 4 },
     ]},
   };
-
-  // _updateEffectsCount stays a no-op — the "已選 X / 8" counter was
-  // removed in r9 and not re-added in r10.
-  function _updateEffectsCount() { /* no-op */ }
 
   function _refreshParamsPanel() {
     const panel = elements.effectParamsPanel;
@@ -1706,7 +1654,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (elements.effectsTotal) {
       elements.effectsTotal.textContent = String(effects.length);
     }
-    _updateEffectsCount();
 
     effects.forEach((eff) => {
       const btn = document.createElement("button");
@@ -1738,7 +1685,6 @@ document.addEventListener("DOMContentLoaded", () => {
           btn.classList.add("effect-btn--active", "is-active");
           btn.setAttribute("aria-pressed", "true");
         }
-        _updateEffectsCount();
         _refreshParamsPanel();
         updatePreview();
       });
@@ -1772,37 +1718,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // --- Send Button Loading State ---
 
-  function setSendLoading(loading) {
+  function _renderSendButton() {
     if (!elements.btnSend) return;
-    elements.btnSend.disabled = loading || _cooldownEnd > Date.now() || !_overlayOnline;
-    if (elements.btnSendText) elements.btnSendText.textContent = loading ? ServerI18n.t("sending") : ServerI18n.t("fireDanmu");
-    if (elements.btnSendIcon) elements.btnSendIcon.classList.toggle("hidden", loading);
-    if (elements.btnSendSpinner) elements.btnSendSpinner.classList.toggle("hidden", !loading);
+    const onCooldown = _cooldownEnd > Date.now();
+    const input = elements.danmuText;
+    elements.btnSend.disabled = _sendPending || onCooldown || !_overlayOnline || input.disabled || !input.value.trim();
+    if (!onCooldown && elements.btnSendText) {
+      elements.btnSendText.textContent = ServerI18n.t(_sendPending ? "sending" : "fireDanmu");
+    }
+    if (elements.btnSendIcon) elements.btnSendIcon.classList.toggle("hidden", _sendPending || onCooldown);
+    if (elements.btnSendSpinner) elements.btnSendSpinner.classList.toggle("hidden", !_sendPending);
   }
 
-  // Tri-state gate: button enabled iff text non-empty AND not in cooldown
-  // AND overlay is online. Re-runs on input / cooldown end / overlay flip.
+  // Refresh readiness and its explanation after input, cooldown or overlay changes.
   function _refreshSendButtonGate() {
     if (!elements.btnSend) return;
-    const hasText = !!(elements.danmuText && elements.danmuText.value.trim());
-    const onCooldown = _cooldownEnd > Date.now();
+    _renderSendButton();
     if (!_overlayOnline) {
-      elements.btnSend.disabled = true;
       elements.btnSend.dataset.state = "offline";
       // 設計稿 05 · V4：大螢幕未開時不再出紅色警語橫幅。畫面上只留
       // 一顆灰狀態 chip、一張說明卡，以及送出列下方的一行說明——
       // 三處狀態收成一處是這一輪的重點。送出鍵維持箭頭、轉灰即可。
-      if (elements.btnSendText) elements.btnSendText.textContent = ServerI18n.t("fireDanmu");
-      if (elements.btnSendIcon) elements.btnSendIcon.classList.remove("hidden");
       _setSendbarHint(ServerI18n.t("viewerOfflineHint"), "offline");
       _setSendbarStatusRow("");
       return;
     }
     if (elements.btnSend.dataset.state === "offline") delete elements.btnSend.dataset.state;
-    elements.btnSend.disabled = !hasText || onCooldown;
-    if (!onCooldown) {
-      if (elements.btnSendText) elements.btnSendText.textContent = ServerI18n.t("fireDanmu");
-      if (elements.btnSendIcon) elements.btnSendIcon.classList.remove("hidden");
+    if (_cooldownEnd <= Date.now()) {
       _setSendbarHint(
         ServerI18n.t(_displayState?.mode === "standby" ? "viewerDisplayWaitHint" : "sendbarHint"),
         _displayState?.mode === "standby" ? "queued" : ""
@@ -1815,7 +1757,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Replaces the generic toast for "sent / blocked / cooldown" while
   // keeping the toast as fallback for rare states (network error, queue).
   // State vars (_cooldownEnd / _cooldownTimer / _bannerTimer / _burstTimer)
-  // are declared above near setSendLoading so the gate refresh doesn't TDZ.
+  // are declared above so the gate refresh doesn't TDZ.
   const _DEFAULT_PLACEHOLDER = (elements.danmuText && elements.danmuText.getAttribute("placeholder")) || "想對現場說點什麼？";
 
   function _resolveSendbarHint() {
@@ -1873,7 +1815,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Toggle the 24px sent-burst on the preview text for the same window
   // as the green banner. updatePreview() reads body.dataset.viewerSendBurst.
-  // _burstTimer declared up-front near setSendLoading.
   function _flashSendBurst() {
     document.body.dataset.viewerSendBurst = "1";
     updatePreview();
@@ -1945,13 +1886,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Send Danmu
   elements.btnSend.addEventListener("click", async () => {
+    if (_sendPending) return;
     const text = elements.danmuText.value.trim();
     if (!text) {
       showToast(ServerI18n.t("pleaseEnterText"), false);
       return;
     }
 
-    setSendLoading(true);
+    const submittedRevision = _draftRevision;
+    _sendPending = true;
+    _renderSendButton();
 
     try {
       // Check blacklist first
@@ -1962,7 +1906,6 @@ document.addEventListener("DOMContentLoaded", () => {
         // so the user gets visible feedback even when the modal is dismissed.
         _showBanner("blocked", ServerI18n.t("bannerBlocked"));
         _setSendbarHint(ServerI18n.t("hintBlocked"), "blocked");
-        setSendLoading(false);
         return;
       }
 
@@ -2013,25 +1956,23 @@ document.addEventListener("DOMContentLoaded", () => {
         const status = (responseData && responseData.status) || "sent";
         const accepted = status === "sent" || status === "queued";
 
-        if (accepted) {
+        // Typing stays available during the request. Clear and dismiss the
+        // mobile keyboard only if the viewer is still on the submitted draft.
+        if ((accepted || status === "queued_for_review") && _draftRevision === submittedRevision) {
           elements.danmuText.value = "";
-          updateCharCount();
-          updatePreview();
-          // 2026-07-07 uiux polish B5: on touch devices, blur after a
-          // successful send so the soft keyboard collapses (it was blocking
-          // the view of the just-fired danmu). Desktop keeps focus so
-          // keyboard users can fire again immediately without re-clicking.
+          elements.danmuText.dispatchEvent(new Event("input", { bubbles: true }));
           if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
             elements.danmuText.blur();
           }
+        }
+        if (accepted) {
           // Design v3-r10: inline banner + admin-configurable cooldown
           // (ViewerFireCooldownSec, default 3s) after successful fire.
           const feedbackKey = status === "queued"
             ? (responseData?.reason === "broadcast_standby" ? "broadcastStandbyQueued" : "onscreenFullQueued")
             : "bannerSent";
           _showBanner(status === "queued" ? "queued" : "sent", ServerI18n.t(feedbackKey));
-          // 排隊中的提示留到冷卻結束（banner 兩秒就收）。「已送上螢幕」banner
-          // 說一次就夠，接下來由送出鍵上的倒數說話。
+          // 排隊提示保留到冷卻結束；一般成功提示兩秒後收起。
           _setSendbarHint(status === "queued" ? ServerI18n.t(feedbackKey) : ServerI18n.t("sendbarHint"), status === "queued" ? "queued" : "");
           _startCooldown(_resolveCooldownMs());
           try {
@@ -2040,23 +1981,10 @@ document.addEventListener("DOMContentLoaded", () => {
             }
           } catch (_) {}
         } else if (status === "queued_for_review") {
-          // /fire 命中「人工審核」規則時回 202 + queued_for_review。訊息已被接收、
-          // 但還沒上畫面——以前這條路徑完全沒有回饋：輸入框不清、沒有提示，
-          // 觀眾會以為沒送成功而重送。辦法和「已送出」一樣清掉輸入，但提示
-          // 明說是「等待審核」，不用「已送上螢幕」的綠色。
-          elements.danmuText.value = "";
-          updateCharCount();
-          updatePreview();
-          if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
-            elements.danmuText.blur();
-          }
-          // 回饋走 banner（role=status）：提示行會被冷卻倒數立刻覆蓋。
+          // 用 role=status 提示待審，送出列會立刻開始冷卻倒數。
           _showBanner("queued", ServerI18n.t("viewerQueuedForReview"));
           _startCooldown(_resolveCooldownMs());
         }
-
-        // 2026-05-17 design v3-r10: success path uses the inline banner
-        // (_showBanner) instead of a corner toast — covers "sent" status.
 
         // Server-driven thank-you: only show when /fire explicitly confirms
         // this message was accepted as a poll vote.
@@ -2134,7 +2062,8 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error("Error:", error);
       showToast(ServerI18n.t("networkError"), false);
     } finally {
-      setSendLoading(false);
+      _sendPending = false;
+      _renderSendButton();
     }
   });
 
@@ -2406,69 +2335,37 @@ document.addEventListener("DOMContentLoaded", () => {
   pollOverlayStatus();
   setInterval(pollOverlayStatus, 5000);
 
-  // --- Session ended handler ---
-  // Called when admin closes the active session. Behavior is admin-configured:
-  //   "continue"     — do nothing (viewer keeps working in IDLE mode)
-  //   "ended_screen" — disable input, show full-screen ended overlay
-  //   "reload"       — auto-reload page after 3 s
-  function _handleSessionEnded(behavior) {
-    console.log("[viewer] session_ended received, behavior:", behavior);
-    if (behavior === "continue") return;
-
-    if (behavior === "reload") {
-      setTimeout(() => { window.location.reload(); }, 3000);
-      return;
-    }
-
-    if (behavior === "ended_screen") {
-      // Disable the message form
-      const form = document.getElementById("fireForm") || document.querySelector("form");
-      if (form) {
-        form.querySelectorAll("input, button, textarea").forEach((el) => { el.disabled = true; });
-      }
-      // Show ended overlay (reuse viewer-state system if available, else inject)
-      if (window.ViewerStates && window.ViewerStates.show) {
-        window.ViewerStates.show("ended");
-      } else {
-        _showSessionEndedFallback();
+  // Closing a session returns the public state to idle. First-time visitors
+  // can already be idle, so apply the close policy only after observing live.
+  const endedDialog = document.getElementById("viewer-session-ended-overlay");
+  endedDialog?.addEventListener("cancel", e => e.preventDefault());
+  let reloadAfterClose = null;
+  function updateSessionLifecycle(state) {
+    const status = state.status || state.state;
+    if (status === "live") {
+      if (endedDialog?.open) endedDialog.close();
+      clearTimeout(reloadAfterClose);
+      reloadAfterClose = null;
+    } else if ((status === "idle" || status === "ended") && _lastSessionStatus === "live") {
+      if (state.viewer_end_behavior === "ended_screen") endedDialog?.showModal();
+      if (state.viewer_end_behavior === "reload") {
+        reloadAfterClose = setTimeout(() => window.location.reload(), 3000);
       }
     }
-  }
-
-  function _showSessionEndedFallback() {
-    const existing = document.getElementById("viewer-session-ended-overlay");
-    if (existing) return;
-    const el = document.createElement("div");
-    el.id = "viewer-session-ended-overlay";
-    el.style.cssText = [
-      "position:fixed", "inset:0", "z-index:9000",
-      "background:rgba(10,14,26,.92)",
-      "display:flex", "flex-direction:column",
-      "align-items:center", "justify-content:center",
-      "color:#e6e8ee", "font-family:inherit", "text-align:center", "padding:32px",
-    ].join(";");
-    el.innerHTML = `
-      <div style="font-size:48px;margin-bottom:16px">🎉</div>
-      <div style="font-size:22px;font-weight:700;margin-bottom:8px">本場活動已結束</div>
-      <div style="font-size:14px;color:#9aa4b2;line-height:1.6">感謝您的參與！</div>`;
-    document.body.appendChild(el);
+    if (status) _lastSessionStatus = status;
   }
 
   // --- WebSocket ---
-  let _wsReconnectAttempt = 0;
-  const WS_BASE_DELAY = 3000;
-  const WS_MAX_RECONNECT_DELAY = 30000;
 
   // ── Offline state (P2-1) ──────────────────────────────────────────────────
-  // After 3 failed reconnect attempts within a 30s window we swap the
-  // .viewer-body content with the offline card. Resets on successful connect.
+  // Keep the original controls mounted while the offline card is visible.
   const OFFLINE_FAIL_THRESHOLD = 3;
   const OFFLINE_WINDOW_MS = 30000;
   const OFFLINE_RETRY_SECONDS = 15;
   let _wsFailTimestamps = [];
   let _offlineCardActive = false;
   let _offlineCountdownTimer = null;
-  let _offlineBodyHtml = null;
+  const fireContent = document.querySelector(".viewer-fire-content");
 
   function _recordWsFailure() {
     const now = Date.now();
@@ -2497,17 +2394,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function showOfflineCard() {
     _setViewerMode("fire");
-    const body = document.querySelector(".viewer-body");
-    if (!body || _offlineCardActive) return;
+    if (!fireContent || _offlineCardActive) return;
     _offlineCardActive = true;
-    _offlineBodyHtml = body.innerHTML;
+    fireContent.hidden = true;
 
     const opsContact = _getOpsContact();
     const contactHtml = opsContact
       ? `<a class="viewer-offline-btn is-secondary" href="${opsContact}" target="_blank" rel="noopener noreferrer">${ServerI18n.t("offlineContactOps")}</a>`
       : "";
 
-    body.innerHTML = `
+    fireContent.insertAdjacentHTML("afterend", `
       <div class="viewer-offline-card" role="alert" aria-live="assertive">
         <h2 class="viewer-offline-lockup">Danmu Fire</h2>
         <span class="viewer-offline-chip">
@@ -2529,7 +2425,7 @@ document.addEventListener("DOMContentLoaded", () => {
           ${contactHtml}
         </div>
       </div>
-    `;
+    `);
 
     // Disable sendbar while offline (keep visible per design).
     if (elements.btnSend) elements.btnSend.disabled = true;
@@ -2550,9 +2446,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (remaining <= 0) {
         clearInterval(_offlineCountdownTimer);
         _offlineCountdownTimer = null;
-        // One nudge — trigger an immediate reconnect attempt. ws.onclose
-        // already schedules retries, but we collapse the backoff here.
-        try { if (ws && ws.readyState !== WebSocket.OPEN) ws.close(); } catch (_) {}
         connectWebSocket();
         // Reset countdown for the next cycle (still offline = keep visible).
         if (_offlineCardActive) _startOfflineCountdown();
@@ -2568,15 +2461,8 @@ document.addEventListener("DOMContentLoaded", () => {
       clearInterval(_offlineCountdownTimer);
       _offlineCountdownTimer = null;
     }
-    const body = document.querySelector(".viewer-body");
-    if (body && _offlineBodyHtml !== null) {
-      body.innerHTML = _offlineBodyHtml;
-      _offlineBodyHtml = null;
-      // Re-bind controls after DOM restore — easiest is a soft reload of the
-      // nickname/fields, but most values are driven by settings + WS push.
-      // Just re-run input wiring for the core inputs that persisted via IDs.
-    }
-    if (elements.btnSend) elements.btnSend.disabled = false;
+    document.querySelector(".viewer-offline-card")?.remove();
+    fireContent.hidden = false;
     if (elements.danmuText) elements.danmuText.disabled = false;
     updateSendEnabled();
   }
@@ -2585,7 +2471,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // legacy push types map to public polling endpoints:
   //   poll_update      → GET /poll/public-status
   //   settings_changed → GET /get_settings (diffed; only re-applies on change)
-  //   session_ended    → GET /session/public-state (live → ended transition)
+  //   session_ended    → GET /session/public-state (live → idle transition)
   // One combined 2-second tick keeps overhead minimal. Connection UI
   // ("connected" / "disconnected") is derived from poll success rather
   // than a real socket — operator sees the same visual state.
@@ -2596,7 +2482,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const VIEWER_POLL_INTERVAL_MS = 2000;
   const VIEWER_FAIL_THRESHOLD = 3; // mark disconnected after 3 consecutive misses
 
+  let pollSequence = 0;
+  let appliedPoll = 0;
   async function _pollViewerState() {
+    const seq = ++pollSequence;
     const fetches = [
       fetch("/get_settings", { credentials: "same-origin" })
         .then((r) => (r.ok ? r.json() : null))
@@ -2614,6 +2503,8 @@ document.addEventListener("DOMContentLoaded", () => {
         .catch(() => null),
     ];
     const [settings, pollState, sessionState] = await Promise.all(fetches);
+    if (seq < appliedPoll) return;
+    appliedPoll = seq;
 
     // Settings — diff & re-apply on change. Initial boot fetch
     // populates currentSettings; subsequent polls only act on a real
@@ -2656,16 +2547,12 @@ document.addEventListener("DOMContentLoaded", () => {
       _applyPollState({ state: "idle" });
     }
 
-    // Session — fire ended handler on live → ended transition.
+    // Session — fire ended handler on live → idle transition.
     if (sessionState) {
       updateDisplayState(sessionState.display);
       // 下一輪要不要抓投票內容看這裡（見上面 fetches 的註解）。
       _pollMaybeLive = sessionState.poll_active === true;
-      const status = sessionState.status || sessionState.state || null;
-      if (status === "ended" && _lastSessionStatus === "live") {
-        _handleSessionEnded(sessionState.viewer_end_behavior || "continue");
-      }
-      _lastSessionStatus = status;
+      updateSessionLifecycle(sessionState);
     }
 
     // Connection UI — at least one successful response = "connected".
@@ -2958,8 +2845,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 textarea.setSelectionRange(newCursor, newCursor);
                 window.scrollTo(winX, winY);
                 emojiPicker.scrollTop = pickerScroll;
-                updateCharCount();
-                updatePreview();
+                textarea.dispatchEvent(new Event("input", { bubbles: true }));
               });
               emojiPicker.appendChild(btn);
             });

@@ -1,5 +1,7 @@
 # 設計稿實作進度
 
+此處保留各批設計交接與遷移紀錄。現行介面規範統一在 [DESIGN.md](../../DESIGN.md)。
+
 `.design-sync/specs/*.md` 是從 Claude Design 專案 `196ce1d7` 抽出的規格
 （授權會過期，所以先落地成 markdown）。設計稿 **14「工程銜接」是主索引**：
 token 對照、class 對照、刪除清單、8 步遷移順序、Electron 參數、i18n 文案總表。

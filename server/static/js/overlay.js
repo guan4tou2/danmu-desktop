@@ -415,6 +415,7 @@
   }
 
   function connect() {
+    let nextEffect = null;
     if (ws) {
       try { ws.close(); } catch (_) { /* ignore */ }
     }
@@ -505,12 +506,24 @@
           return;
         }
 
+        if (data.type === "effect_pulse") {
+          if (data.target === "next-danmu") nextEffect = data;
+          else showEffectBanner(data);
+          return;
+        }
+        if (nextEffect && typeof data.text === "string") {
+          data.effectCss = nextEffect;
+          nextEffect = null;
+        }
+
         if (data.type === "display_layer") {
           applyDisplayLayer(data.settings);
           return;
         }
 
         if (data.type === "clear") {
+          nextEffect = null;
+          document.querySelectorAll("[data-effect-banner]").forEach(el => el.remove());
           document.querySelectorAll("h1.danmu, img.danmu, div.danmu-wrapper, div[style*='translateX']").forEach(function (el) {
             el.remove();
           });
@@ -652,6 +665,7 @@
           var styleId = "dme-" + effectCss.styleId;
           if (!document.getElementById(styleId)) {
             var styleEl = document.createElement("style");
+            styleEl.nonce = document.querySelector("script[nonce]")?.nonce || "";
             styleEl.id = styleId;
             styleEl.textContent = effectCss.keyframes;
             document.head.appendChild(styleEl);

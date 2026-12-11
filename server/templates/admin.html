@@ -67,6 +67,7 @@
     <!-- Inject Configuration -->
     <script nonce="{{ csp_nonce }}">
       window.DANMU_CONFIG = {
+        hasEventLogo: {{ has_event_logo | default(false) | tojson }},
         session: { logged_in: {{ session.get('logged_in') | tojson }} },
         settingRanges: {{ ranges | tojson }},
         settingDefaults: {{ (setting_defaults or {}) | tojson }},

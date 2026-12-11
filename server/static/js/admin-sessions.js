@@ -76,6 +76,10 @@
       +   '<h2 class="admin-ui-page-title">' + ServerI18n.t("adminRouteTitle_sessions") + '</h2>'
       +   '<p class="admin-ui-page-note">' + ServerI18n.t("sessionsPageNote") + '</p>'
       + '</div>'
+      + '<form action="/admin/history/export" method="get" class="admin-ui-card">'
+      + '<label>' + ServerI18n.t("historyExportHours") + ' <input class="admin-ui-input" type="number" name="hours" min="1" max="168" value="24" required></label> '
+      + '<select class="admin-ui-input" name="format" aria-label="' + ServerI18n.t("historyFileFormat") + '"><option value="csv">CSV</option><option value="json">JSON</option><option value="srt">SRT</option></select> '
+      + '<button class="admin-ui-action" type="submit">' + ServerI18n.t("backupDownloadBtn") + '</button></form>'
       + '<div class="admin-sessions-table" id="admin-sessions-table-body"></div>'
       + '<div class="admin-sx-export" data-sessions-export hidden></div>'
       + '</div>';
