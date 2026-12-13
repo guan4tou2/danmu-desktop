@@ -1,6 +1,7 @@
 // Settings export and import using the browser File API (no IPC required)
 
 const SETTINGS_KEYS = [
+  "danmu-display-groups",
   "danmu-settings",           // host, port, displayIndex, syncMultiDisplay
   "danmu-startup-animation",  // enabled, type, customText
   "danmu-display-settings",   // opacity, speed, size, color, textStroke, etc.

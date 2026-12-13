@@ -33,6 +33,9 @@ beforeAll(() => {
   };
   jest.spyOn(console, "log").mockImplementation(() => {});
   loadScript("effect-pulse.js");
+  loadScript("overlay-layout.js");
+  loadScript("overlay-render-confirmation.js");
+  loadScript("overlay-message.js");
   loadScript("overlay.js");
 });
 
@@ -74,4 +77,35 @@ test("host pulse appears as an animated banner and clear removes it", () => {
   expect(banner.firstChild.style.animation.split(/\s+/).sort()).toEqual(["1s", "bounce"]);
   deliver({type:"clear"});
   expect(banner.isConnected).toBe(false);
+});
+
+test("recall cancels only the requested message, including during font loading", async () => {
+  let finishFont;
+  const loaded = new Promise(resolve => { finishFont = resolve; });
+  const original = document.fonts;
+  document.fonts = { load: jest.fn(() => loaded) };
+  try {
+    deliver({ ...base, text: "keep", message_id: "1" });
+    deliver({ ...base, text: "pending", message_id: "2",
+      fontInfo: { type: "uploaded", name: "Loading", url: "https://example.com/font.woff2" } });
+    expect(document.fonts.load).toHaveBeenCalled();
+    deliver({ type: "recall", message_id: "2" });
+    finishFont();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.querySelectorAll(".danmu-wrapper")).toHaveLength(1);
+    expect(document.querySelector("h1.danmu").textContent).toBe("keep");
+  } finally {
+    document.fonts = original;
+  }
+});
+
+test("nickname, inline image and stroke survive the shared rendering path", () => {
+  deliver({ ...base, text: "Hello :wave:!", nickname: "前排", emojis: [
+    { name: "wave", url: "https://example.com/wave.png" },
+  ] });
+  const label = document.querySelector(".danmu-wrapper > span");
+  expect(label.textContent).toBe("前排");
+  expect(label.style.textShadow).toContain("1px");
+  expect(document.querySelector("h1.danmu img").src).toBe("https://example.com/wave.png");
+  expect(document.querySelector("h1.danmu").textContent).toBe("Hello !");
 });

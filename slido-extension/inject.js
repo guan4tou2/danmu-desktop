@@ -24,6 +24,9 @@
   // (WebSocket frames, or a cross-origin response that does not expose it).
   function forward(url, body, date) {
     if (typeof body !== "string" || !body || body.length > MAX_BODY) return;
+    // Engine.IO ping / pong packets carry no questions. Keep batched
+    // responses intact, including those that start with a ping.
+    if (body === "2" || body === "3") return;
     const msg = { __slido_danmu__: true, channel: CHANNEL, url, body, date: date || "" };
     window.postMessage(msg, window.location.origin);
   }
@@ -38,11 +41,12 @@
 
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
-    window.fetch = async function patchedFetch(input) {
+    window.fetch = async function patchedFetch() {
       const resp = await origFetch.apply(this, arguments);
       try {
-        const url = typeof input === "string" ? input : input && input.url;
-        if (mayCarryQuestions(url) && resp && resp.ok) {
+        // The response URL is absolute even for relative paths and URL objects.
+        const url = resp.url;
+        if (mayCarryQuestions(url) && resp.ok) {
           const date = readDate(() => resp.headers.get("date"));
           resp.clone().text().then((body) => forward(url, body, date), () => {});
         }
@@ -55,23 +59,18 @@
 
   const OrigXHR = window.XMLHttpRequest;
   if (OrigXHR) {
-    const origOpen = OrigXHR.prototype.open;
     const origSend = OrigXHR.prototype.send;
-    OrigXHR.prototype.open = function (method, url) {
-      this.__slido_url__ = typeof url === "string" ? url : String(url);
-      return origOpen.apply(this, arguments);
-    };
     OrigXHR.prototype.send = function () {
       this.addEventListener("load", () => {
         try {
-          const url = this.__slido_url__;
+          const url = this.responseURL;
           if (!mayCarryQuestions(url) || this.status < 200 || this.status >= 300) return;
           if (this.responseType && this.responseType !== "text") return;
           forward(url, this.responseText, readDate(() => this.getResponseHeader("Date")));
         } catch (err) {
           console.debug(TAG, "xhr hook error", err);
         }
-      });
+      }, { once: true });
       return origSend.apply(this, arguments);
     };
   }
@@ -80,7 +79,7 @@
   if (OrigWS) {
     function PatchedWS(url, protocols) {
       const ws = protocols !== undefined ? new OrigWS(url, protocols) : new OrigWS(url);
-      const href = typeof url === "string" ? url : String(url);
+      const href = ws.url;
       if (mayCarryQuestions(href)) {
         ws.addEventListener("message", (ev) => {
           if (typeof ev.data === "string") forward(href, ev.data);

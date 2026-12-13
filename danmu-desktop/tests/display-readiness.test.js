@@ -65,3 +65,13 @@ test("disconnect clears stale readiness until the next server snapshot", async (
   expect(document.getElementById("client-display-banner").hidden).toBe(true);
   expect(document.querySelector('[data-diag="display"]').textContent).toBe("尚未確認");
 });
+
+test("unchanged diagnostics and idle time do not rewrite the status panel", () => {
+  report();
+  const observer = new MutationObserver(() => {});
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+  report();
+  jest.advanceTimersByTime(5000);
+  expect(observer.takeRecords()).toEqual([]);
+  observer.disconnect();
+});

@@ -185,12 +185,15 @@
       const kind = String(e.kind || "?");
       const id = _auditId("sys-", e, (e.ts || 0) + "-" + (e.source || "x") + "-" + kind + "-" + _stableSuffix([e.actor, e.meta]));
       const sev = kind === "login_failed" ? "warn" : "info";
+      const mode = e.source === "broadcast" && kind === "mode_changed" ? e.meta?.to : null;
       return {
         id: id,
         sev: sev,
         src: "System",
         ts: ts,
-        title: ServerI18n.t("notifTitleSystemEvent", { kind: kind }),
+        title: mode === "live" ? ServerI18n.t("uiDisplayEnabled")
+          : mode === "standby" ? ServerI18n.t("uiDisplayOff")
+          : ServerI18n.t("notifTitleSystemEvent", { kind: kind }),
         desc: ServerI18n.t("notifDescSystemEvent", { source: e.source || "?", actor: e.actor || "system" }),
         raw: e,
       };
@@ -238,6 +241,7 @@
   function _renderPanel() {
     const panel = document.getElementById(PANEL_ID);
     if (!panel) return;
+    const active = panel.contains(document.activeElement) ? document.activeElement : null;
     const items = _unreadItems().slice(0, 20);
     const list = items.length
       ? items.map((it) => {
@@ -265,6 +269,11 @@
           escapeHtml(ServerI18n.t("notifMarkAllRead")) + "</button>" +
       "</div>" +
       '<ul class="admin-notif__list">' + list + "</ul>";
+    if (active) {
+      const row = Array.from(panel.querySelectorAll("[data-notif-id]"))
+        .find(el => el.dataset.notifId === active.dataset.notifId);
+      (row || panel.querySelector("[data-notif-readall]")).focus({ preventScroll: true });
+    }
   }
 
   function _humanDelta(t) {
@@ -286,6 +295,8 @@
     if (!panel) return;
     _renderPanel();
     panel.hidden = false;
+    document.getElementById("admin-notif-bell")?.setAttribute("aria-expanded", "true");
+    panel.querySelector("[data-notif-readall]").focus({ preventScroll: true });
     if (!_state.refreshTimer) _state.refreshTimer = setInterval(_fetchAll, 30000);
   }
 
@@ -295,6 +306,9 @@
 
   function closePanel() {
     const panel = document.getElementById(PANEL_ID);
+    const bell = document.getElementById("admin-notif-bell");
+    bell?.setAttribute("aria-expanded", "false");
+    if (panel?.contains(document.activeElement)) bell?.focus({ preventScroll: true });
     if (panel) panel.hidden = true;
     if (_state.refreshTimer) {
       clearInterval(_state.refreshTimer);
@@ -315,10 +329,13 @@
     btn.id = "admin-notif-bell";
     btn.type = "button";
     btn.className = "admin-dash-search is-icon-only admin-notif-bell";
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-controls", PANEL_ID);
+    btn.setAttribute("aria-expanded", String(_isOpen()));
     btn.setAttribute("aria-label", ServerI18n.t("adminRouteTitle_notifications"));
     btn.title = ServerI18n.t("adminRouteTitle_notifications");
     btn.innerHTML =
-      '<span aria-hidden="true">◍</span>' +
+      '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 10a6.5 6.5 0 0 1 13 0c0 4 2 5 2 7h-17c0-2 2-3 2-7ZM10 20a2.4 2.4 0 0 0 4 0M12 2v1.5"/></svg>' +
       '<span class="admin-notif-bell__badge" data-notif-badge hidden>0</span>';
     actions.insertBefore(btn, actions.firstChild);
 

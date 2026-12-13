@@ -379,15 +379,8 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "GET",
         credentials: "same-origin",
       });
-      const data = await response.json();
-      // Update current settings
-      currentSettings = data;
-      // Only re-render the control panel when authenticated, otherwise
-      // we dispatch "admin-panel-rendered" on the login screen and trigger
-      // a wave of 401 fetches from admin-history.js etc.
-      if (session.logged_in) {
-        renderControlPanel();
-      }
+      if (!response.ok) throw new Error("get_settings " + response.status);
+      currentSettings = await response.json();
     } catch (error) {
       console.error("Get settings failed:", error);
       showToast(ServerI18n.t("getSettingsFailed"), false);
@@ -501,23 +494,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  function initAdminSectionLayout() {
-    if (_adminSectionObserver) {
-      _adminSectionObserver.disconnect();
-      _adminSectionObserver = null;
-    }
-
-    syncAdminSectionLayout();
-
-    _adminSectionObserver = new MutationObserver(() => {
-      syncAdminSectionLayout();
-    });
-    _adminSectionObserver.observe(appContainer, {
-      childList: true,
-      subtree: true,
-    });
-  }
-
   // Update setting to backend
   async function updateSetting(key, value, index, sourceEl = null) {
     try {
@@ -562,17 +538,15 @@ document.addEventListener("DOMContentLoaded", () => {
         currentSettings[key][index] = value;
 
         showToast(`${key} ${ServerI18n.t("settingsUpdated")}`, true);
-      } else {
-        showToast(ServerI18n.t("updateFailed"), false);
-        // If update failed, re-fetch settings
-        await fetchLatestSettings();
+        return;
       }
+      showToast(ServerI18n.t("updateFailed"), false);
     } catch (error) {
       console.error("Error:", error);
       showToast(`Update Error: ${error.message}`, false);
-      // Re-fetch settings on error
-      await fetchLatestSettings();
     }
+    await fetchLatestSettings();
+    renderControlPanel();
   }
 
   // Toggle setting switch
@@ -736,9 +710,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const enabledSettingCount = ["Color", "Opacity", "FontSize", "Speed", "FontFamily", "Layout", "Effects"]
       .filter((key) => Array.isArray(currentSettings[key]) && currentSettings[key][0] === true)
       .length;
-    const overlayMode = currentSettings.Layout && currentSettings.Layout[3]
-      ? escapeHtml(String(currentSettings.Layout[3]).replace(/_/g, " "))
-      : "scroll";
     const fontLabel = currentSettings.FontFamily && currentSettings.FontFamily[3]
       ? escapeHtml(String(currentSettings.FontFamily[3]))
       : "NotoSansTC";
@@ -748,7 +719,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // 只讓每張卡長高 60px），連帶這個假資料產生器一起刪。
     const telemBars = (pattern) =>
       pattern.map((b) => `<span style="height:${b * 10}%;opacity:${0.3 + b * 0.08}"></span>`).join("");
-    const broadcasting = overlayMode && overlayMode !== "off";
     const httpPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
 
     appContainer.innerHTML = `
@@ -869,9 +839,11 @@ document.addEventListener("DOMContentLoaded", () => {
                                  登出從頂欄搬下來——它是低頻且不可逆的動作，
                                  不該和高頻控制項並排在右上。 -->
                             <div class="admin-dash-account">
-                                <span class="admin-dash-account-avatar" aria-hidden="true">管</span>
-                                <span class="admin-dash-account-name">${ServerI18n.t("adminAccountLabel")}</span>
-                                <button type="button" id="logoutButton" class="admin-dash-account-logout">${ServerI18n.t("logout")}</button>
+                                <span class="admin-dash-account-avatar" aria-hidden="true">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+                                </span>
+                                <span class="admin-dash-account-name" data-i18n="adminAccountLabel">${ServerI18n.t("adminAccountLabel")}</span>
+                                <button type="button" id="logoutButton" class="admin-dash-account-logout" data-i18n="logout">${ServerI18n.t("logout")}</button>
                             </div>
                         </aside>
 
@@ -902,7 +874,7 @@ document.addEventListener("DOMContentLoaded", () => {
                                     <button class="admin-dash-search is-icon-only" type="button" data-open-palette
                                          aria-label="${escapeHtml(ServerI18n.t("adminSearchHint"))}"
                                          title="${escapeHtml(ServerI18n.t("adminSearchHint"))} ⌘K">
-                                        <span aria-hidden="true">⌕</span>
+                                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
                                     </button>
                                     <!-- 設計稿 15 · HD1：說明抽屜由「?」按鈕開。
                                          在這之前抽屜只有鍵盤（F1）能開，等於對滑鼠使用者
@@ -910,14 +882,14 @@ document.addEventListener("DOMContentLoaded", () => {
                                     <button class="admin-dash-search is-icon-only" type="button" data-open-help
                                          aria-label="${escapeHtml(ServerI18n.t("helpDrawerTitle"))}"
                                          title="${escapeHtml(ServerI18n.t("helpDrawerTitle"))} F1">
-                                        <span aria-hidden="true">?</span>
+                                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 0 1 5 1c0 2-2.5 2-2.5 4M12 17h.01"/></svg>
                                     </button>
                                     <!-- 誠實的狀態燈＋捷徑：它是導航（前往顯示層頁），
                                          不是開關。 -->
-                                    <button class="admin-dash-broadcast ${broadcasting ? "is-on" : "is-off"}" type="button" aria-live="polite"
-                                        title="${escapeHtml(ServerI18n.t("adminRouteTitle_overlay"))}" data-route="overlay" data-overlay-pill>
+                                    <button class="admin-dash-broadcast" type="button" aria-live="polite"
+                                        title="${escapeHtml(ServerI18n.t("adminRouteTitle_overlay"))}" data-i18n-title="adminRouteTitle_overlay" data-route="overlay" data-overlay-pill>
                                         <span class="dot"></span>
-                                        ${escapeHtml(ServerI18n.t("adminRouteTitle_overlay"))} · <span data-overlay-pill-state>${broadcasting ? escapeHtml(ServerI18n.t("statusOn")) : escapeHtml(ServerI18n.t("statusOff"))}</span>
+                                        <span data-i18n="adminRouteTitle_overlay">${escapeHtml(ServerI18n.t("adminRouteTitle_overlay"))}</span> · <span data-overlay-pill-state>—</span>
                                         <span class="admin-dash-broadcast-go" aria-hidden="true">→</span>
                                     </button>
                                 </div>
@@ -950,7 +922,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             <section class="admin-cockpit" data-route-view="dashboard">
                                 <!-- ① 顯示層：全頁唯一的狀態顯示與主要動作 -->
                                 <div class="admin-cockpit-card admin-cockpit-overlay" data-cockpit-overlay>
-                                    <span class="admin-cockpit-overlay-icon" aria-hidden="true">▣</span>
+                                    <span class="admin-cockpit-overlay-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
                                     <div class="admin-cockpit-overlay-body">
                                         <div class="admin-cockpit-overlay-title" data-i18n="adminNavOverlay">顯示層</div>
                                         <div class="admin-cockpit-overlay-status" role="status" aria-live="polite">
@@ -963,8 +935,8 @@ document.addEventListener("DOMContentLoaded", () => {
                                     <div class="admin-cockpit-overlay-actions">
                                         <button type="button" class="admin-ui-action is-danger" data-cockpit-action="clear"
                                                 data-i18n="broadcastClearScreenBtn">清空畫面</button>
-                                        <button type="button" class="admin-ui-action is-primary" data-cockpit-action="toggle"
-                                                data-i18n="broadcastBigPause">暫停顯示</button>
+                                        <button type="button" class="admin-ui-action is-primary" data-cockpit-action="toggle" disabled
+                                                data-i18n="loading">${escapeHtml(ServerI18n.t("loading"))}</button>
                                     </div>
                                 </div>
 
@@ -1114,16 +1086,6 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
     `);
 
-    // 主題（sec-themes）的版面由 admin-themes.js 自己注入（2026-11-14 彈幕樣式
-    // 合一：主題變成「彈幕樣式」頁最上面的一塊，描邊與陰影搬進樣式表的列）。
-    scheduleIdleTask(initThemesManagement);
-
-    // 審核 › 封鎖字（sec-blacklist）由 admin-filters.js 注入：封鎖字、臨時規則與規則庫
-    // 合併成一份清單之後，整個分頁只有那一個區塊。
-
-    // Danmu History Card
-
-
     // Polls Builder (multi-question master-detail) — extracted to
     // admin-poll-builder.js (Group D-3 split, 2026-04-28). Self-binds
     // on admin-panel-rendered. Legacy single-question flow remains in
@@ -1145,7 +1107,6 @@ document.addEventListener("DOMContentLoaded", () => {
     // identical functionality with sec2-pw-* IDs.
 
     addEventListeners();
-    initAdminSectionLayout();
     scheduleIdleTask(initEffectsManagement);
 
     // Notify add-on scripts (admin-sounds.js, admin-webhooks.js, etc.)
@@ -1155,92 +1116,12 @@ document.addEventListener("DOMContentLoaded", () => {
     // AdminV3 multi-page router: each sidebar tab maps to a set of inner
     // sections. Sections not matching the active route are hidden via
     // [data-active-route] CSS on the shell.
+    syncAdminSectionLayout();
     initAdminRouter();
 
-    // Dashboard KPI + summary fetches — defer so they don't join the
-    // init burst that already hits nginx `rate=10r/s burst=30`. We've
-    // seen 429 cascade across admin-history / admin-effects / etc when
-    // these fire concurrently. Stagger 1.5s + 3s after init.
-    setTimeout(() => { window.AdminDashboard?.refreshKpi?.(); }, 1500);
-    setTimeout(() => { window.AdminDashboard?.refreshSummary?.(); }, 3000);
-    setTimeout(() => { window.AdminDashboard?.startSessionPolling?.(); }, 800);
-
-    // Sidebar TELEMETRY · 4-bar refresh — proto admin-pages.jsx 4 TelemBar rows.
-    // Pulls latest CPU% / MEM% / WS clients / msg-rate from /admin/metrics
-    // every 5 s. Bar fill: CPU + MEM use the real % (vm.percent / cpu_percent);
-    // WS + RATE clamp against operator-meaningful thresholds (100 conns, 50 req/s).
-    // MEM display: "80%" to align with CPU. Tooltip carries the absolute
-    // "used / total GB" so the operator can dig in if pressure is suspicious.
-    (function setupTelemetryBars() {
-      const el = document.querySelector("[data-telem-bars]");
-      if (!el) return;
-      const status = document.querySelector("[data-telem-status]");
-      const THRESHOLDS = { cpu: 100, mem: 100, ws: 100, rate: 50 };
-
-      function _set(metric, pct, valueText, healthy, tooltip) {
-        const fill = el.querySelector(`[data-telem-fill="${metric}"]`);
-        const value = el.querySelector(`[data-telem-value="${metric}"]`);
-        if (fill) {
-          fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
-          fill.classList.toggle("is-warn", !healthy);
-        }
-        if (value) value.textContent = valueText;
-        const row = el.querySelector(`[data-telem-row="${metric}"]`);
-        if (row && tooltip) row.setAttribute("title", tooltip);
-      }
-
-      // Build "5.9 / 16.0 GB" tooltip for MEM (or "MB" form when total < 1024).
-      function _memTooltip(usedMb, totalMb) {
-        if (!totalMb || totalMb <= 0) return Math.round(usedMb) + " MB used";
-        if (totalMb >= 1024) {
-          const u = (usedMb / 1024).toFixed(1);
-          const t = (totalMb / 1024).toFixed(1);
-          return `${u} / ${t} GB used`;
-        }
-        return `${Math.round(usedMb)} / ${Math.round(totalMb)} MB used`;
-      }
-
-      async function tick() {
-        try {
-          const r = await fetch("/admin/metrics", { credentials: "same-origin" });
-          if (!r.ok) return;
-          const m = await r.json();
-          const cpuArr   = m.cpu_series    || [];
-          const memArr   = m.mem_series    || [];
-          const memMbArr = m.mem_mb_series || [];
-          const wsArr    = m.ws_series     || [];
-          const rateArr  = m.rate_series   || [];
-          const last = (a) => a.length ? a[a.length - 1] : 0;
-          const cpuPct   = Number(last(cpuArr) || 0);
-          const memPct   = Number(last(memArr) || 0);
-          const memMb    = Number(last(memMbArr) || 0);
-          const memTotal = Number(m.mem_total_mb || 0);
-          const wsCount  = Number(last(wsArr)  || (m.ws_clients || 0));
-          // rate_series accumulates per-minute; convert to per-second for the
-          // sidebar so the threshold bar matches the user mental model.
-          const ratePerSec = Number(last(rateArr) || 0) / 60;
-
-          _set("cpu",  cpuPct,                              `${cpuPct.toFixed(0)}%`, cpuPct < 90);
-          _set("mem",  memPct,                              `${memPct.toFixed(0)}%`, memPct < 90, _memTooltip(memMb, memTotal));
-          _set("ws",   (wsCount / THRESHOLDS.ws)   * 100,   String(wsCount),         wsCount < 100);
-          _set("rate", (ratePerSec / THRESHOLDS.rate) * 100, `${ratePerSec.toFixed(1)}/s`, ratePerSec < 40);
-
-          if (status) {
-            const anyWarn = cpuPct >= 90 || memPct >= 90 || ratePerSec >= 40;
-            status.textContent = anyWarn ? "● BUSY" : "● HEALTHY";
-            status.classList.toggle("is-warn", anyWarn);
-          }
-        } catch (_) { /* silent — keep last values */ }
-      }
-
-      // First fetch deferred to avoid joining init burst (matches KPI/summary
-      // polling cadence at +4s, then 5s interval).
-      setTimeout(tick, 4000);
-      setInterval(tick, 5000);
-    })();
+    // 側欄全站共用。控制台統計由 admin-dashboard.js 在首次開啟時載入。
+    setTimeout(() => { window.AdminDashboard?.refreshSidebarBadges?.(); }, 3000);
   }
-  // Dashboard KPI + summary helpers extracted to admin-dashboard.js (P6-2).
-  // Reachable via window.AdminDashboard.{refreshKpi, refreshSummary, ...}.
 
   const ADMIN_ROUTES = {
     // Phase A IA reorg (2026-05-06): primary nav slugs are
@@ -1629,13 +1510,6 @@ document.addEventListener("DOMContentLoaded", () => {
         el.style.display = _isCockpit ? "" : "none";
       });
 
-      // Session banner polling — start on cockpit, stop otherwise
-      if (_isCockpit) {
-        window.AdminDashboard?.startSessionPolling?.();
-      } else {
-        window.AdminDashboard?.stopSessionPolling?.();
-      }
-
       // Slice 3 + 6: stash tab/slug so applySectionVisibility (and the
       // MutationObserver re-fire path) respects per-tab visibility. Cleared
       // for non-tabbed/non-accordion routes.
@@ -1646,13 +1520,15 @@ document.addEventListener("DOMContentLoaded", () => {
       // Slice 8: expose canonical leaf slug for legacy modules.
       shell.dataset.activeLeaf = activeTab || currentRoute;
 
+      // 先讓本頁同步掛上區塊，再一次處理分頁顯示、標題和深連結。
+      // 版面變動只重發 admin-route-applied，不會重建表單。
+      document.dispatchEvent(new CustomEvent("admin-route-mount", {
+        detail: { route: currentRoute, leaf: activeTab },
+      }));
+
       applySectionVisibility();
 
-      // Tab-aware modules (admin-display.js viewer tabs, etc.) need to
-      // re-apply per-tab visibility AFTER applySectionVisibility — that
-      // pass writes inline display="" on every wanted sec-* and clobbers
-      // anything syncVisibility set on the earlier hashchange. Dispatching
-      // here gives those modules a stable hook that runs last.
+      // 分頁可見性已確定，通知需要讀取實際版面的模組。
       document.dispatchEvent(new CustomEvent("admin-route-applied", {
         detail: { route: currentRoute, leaf: activeTab },
       }));
@@ -1696,6 +1572,7 @@ document.addEventListener("DOMContentLoaded", () => {
         host.dataset.adminTabsHost = "";
         topbar.insertAdjacentElement("afterend", host);
       }
+      const restoreTabFocus = host.contains(document.activeElement);
       host.innerHTML = "";
 
       // Slice 3: tabbed nav routes
@@ -1704,7 +1581,19 @@ document.addEventListener("DOMContentLoaded", () => {
         const strip = window.AdminTabs.renderTabStrip(nav, activeTab, {
           onSelect: (tab) => applyRoute(nav, tab),
         });
-        if (strip) host.appendChild(strip);
+        if (strip) {
+          host.appendChild(strip);
+          const selected = strip.querySelector('[aria-selected="true"]');
+          // 只捲動分頁列，避免影響頁內錨點。
+          if (selected) {
+            if (restoreTabFocus) selected.focus({ preventScroll: true });
+            const item = selected.getBoundingClientRect();
+            const bar = strip.getBoundingClientRect();
+            if (item.right > bar.right || item.left < bar.left) {
+              strip.scrollLeft += item.left - bar.left - (bar.width - item.width) / 2;
+            }
+          }
+        }
         host.classList.remove("admin-tabs-host--accordion");
         return;
       }
@@ -1726,6 +1615,7 @@ document.addEventListener("DOMContentLoaded", () => {
       window.removeEventListener("hashchange", _routeHashHandler);
     }
     _routeHashHandler = () => {
+      if (!shell.isConnected) return;
       const parsed = _parseHashRoute(window.location.hash);
       // Capture user-typed slug (before alias resolution) so the matching
       // sidebar button stays highlighted under the 5-section grouped nav.
@@ -1770,17 +1660,9 @@ document.addEventListener("DOMContentLoaded", () => {
         clearTimeout(routeVisibilitySyncTimer);
         routeVisibilitySyncRaf = 0;
         routeVisibilitySyncTimer = 0;
+        if (!shell.isConnected) return;
         applySectionVisibility();
-        // Same contract as applyRoute(): the route-level pass above writes
-        // inline display="" on every wanted sec-*, clobbering the per-tab
-        // display:"none" that tab-aware modules (admin-display.js viewer
-        // tabs) set. applyRoute re-dispatches so they can re-apply; this
-        // path must too. Without it the two MutationObservers fight — every
-        // late DOM mutation flips sec-viewer-theme / -fields / -limits back
-        // to visible, admin-display.js hides them again, and the viewer page
-        // visibly flickers for as long as anything keeps mutating the DOM.
-        // Dispatching synchronously here means both passes land in the same
-        // task, so no intermediate state is ever painted.
+        // 只有版面變動，沿用原路由的區塊與表單。
         document.dispatchEvent(new CustomEvent("admin-route-applied", {
           detail: { route: currentRoute, leaf: _activeTab },
         }));
@@ -1800,15 +1682,20 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    // Late-injected sections (admin-sounds.js, admin-emojis.js, etc. inject
-    // after scheduleIdleTask). Watch the main area for new [id^="sec-"]
-    // elements and re-apply visibility when they arrive.
+    // Late sections and header changes can still arrive after navigation.
     const main = shell.querySelector(".admin-dash-main");
     if (main && typeof MutationObserver === "function") {
-      const mo = new MutationObserver(() => {
-        scheduleRouteVisibilitySync();
+      _adminSectionObserver?.disconnect();
+      _adminSectionObserver = new MutationObserver((changes) => {
+        // 區塊移入、移出或頁首內容變化才影響版面。訊息列與計時器不必重跑整個路由。
+        const sectionsChanged = changes.some(({ target }) => target.matches(".admin-route-sections"));
+        if (sectionsChanged) syncAdminSectionLayout();
+        if (sectionsChanged || changes.some(({ target }) => target.closest(".admin-ui-page-head")
+          || target.parentElement?.matches(".admin-route-sections"))) {
+          scheduleRouteVisibilitySync();
+        }
       });
-      mo.observe(main, { childList: true, subtree: true });
+      _adminSectionObserver.observe(main, { childList: true, subtree: true });
       scheduleRouteVisibilitySync();
     }
   }
@@ -1909,21 +1796,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   }
 
-  // Main Render Function
-  function render() {
+  async function init() {
     if (session.logged_in) {
-      // Clear any stale login-attempts counter from a previous failed run.
       try { sessionStorage.removeItem("admin_login_attempts"); } catch (_) {}
+      await fetchLatestSettings();
       renderControlPanel();
     } else {
       renderLogin();
     }
-  }
-
-  // --- Initialization ---
-  async function init() {
-    await fetchLatestSettings(); // This will call renderControlPanel which now calls populateFontFamilyDropdowns
-    render();
     // D-4：i18n 的 data-i18n 掃描在本 shell 注入前就跑完了——側欄 25 個
     // adminNav* 節點是之後才生出來的，永遠停在 zh fallback（en/ja/ko 下
     // 側欄是整個 admin 最後一塊拼布）。shell 就緒後補掃一次（updateUI
@@ -1934,11 +1814,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
 
-
-  // Themes management extracted to admin-themes.js (window.AdminThemes)
-  function initThemesManagement() {
-    if (window.AdminThemes) window.AdminThemes.init();
-  }
 
   // Effects management extracted to admin-effects-mgmt.js (window.AdminEffects)
   function initEffectsManagement() {
@@ -1963,4 +1838,4 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   init();
-});
+}, { once: true });

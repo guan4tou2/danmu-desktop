@@ -37,6 +37,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from server.app import create_app
+from server.services import live_feed_buffer
 from server.tests._browser_isolation import should_run_browser_module
 from server.tests.conftest import TestConfig, find_free_port
 
@@ -233,14 +234,15 @@ def test_mobile_admin_dedicated_page_removed(admin_page):
 def test_poll_deepdive_page_renders(admin_page):
     _go_to_route(admin_page, "poll-deepdive")
     admin_page.wait_for_selector("#sec-poll-deepdive-overview", state="visible", timeout=5000)
-    # Either populated state (header + KPI) OR empty state
-    has_header = admin_page.locator(".admin-pdd-header").count()
-    # D-6 (2026-07-28): 空狀態改用共用 AdminEmpty（data-empty-kind="poll-deepdive"）。
-    has_empty = admin_page.locator('[data-empty-kind="poll-deepdive"]').count()
-    assert has_header + has_empty >= 1
-    # If populated, sentiment row should be present (G8 polish)
-    if has_header > 0:
-        assert admin_page.locator(".admin-pdd-sentiment-tile").count() == 2
+    # Wait for the first visible-page fetch. A previous browser module can leave
+    # a completed poll, in which case the page shows actual vote statistics.
+    admin_page.wait_for_selector(
+        '.admin-pdd-header, [data-empty-kind="poll-deepdive"]', state="visible", timeout=5000
+    )
+    if admin_page.locator(".admin-pdd-header").count():
+        assert admin_page.locator(".admin-pdd-kpi").count() == 4
+        assert admin_page.locator(".admin-pdd-timeline").is_visible()
+        assert admin_page.locator(".admin-pdd-sentiment-tile").count() == 0
 
 
 def test_setup_wizard_overlay_renders(admin_page):
@@ -356,25 +358,25 @@ def test_session_detail_falls_back_to_archive_endpoint(admin_page):
 
 def test_message_drawer_opens_from_live_feed(admin_page):
     """Group A G10 — Message Detail Drawer opens with prev/next buttons."""
-    _go_to_route(admin_page, "messages")
-    admin_page.wait_for_timeout(300)
-    # Inject mock messages then click first row
-    admin_page.evaluate("""() => {
-        for (let i = 0; i < 3; i++) {
-            document.dispatchEvent(new CustomEvent('admin-ws-message', {
-                detail: { type: 'danmu_live', data: {
-                    text: '訊息 #' + (i+1), color: '#7c3aed', layout: 'scroll',
-                    nickname: '測試', fingerprint: 'fp_test_' + i,
-                } }
-            }));
-        }
-    }""")
-    admin_page.wait_for_timeout(200)
-    rows = admin_page.locator(".admin-live-feed-row")
-    if rows.count() == 0:
-        pytest.skip("Live feed rows not rendered (race); skipping click")
-    rows.first.click()
-    admin_page.wait_for_timeout(200)
+    # The standby view hides the feed. Keep the polling endpoint and drawer real.
+    admin_page.route(
+        "**/admin/session/current",
+        lambda route: route.fulfill(json={"status": "live", "name": "訊息測試", "started_at": 1}),
+    )
+    admin_page.reload()
+    admin_page.wait_for_selector("#logoutButton", state="attached")
+    _go_to_route(admin_page, "live")
+    for i in range(3):
+        live_feed_buffer.append(
+            {
+                "text": f"訊息 #{i + 1}",
+                "layout": "scroll",
+                "nickname": "測試",
+                "fingerprint": f"fp_test_{i}",
+            }
+        )
+    admin_page.locator(".admin-live-feed-row").filter(has_text="訊息 #2").first.click(timeout=8000)
+    admin_page.wait_for_selector("#admin-message-drawer-root", state="attached")
     # Drawer present + prev/next nav buttons + close button
     assert admin_page.locator("#admin-message-drawer-root").count() == 1
     assert admin_page.locator("[data-msgd-action='prev']").count() == 1
@@ -385,13 +387,11 @@ def test_message_drawer_opens_from_live_feed(admin_page):
 
 def test_viewer_banned_state_url_preview(browser_session, live_url):
     """ViewerBanned auto-shows when URL has ?state=banned."""
-    page = browser_session.new_page()
+    page = browser_session.new_page(locale="zh-TW")
     try:
         page.goto(f"{live_url}/?state=banned", wait_until="domcontentloaded")
         page.wait_for_selector(".viewer-state--banned", state="visible", timeout=5000)
-        # 2026-09-08 設計稿 04「雙語 → 單語白話」：kicker 原本是
-        # 「BLOCKED · 已被禁言」，英文那半是純冗字，中文已經講完了。
-        assert page.locator(".viewer-state-kicker").text_content() == "已被禁言"
+        assert page.locator(".viewer-state-title").text_content() == "已被禁言"
         assert page.locator(".viewer-state-info .row").count() == 3
     finally:
         page.close()
@@ -399,11 +399,12 @@ def test_viewer_banned_state_url_preview(browser_session, live_url):
 
 def test_viewer_pollthankyou_state_url_preview(browser_session, live_url):
     """ViewerPollThankYou auto-shows when URL has ?state=thankyou."""
-    page = browser_session.new_page()
+    page = browser_session.new_page(locale="zh-TW")
     try:
         page.goto(f"{live_url}/?state=thankyou&choice=Demo", wait_until="domcontentloaded")
         page.wait_for_selector(".viewer-state--thankyou", state="visible", timeout=5000)
         assert page.locator(".viewer-state-title").text_content() == "已送出投票"
+        assert page.locator(".viewer-state-trace").count() == 0
         # Choice text from URL param renders inside the recap
         assert "Demo" in page.locator(".viewer-state-recap .choice .lbl").text_content()
     finally:

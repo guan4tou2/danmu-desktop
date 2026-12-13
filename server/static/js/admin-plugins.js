@@ -3,36 +3,12 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    var loadDetailsState = window.AdminUtils.loadDetailsState;
-    var saveDetailsState = window.AdminUtils.saveDetailsState;
     var escapeHtml = window.AdminUtils.escapeHtml;
 
-    function isOpen(id, defaultOpen = false) {
-      var state = loadDetailsState();
-      return state[id] !== undefined ? state[id] : defaultOpen;
-    }
-
-    function saveDetailsToggle(detailsEl) {
-      var state = loadDetailsState();
-      state[detailsEl.id] = detailsEl.open;
-      saveDetailsState(state);
-    }
-
-    // Wait for admin.js to render the settings grid before injecting.
-    // admin.js rebuilds the entire DOM via innerHTML on every renderControlPanel()
-    // call, so we keep observing and re-inject when our section is wiped out.
-    let pluginsInjecting = false;
-    const observer = new MutationObserver(() => {
-      const settingsGrid = document.getElementById("settings-grid");
-      if (!settingsGrid) return;
-      if (document.getElementById("sec-plugins") || pluginsInjecting) return;
-
-      pluginsInjecting = true;
-      try { injectPluginsSection(settingsGrid); } finally { pluginsInjecting = false; }
-    });
-    observer.observe(document.getElementById("app-container"), {
-      childList: true,
-      subtree: true,
+    document.addEventListener("admin-route-mount", ({ detail }) => {
+      if (detail.route !== "system" || detail.leaf !== "integrations") return;
+      const grid = document.getElementById("settings-grid");
+      if (grid && !document.getElementById("sec-plugins")) injectPluginsSection(grid);
     });
 
     function injectPluginsSection(settingsGrid) {
@@ -154,8 +130,8 @@
         .getElementById("pluginsReloadBtn")
         .addEventListener("click", reloadPlugins);
 
-      // Initial load
-      fetchPlugins();
+      const fold = document.getElementById("sec-plugins");
+      fold.addEventListener("toggle", () => { if (fold.open) fetchPlugins(); });
       // Live console tail
       startConsoleTail();
     }

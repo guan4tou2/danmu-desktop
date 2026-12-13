@@ -4,7 +4,7 @@
  * L3 (2026-07-29): the hidden #start-button/#stop-button proxy chain is
  * gone. The runtime control surface is window.OverlayControl
  * { start, stop, isRunning, subscribe } and UI state changes are published
- * on the events bus ("overlay:state"). The behavioral semantics under test
+ * through OverlayControl.subscribe. The behavioral semantics under test
  * are unchanged from the button era — validation failures never reach
  * API.create, toasts stay deduped, stopped/failed reset the inputs — only
  * the entry points moved from DOM clicks to direct calls.
@@ -18,6 +18,7 @@ function buildDOM() {
     <input id="ws-token-input" value="" />
     <select id="screen-select"><option value="0">0</option></select>
     <input id="sync-multi-display-checkbox" type="checkbox" />
+    <input id="span-displays" type="checkbox" />
     <div id="toast-container"></div>
     <div id="connection-status" class="hidden"></div>
     <div id="status-indicator"></div>
@@ -172,8 +173,21 @@ describe("startOverlay() – validation", () => {
     // v5.0.0+: WSS-only — useWss param dropped from api.create.
     expect(create).toHaveBeenCalledWith(
       "localhost", "8080", expect.any(Number), expect.any(Boolean),
-      expect.any(Object), expect.any(String)
+      expect.any(Object), expect.any(String), false
     );
+    delete window.API;
+  });
+
+  test.each([true, false])("a saved span choice only takes effect for all screens (sync=%s)", sync => {
+    window.API = { create: jest.fn(), close: jest.fn() };
+    document.getElementById("host-input").value = "localhost";
+    document.getElementById("port-input").value = "8080";
+    document.getElementById("sync-multi-display-checkbox").checked = sync;
+    const span = document.getElementById("span-displays");
+    span.checked = true;
+    start();
+    expect(window.API.create.mock.calls[0][6]).toBe(sync);
+    expect(span.disabled).toBe(true);
     delete window.API;
   });
 
@@ -369,6 +383,16 @@ describe("initConnectionStatusHandler() – onConnectionStatus state mutations",
   test("'stopped' calls updateConnectionStatus with 'idle'", () => {
     notify({ status: "stopped" });
     expect(deps.updateConnectionStatus).toHaveBeenCalledWith("idle", "statusStopped");
+  });
+
+  test("unsubscribing one listener leaves the controller subscribed", () => {
+    const listener = jest.fn();
+    const unsubscribe = window.OverlayControl.subscribe(listener);
+    notify({ status: "connected" });
+    unsubscribe();
+    notify({ status: "stopped" });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(published).toHaveLength(2);
   });
 
   test("subscribe fires once per transition across a connected→stopped→failed sequence", () => {

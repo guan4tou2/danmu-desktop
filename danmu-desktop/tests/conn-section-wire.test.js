@@ -43,6 +43,8 @@ function buildDOM() {
   `;
 }
 
+afterEach(() => { delete global.i18n; });
+
 describe("initConnSection", () => {
   let savedSettings;
 
@@ -191,8 +193,8 @@ describe("initConnSection", () => {
       const testBtn = document.querySelector("[data-conn-test-btn]");
       testBtn.innerHTML = `<span data-i18n="connTestBtn">⚐ 測試</span>`;
 
-      const i18n = require("../i18n");
-      i18n.currentLang = "zh";
+      global.i18n = require("../i18n");
+      global.i18n.currentLang = "zh";
 
       const { initConnSection } = require("../renderer-modules/conn-section-wire");
       initConnSection();

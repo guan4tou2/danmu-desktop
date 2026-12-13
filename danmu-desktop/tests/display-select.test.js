@@ -198,3 +198,37 @@ describe("initDisplaySelect", () => {
     expect(api.setOverlayDisplayId).toHaveBeenLastCalledWith(101);
   });
 });
+
+test("restores a monitor by ID, shows direction and ignores a stale initial fetch after hotplug", async () => {
+  document.body.innerHTML = `<select id="screen-select"></select>
+    <input type="checkbox" id="sync-multi-display-checkbox">
+    <label hidden><input type="checkbox" id="span-displays"><span id="wall-hint"></span></label>`;
+  const primary = { ...display(1, { primary: true }), bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+  const external = { ...display(2), bounds: { x: -1920, y: 0, width: 1920, height: 1080 } };
+  const sync = document.getElementById("sync-multi-display-checkbox");
+  const span = document.getElementById("span-displays");
+  const select = document.getElementById("screen-select");
+  let update, resolve;
+  localStorage.setItem("danmu-settings", JSON.stringify({ displayIndex: 0, displayId: 2, spanDisplays: true }));
+  try {
+    const ready = initDisplaySelect({ api: {
+      getDisplays: () => new Promise(done => { resolve = done; }),
+      onUpdateDisplayOptions: cb => { update = cb; },
+    } });
+    await update([primary, external]);
+    resolve([primary]);
+    await ready;
+    expect(select.value).toBe("1");
+    expect(select.selectedOptions[0].textContent).toContain("左側");
+    expect(span.closest("label").hidden).toBe(true);
+    sync.click();
+    expect(span.closest("label").hidden).toBe(false);
+    expect(span.checked).toBe(true);
+    expect(span.disabled).toBe(false);
+    await update([primary]);
+    expect(span.disabled).toBe(true);
+    expect(select.value).toBe("0");
+  } finally {
+    localStorage.removeItem("danmu-settings");
+  }
+});

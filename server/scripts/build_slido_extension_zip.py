@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -35,10 +36,33 @@ FILES = (
     "content.js",
     "inject.js",
     "popup.html",
+    "tokens.css",
+    "popup.css",
     "popup.js",
     "README.md",
 )
 _FIXED_TIME = (1980, 1, 1, 0, 0, 0)
+_TOKEN = re.compile(r"^\s*(--[\w-]+)\s*:\s*([^;{}]+);", re.MULTILINE)
+_REFERENCE = re.compile(r"var\(\s*(--[\w-]+)")
+
+
+def _popup_tokens(ext_dir: Path) -> bytes:
+    """Keep the shared stylesheet's rules and just the variables they and the popup use."""
+    css = (ext_dir / "tokens.css").read_text(encoding="utf-8")
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    popup = (ext_dir / "popup.css").read_text(encoding="utf-8")
+    needed = set(_REFERENCE.findall(popup + _TOKEN.sub("", css)))
+    # Follow aliases across all declarations, including media overrides.
+    declarations = _TOKEN.findall(css)
+    while True:
+        count = len(needed)
+        for name, value in declarations:
+            if name in needed:
+                needed.update(_REFERENCE.findall(value))
+        if len(needed) == count:
+            break
+    css = _TOKEN.sub(lambda m: m[0] if m[1] in needed else "", css)
+    return ("\n".join(line.rstrip() for line in css.splitlines() if line.strip()) + "\n").encode()
 
 
 def manifest_version(ext_dir: Path = EXTENSION_DIR) -> str:
@@ -57,7 +81,8 @@ def build(ext_dir: Path = EXTENSION_DIR) -> Tuple[str, bytes]:
             info = zipfile.ZipInfo(f"slido-extension/{name}", date_time=_FIXED_TIME)
             info.external_attr = 0o644 << 16
             info.create_system = 3  # unix, so the mode above is honoured
-            zf.writestr(info, (ext_dir / name).read_bytes())
+            data = _popup_tokens(ext_dir) if name == "tokens.css" else (ext_dir / name).read_bytes()
+            zf.writestr(info, data)
     return zip_name(manifest_version(ext_dir)), buf.getvalue()
 
 

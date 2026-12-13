@@ -36,6 +36,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import stage
 from .atomic_file import write_atomic_json as _atomic_write_json
 
 logger = logging.getLogger(__name__)
@@ -248,6 +249,7 @@ def get_state_and_count() -> tuple:
         return state, _known_count()
 
 
+@stage.serialized
 def open_session(name: str) -> Dict[str, Any]:
     """Open a new session.
 
@@ -255,6 +257,8 @@ def open_session(name: str) -> Dict[str, Any]:
     Raises ValueError if a session is already live.
     """
     name = (name or "").strip()
+    if stage.rehearsing or stage.stopped():
+        raise ValueError("End rehearsal or resume before opening a session")
     if not name:
         raise ValueError("Session name is required.")
     if len(name) > 120:
@@ -307,7 +311,8 @@ def open_session(name: str) -> Dict[str, Any]:
     return state_copy
 
 
-def close_session() -> Dict[str, Any]:
+@stage.serialized
+def close_session(*, expected_id=None, viewer_end_behavior=None) -> Dict[str, Any]:
     """Close the active session.
 
     Archives the session record, sets broadcast to standby, pushes
@@ -321,6 +326,12 @@ def close_session() -> Dict[str, Any]:
         if _state.get("status") != "live":  # type: ignore[union-attr]
             raise ValueError("No active session to close.")
 
+        if expected_id is not None and expected_id != _state.get("id"):
+            raise ValueError("Session changed")
+        if viewer_end_behavior is not None:
+            if viewer_end_behavior not in VALID_BEHAVIORS:
+                raise ValueError("Invalid viewer behavior")
+            _state["viewer_end_behavior"] = viewer_end_behavior
         now = time.time()
         started = _state.get("started_at") or now  # type: ignore[union-attr]
         behavior = _state.get("viewer_end_behavior", "continue")  # type: ignore[union-attr]
@@ -334,6 +345,8 @@ def close_session() -> Dict[str, Any]:
             "viewer_end_behavior": behavior,
         }
 
+        # Do not publish idle or permit the next session until cleanup succeeds.
+        stage.finish_session()
         # Reset to idle, preserving the viewer_end_behavior preference
         _state.update(
             {  # type: ignore[union-attr]
@@ -356,14 +369,6 @@ def close_session() -> Dict[str, Any]:
         filter_engine.clear_session_rules(must_save=False)
     except Exception as exc:
         logger.warning("Could not clear session-scoped block rules: %s", exc)
-
-    # Set broadcast to standby
-    try:
-        from . import messaging
-
-        messaging.set_broadcast_mode("standby")
-    except Exception as exc:
-        logger.warning("Could not auto-set broadcast to standby on session close: %s", exc)
 
     # Webhook v2 — fire-and-forget on_session_end with the archived
     # session metadata (id/name/duration/started/ended). Logged at

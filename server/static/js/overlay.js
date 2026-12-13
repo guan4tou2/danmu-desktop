@@ -447,6 +447,8 @@
 
     ws.onclose = function (event) {
       console.log("[overlay] Connection closed", event.code);
+      // This question may end offline. Reconnection supplies the current one.
+      window.OverlayPoll?.hide();
       clearInterval(heartbeatInterval);
 
       var delay = getReconnectDelay(reconnectAttempts);
@@ -506,6 +508,7 @@
           return;
         }
 
+        if (window.OverlayMessage.control?.(data)) return;
         if (data.type === "effect_pulse") {
           if (data.target === "next-danmu") nextEffect = data;
           else showEffectBanner(data);
@@ -524,33 +527,16 @@
         if (data.type === "clear") {
           nextEffect = null;
           document.querySelectorAll("[data-effect-banner]").forEach(el => el.remove());
-          document.querySelectorAll("h1.danmu, img.danmu, div.danmu-wrapper, div[style*='translateX']").forEach(function (el) {
-            el.remove();
-          });
+          window.OverlayMessage.clear();
+          danmuTracks.length = riseTracks.length = fixedTracks.length = 0;
           if (idleTimer) clearTimeout(idleTimer);
           showIdle();
           console.log("[overlay] Cleared by admin remote control");
           return;
         }
 
-        // 2026-10-29：撤回單則。與 clear 的差別是「只拿走這一則」——
-        // 主持人處理一句不該出現的話時，不該被迫清空整屏或永久封鎖這個人。
-        // 找不到（已飛出畫面／已自然消失）就是 no-op，可安全重送。
         if (data.type === "recall") {
-          var recallId = data.message_id ? String(data.message_id) : "";
-          if (recallId) {
-            var victims = document.querySelectorAll("[data-message-id]");
-            for (var vi = 0; vi < victims.length; vi++) {
-              if (victims[vi].getAttribute("data-message-id") === recallId) {
-                (function (node) {
-                  node.style.transition = "opacity 160ms ease-out";
-                  node.style.opacity = "0";
-                  setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 170);
-                })(victims[vi]);
-              }
-            }
-            console.log("[overlay] Recalled by admin:", recallId);
-          }
+          window.OverlayMessage.recall(data.message_id);
           return;
         }
 
@@ -659,29 +645,7 @@
           return;
         }
 
-        // Inject .dme effect CSS keyframes (avoid duplicates)
-        var effectCss = data.effectCss || null;
-        if (effectCss && effectCss.keyframes && effectCss.styleId) {
-          var styleId = "dme-" + effectCss.styleId;
-          if (!document.getElementById(styleId)) {
-            var styleEl = document.createElement("style");
-            styleEl.nonce = document.querySelector("script[nonce]")?.nonce || "";
-            styleEl.id = styleId;
-            styleEl.textContent = effectCss.keyframes;
-            document.head.appendChild(styleEl);
-          }
-        }
-
-        // Inject layout CSS keyframes
-        if (data.layoutCss) {
-          var layoutStyleId = "layout-css-" + (data.layout || "scroll");
-          if (!document.getElementById(layoutStyleId)) {
-            var layoutStyle = document.createElement("style");
-            layoutStyle.id = layoutStyleId;
-            layoutStyle.textContent = data.layoutCss;
-            document.head.appendChild(layoutStyle);
-          }
-        }
+        window.OverlayMessage.installStyles(data);
 
         // Play sound if present
         if (data.sound && data.sound.url) {
@@ -693,23 +657,7 @@
         }
 
         var messageSocket = ws;
-        showdanmu(
-          data.text,
-          data.opacity,
-          "#" + data.color,
-          data.size,
-          parseFloat(data.speed) || 1.0,
-          data.fontInfo,
-          data.textStyles || { textStroke: true, strokeWidth: 2, strokeColor: "#000000", textShadow: false, shadowBlur: 4 },
-          insetArea(data.displayArea || displayAreaCfg),
-          effectCss,
-          data.layout || "scroll",
-          data.layoutConfig || null,
-          data.nickname || null,
-          data.emojis || null,
-          data.message_id || null,
-          data.isImage === true
-        ).then(function (confirmed) {
+        showdanmu(data).then(function (confirmed) {
           if (confirmed === true && typeof data.message_id === "string" &&
               ws === messageSocket && messageSocket.readyState === WebSocket.OPEN) {
             messageSocket.send(JSON.stringify({ type: "render_ack", message_id: data.message_id }));
@@ -733,6 +681,8 @@
 
   // ── Track management ───────────────────────────────────────────────────────
   var danmuTracks = [];
+  var riseTracks = [];
+  var fixedTracks = [];
   var cachedWidth = document.documentElement.clientWidth;
   var cachedHeight = document.documentElement.clientHeight;
 
@@ -741,362 +691,20 @@
     cachedHeight = document.documentElement.clientHeight;
   });
 
-  function findAvailableTrack(displayArea, danmuHeight, danmuWidth, speed) {
-    var areaTopPx = (displayArea.top / 100) * cachedHeight;
-    var areaHeightPx = (displayArea.height / 100) * cachedHeight;
-
-    var effectiveMaxTracks = maxTracks > 0 ? maxTracks : Math.floor(areaHeightPx / danmuHeight);
-    var trackHeight = areaHeightPx / effectiveMaxTracks;
-
-    var now = Date.now();
-    var maxTime = 20000;
-    var minTime = 2000;
-    var duration = maxTime - ((speed - 0.5) * (maxTime - minTime)) / 2.5;
-
-    // Purge expired entries
-    for (var i = danmuTracks.length - 1; i >= 0; i--) {
-      if (danmuTracks[i].endTime <= now) {
-        danmuTracks.splice(i, 1);
-      }
-    }
-
-    for (var idx = 0; idx < effectiveMaxTracks; idx++) {
-      var trackTop = areaTopPx + idx * trackHeight;
-
-      var hasCollision = !avoidOverlap ? false : danmuTracks.some(function (t) {
-        if (t.trackIndex !== idx) return false;
-        var timeToReachRight = (cachedWidth / (cachedWidth + t.width)) * t.duration;
-        var remainingTime = t.endTime - now;
-        return remainingTime > duration - timeToReachRight;
-      });
-
-      if (!hasCollision) {
-        var top = trackTop + Math.random() * Math.max(0, trackHeight - danmuHeight);
-        danmuTracks.push({ trackIndex: idx, startTime: now, endTime: now + duration, duration: duration, width: danmuWidth });
-        return { top: top, trackIndex: idx };
-      }
-    }
-
-    // All tracks occupied — pick the oldest
-    var oldest = danmuTracks.reduce(function (o, t) {
-      return !o || t.endTime < o.endTime ? t : o;
-    }, null);
-    var fallbackIdx = oldest ? oldest.trackIndex : 0;
-    var fallbackTop = areaTopPx + fallbackIdx * trackHeight;
-    var topPos = fallbackTop + Math.random() * Math.max(0, trackHeight - danmuHeight);
-
-    danmuTracks.push({ trackIndex: fallbackIdx, startTime: now, endTime: now + duration, duration: duration, width: danmuWidth });
-    return { top: topPos, trackIndex: fallbackIdx };
-  }
-
-  // ── showdanmu ──────────────────────────────────────────────────────────────
-  function showdanmu(text, opacity, color, size, speed, fontInfo, textStyles, displayArea, effectCss, layout, layoutConfig, nickname, emojis, messageId, isImage) {
-    return new Promise(function (resolve) {
-    layout = layout || "scroll";
-    layoutConfig = layoutConfig || null;
-    if (defaultOpacity) opacity = defaultOpacity;
-    if (defaultFontSize) size = defaultFontSize;
-
-    opacity = opacity || 75;
-    color = color || "#ffffff";
-    size = size || 50;
-    speed = speed || 1.0;
-    fontInfo = fontInfo || { name: "NotoSansTC", url: null, type: "default" };
-    textStyles = textStyles || { textStroke: true, strokeWidth: 2, strokeColor: "#000000", textShadow: false, shadowBlur: 4 };
-    displayArea = displayArea || { top: 0, height: 100 };
-
-    var parentElement = document.getElementById("danmubody");
-    if (!parentElement) { resolve(false); return; }
-
+  function showdanmu(data) {
     markActivity();
-
-    // Wrapper handles translateX animation; inner element handles effect animation
-    var wrapper = document.createElement("div");
-    wrapper.className = "danmu-wrapper";
-    wrapper.style.cssText = "position:absolute;display:inline-block;white-space:nowrap;z-index:20;"; // z 20 > #overlay-idle 的 10：入場 QR 顯示中彈幕要飛在場景上（與 Electron child 同一決策）
-    // 2026-10-29：把 message_id 掛在節點上，admin 的「撤下這一則」才有對象。
-    // 沒有這個屬性，撤回只能退化成整屏 clear。
-    if (messageId) wrapper.setAttribute("data-message-id", String(messageId));
-
-    // 2026-11-14：只有伺服器明確標成圖片（isImage）才建 <img>。以前看到
-    // 「長得像圖片網址」的文字就轉成圖片，等於讓任何觀眾決定大螢幕載入哪張
-    // 外部圖片；能不能放行現在由伺服器依後台設定判斷（貼圖也由伺服器標示）。
-    var imageSrc = null;
-    if (isImage === true) {
-      try {
-        var parsed = new URL(text);
-        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-          imageSrc = parsed.href;
-        }
-      } catch (e) { /* invalid URL → 當成文字顯示 */ }
-    }
-
-    var danmu;
-    if (imageSrc) {
-      danmu = document.createElement("img");
-      danmu.className = "danmu";
-      danmu.setAttribute("src", imageSrc);
-      danmu.width = size * 2;
-      danmu.style.position = "relative";
-      // 與 Electron 顯示端（track-manager.js）同一組上限：極端長寬比的圖片
-      // 不能在捲動期間蓋住整個畫面。
-      danmu.style.maxWidth = "200px";
-      danmu.style.maxHeight = "120px";
-      danmu.style.objectFit = "contain";
-    } else {
-      danmu = document.createElement("h1");
-      danmu.className = "danmu";
-      danmu.textContent = text;
-      danmu.setAttribute("data-stroke", text);
-      danmu.style.position = "relative";
-      danmu.style.fontSize = size + "px";
-      danmu.style.color = color;
-      danmu.style.margin = "0";
-      danmu.style.padding = "0";
-      danmu.style.lineHeight = "1.2";
-
-      if (textStyles.textStroke) {
-        danmu.style.webkitTextStrokeWidth = textStyles.strokeWidth + "px";
-        danmu.style.webkitTextStrokeColor = textStyles.strokeColor;
-        danmu.style.paintOrder = "stroke fill";
-      }
-
-      if (textStyles.textShadow) {
-        var blur = textStyles.shadowBlur;
-        danmu.style.textShadow = "0 0 " + blur + "px rgba(0,0,0,0.8), 0 0 " + (blur * 2) + "px rgba(0,0,0,0.6)";
-      }
-    }
-
-    // Inline emoji images
-    if (emojis && emojis.length > 0 && danmu.tagName === "H1") {
-      var parts = text;
-      emojis.forEach(function (em) {
-        var pattern = ":" + em.name + ":";
-        if (parts.indexOf(pattern) !== -1) {
-          var img = document.createElement("img");
-          try {
-            var emojiUrl = new URL(em.url);
-            if (emojiUrl.protocol === "https:" || emojiUrl.protocol === "http:") {
-              img.src = emojiUrl.href;
-            }
-          } catch (e) { /* invalid URL, src intentionally left unset */ }
-          img.style.cssText = "display:inline;vertical-align:middle;width:" + Math.round(size * 0.8) + "px;height:" + Math.round(size * 0.8) + "px;margin:0 2px;";
-          img.alt = em.name;
-          // Replace text node containing the pattern
-          var walker = document.createTreeWalker(danmu, NodeFilter.SHOW_TEXT, null, false);
-          while (walker.nextNode()) {
-            var node = walker.currentNode;
-            var idx = node.textContent.indexOf(pattern);
-            if (idx !== -1) {
-              var before = document.createTextNode(node.textContent.substring(0, idx));
-              var after = document.createTextNode(node.textContent.substring(idx + pattern.length));
-              var parent = node.parentNode;
-              parent.insertBefore(before, node);
-              parent.insertBefore(img, node);
-              parent.insertBefore(after, node);
-              parent.removeChild(node);
-              break;
-            }
-          }
-        }
-      });
-    }
-
-    // Nickname label (must be before danmu in wrapper)
-    //
-    // Same rule as the bullet body: the nickname inherits `color`, so it also
-    // inherits the stroke/shadow. Without it a white nickname over a white
-    // slide deck measured 1.00:1 (zero painted pixels) while the outlined
-    // bullet body stayed readable. Stroke width is scaled to the smaller
-    // nickname font so it doesn't swallow the glyphs.
-    if (nickname) {
-      var nickSize = Math.max(12, size * 0.35);
-      var shadows = [];
-      if (textStyles.textStroke) {
-        // Hard 4-direction ring rather than -webkit-text-stroke: the body's
-        // 2px stroke scaled down to the nickname font is sub-pixel and lands
-        // as pure antialiasing (1.44:1 on white). A 1px offset ring paints
-        // solid pixels — 7.19:1 on white, invisible on a dark capture.
-        var r = Math.max(1, Math.round(nickSize / 15));
-        var sc = textStyles.strokeColor;
-        shadows.push("-" + r + "px 0 " + sc, r + "px 0 " + sc, "0 -" + r + "px " + sc, "0 " + r + "px " + sc);
-      }
-      if (textStyles.textShadow) {
-        var nickBlur = Math.max(2, Math.round((textStyles.shadowBlur * nickSize) / Math.max(1, size)));
-        shadows.push("0 0 " + nickBlur + "px rgba(0,0,0,0.8)", "0 0 " + nickBlur * 2 + "px rgba(0,0,0,0.6)");
-      }
-      var nickInk = shadows.length ? "text-shadow:" + shadows.join(",") + ";" : "";
-      var nickEl = document.createElement("span");
-      nickEl.textContent = nickname;
-      nickEl.style.cssText = "font-size:" + nickSize + "px;color:" + color + ";opacity:0.7;margin-right:6px;vertical-align:middle;" + nickInk;
-      wrapper.appendChild(nickEl);
-    }
-
-    wrapper.appendChild(danmu);
-
-    // Font loading + animation
-    (function applyFontAndAnimate() {
-      var effectiveFontName = (fontInfo && fontInfo.name) || "NotoSansTC";
-
-      function afterFont() {
-        danmu.style.fontFamily = effectiveFontName;
-        parentElement.appendChild(wrapper);
-
-        // 量 wrapper 而不是 h1：帶暱稱時整塊比 h1 高（暱稱列＋間距），
-        // 只量 h1 會讓軌道打架、下緣疊到下一條彈幕（與 Electron 同修）。
-        var compStyle = getComputedStyle(danmu);
-        var wrapperRect = wrapper.getBoundingClientRect();
-        var Height = wrapperRect.height;
-        var Width = wrapperRect.width;
-        var Padding = parseFloat(compStyle.padding) || 0;
-        var danmuTotalHeight = Height + Padding;
-
-        var userOpacity = (opacity || 75) * 0.01;
-        wrapper.style.opacity = String(userOpacity);
-
-        var currentSpeed = Math.max(0.5, Math.min(3.0, isNaN(speed) ? 1.0 : speed));
-        var maxTime = 20000;
-        var minTime = 2000;
-        var duration = maxTime - ((currentSpeed - 0.5) * (maxTime - minTime)) / 2.5;
-        duration = Math.max(minTime, Math.min(maxTime, duration));
-
-        // Apply .dme effect to inner element
-        if (effectCss && effectCss.animation) {
-          danmu.style.display = "inline-block";
-          danmu.style.animation = effectCss.animation;
-          if (effectCss.animationComposition) {
-            danmu.style.animationComposition = effectCss.animationComposition;
-          }
-        }
-
-        // Layout-dependent animation
-        var animation;
-        try {
-          if (layout === "top_fixed" || layout === "bottom_fixed") {
-            var fixedDuration = (layoutConfig && layoutConfig.duration) || 3000;
-            var screenHeight = cachedHeight;
-            var areaTopPx = (displayArea.top / 100) * screenHeight;
-            var areaHeightPx = (displayArea.height / 100) * screenHeight;
-            var effectiveMax = maxTracks > 0 ? maxTracks : Math.max(1, Math.floor(areaHeightPx / danmuTotalHeight));
-            var trkHeight = areaHeightPx / effectiveMax;
-
-            // Independent fixed-track collision detection
-            if (!window._overlayFixedTracks) window._overlayFixedTracks = [];
-            var now = Date.now();
-            window._overlayFixedTracks = window._overlayFixedTracks.filter(function (t) { return t.endTime > now; });
-
-            var trackIdx = 0;
-            var found = false;
-            for (var fi = 0; fi < effectiveMax; fi++) {
-              var occupied = window._overlayFixedTracks.some(function (t) { return t.trackIndex === fi && t.layout === layout; });
-              if (!occupied) { trackIdx = fi; found = true; break; }
-            }
-            if (!found) {
-              var candidates = window._overlayFixedTracks.filter(function (t) { return t.layout === layout; });
-              if (candidates.length > 0) {
-                trackIdx = candidates.reduce(function (a, b) { return a.endTime < b.endTime ? a : b; }).trackIndex;
-              }
-            }
-            window._overlayFixedTracks.push({ trackIndex: trackIdx, endTime: now + fixedDuration, layout: layout });
-
-            var offsetInTrack = Math.random() * Math.max(0, trkHeight - danmuTotalHeight);
-            wrapper.style.left = "50%";
-            wrapper.style.transform = "translateX(-50%)";
-
-            if (layout === "top_fixed") {
-              wrapper.style.top = (areaTopPx + trackIdx * trkHeight + offsetInTrack) + "px";
-            } else {
-              var distFromBottom = (screenHeight - areaTopPx - areaHeightPx) + trackIdx * trkHeight + offsetInTrack;
-              wrapper.style.bottom = distFromBottom + "px";
-            }
-
-            animation = wrapper.animate(
-              [
-                { opacity: String(userOpacity) },
-                { opacity: String(userOpacity), offset: 0.8 },
-                { opacity: "0" }
-              ],
-              { duration: fixedDuration, easing: "ease-out" }
-            );
-
-          } else if (layout === "float") {
-            var fAreaTopPx = (displayArea.top / 100) * cachedHeight;
-            var fAreaHeightPx = (displayArea.height / 100) * cachedHeight;
-            wrapper.style.left = (Math.random() * 60 + 20) + "%";
-            wrapper.style.top = (fAreaTopPx + Math.random() * Math.max(0, fAreaHeightPx - danmuTotalHeight)) + "px";
-            var floatDuration = (layoutConfig && layoutConfig.duration) || 4000;
-            animation = wrapper.animate(
-              [
-                { opacity: "0", transform: "scale(0.8)" },
-                { opacity: String(userOpacity), transform: "scale(1)", offset: 0.15 },
-                { opacity: String(userOpacity), transform: "scale(1)", offset: 0.85 },
-                { opacity: "0", transform: "scale(0.8)" }
-              ],
-              { duration: floatDuration, easing: "ease-in-out" }
-            );
-
-          } else if (layout === "rise") {
-            wrapper.style.left = (Math.random() * 60 + 20) + "%";
-            wrapper.style.top = "0px";
-            animation = wrapper.animate(
-              [
-                { transform: "translateY(100vh)", opacity: String(userOpacity) },
-                { transform: "translateY(-100%)", opacity: String(userOpacity) }
-              ],
-              { duration: duration, easing: "linear" }
-            );
-
-          } else {
-            // Default scroll (right to left)
-            var trackPos = findAvailableTrack(displayArea, danmuTotalHeight, Width, speed);
-            wrapper.style.top = trackPos.top + "px";
-            animation = wrapper.animate(
-              [
-                { transform: "translateX(100vw)" },
-                { transform: "translateX(-" + Width + "px)" }
-              ],
-              { duration: duration, easing: "linear" }
-            );
-          }
-        } catch (e) {
-          console.error("[overlay] Animation error:", e.message);
-          if (wrapper.parentElement) wrapper.remove();
-          resolve(false);
-          return;
-        }
-        animation.onfinish = function () { wrapper.remove(); };
-        if (window.OverlayRenderConfirmation) {
-          window.OverlayRenderConfirmation.confirmRendered(wrapper, animation).then(resolve);
-        } else resolve(false);
-      }
-
-      // Load custom font if needed
-      if (fontInfo && fontInfo.url && fontInfo.type === "uploaded") {
-        var safeName = effectiveFontName.replace(/[^a-zA-Z0-9 _-]/g, "");
-        var fontStyleId = "font-style-" + safeName.replace(/\s+/g, "-");
-        if (!document.getElementById(fontStyleId)) {
-          if (!/^https?:\/\//.test(fontInfo.url)) {
-            console.error("[overlay] Invalid font URL scheme");
-            effectiveFontName = "NotoSansTC";
-            afterFont();
-            return;
-          }
-          var styleSheet = document.createElement("style");
-          styleSheet.id = fontStyleId;
-          styleSheet.textContent = '@font-face { font-family: "' + safeName + '"; src: url(' + JSON.stringify(fontInfo.url) + "); }";
-          document.head.appendChild(styleSheet);
-          window.OverlayRenderConfirmation.waitForFont(document.fonts.load('1em "' + effectiveFontName + '"')).then(afterFont).catch(function (e) {
-            console.error("[overlay] Font load error:", e.message);
-            effectiveFontName = "NotoSansTC";
-            afterFont();
-          });
-        } else {
-          afterFont();
-        }
-      } else {
-        afterFont();
-      }
-    })();
+    var speed = Math.max(0.5, Math.min(3, parseFloat(data.speed) || 1));
+    return window.OverlayMessage.render({
+      ...data,
+      color: "#" + data.color,
+      opacity: defaultOpacity || data.opacity || 75,
+      size: defaultFontSize || data.size || 50,
+    }, {
+      area: insetArea(data.displayArea || displayAreaCfg),
+      duration: 20000 - (speed - 0.5) * 18000 / 2.5,
+      screenWidth: cachedWidth, screenHeight: cachedHeight, safe: safeArea,
+      tracks: data.layout === "rise" ? riseTracks : danmuTracks,
+      fixedTracks, maxTracks, collisionDetection: avoidOverlap,
     });
   }
 

@@ -5,7 +5,8 @@ const loadScript = require("./helpers/load-script");
 describe("mobile nav pending badge", () => {
   let hidden;
   const nav = () => document.getElementById("admin-mobile-nav-root");
-  const fetched = () => window.fetch.mock.calls.length;
+  const fetched = () => window.fetch.mock.calls.filter(([url]) => url === "/admin/modqueue/list").length;
+  const route = (route) => document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route } }));
   const wait = (ms) => jest.advanceTimersByTimeAsync(ms);
 
   beforeAll(async () => {
@@ -16,7 +17,12 @@ describe("mobile nav pending badge", () => {
     window.DANMU_CONFIG = { session: { logged_in: true } };
     window.ServerI18n = { t: (key) => key };
     window.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ pending: [{ id: "a" }, { id: "b" }] }) }));
+    document.body.innerHTML = '<div id="settings-grid"></div>';
+    window.AdminUtils = { escapeHtml: String };
     loadScript("admin-mobile-nav.js");
+    loadScript("admin-moderation-actions.js");
+    loadScript("admin-live-feed.js");
+    route("system");
     await wait(0);
   });
 
@@ -28,6 +34,7 @@ describe("mobile nav pending badge", () => {
   beforeEach(() => {
     hidden = false;
     nav().style.display = "";
+    route("system");
     window.fetch.mockClear();
   });
 
@@ -38,6 +45,14 @@ describe("mobile nav pending badge", () => {
     const badge = document.querySelector("[data-mn-badge='pending']");
     expect(badge.textContent).toBe("2");
     expect(badge.hidden).toBe(false);
+  });
+
+  test("on the console one request updates both counts", async () => {
+    route("live");
+    await wait(10000);
+    expect(fetched()).toBe(3);
+    expect(document.querySelector("[data-cnt-q]").textContent).toBe("2");
+    expect(document.querySelector("[data-mn-badge]").textContent).toBe("2");
   });
 
   test("at desktop width the nav is not displayed, so nothing is fetched", async () => {

@@ -104,6 +104,7 @@ class PollService:
             self._poll["current_index"] = 0
             self._poll["active"] = True
             self._poll["started_at"] = time.time()
+            self._poll["question_started_at"] = self._poll["started_at"]
             self._broadcast_locked()
             return self._poll["poll_id"]
 
@@ -174,6 +175,7 @@ class PollService:
             "current_index": -1,
             "active": False,
             "started_at": None,
+            "question_started_at": None,
             "ended_at": None,
             "voters_per_question": voters_per_question,
             "duplicate_attempts": {},
@@ -194,6 +196,7 @@ class PollService:
                 self._poll["current_index"] = 0
                 self._poll["active"] = True
                 self._poll["started_at"] = time.time()
+                self._poll["question_started_at"] = self._poll["started_at"]
                 self._broadcast_locked()
             return self._get_status_locked()
 
@@ -220,6 +223,7 @@ class PollService:
                 opt["count"] = 0
             self._poll["voters_per_question"][next_q["id"]] = set()
             self._poll["current_index"] = next_idx
+            self._poll["question_started_at"] = time.time()
             self._broadcast_locked()
             return self._get_status_locked()
 
@@ -307,6 +311,7 @@ class PollService:
             "active": self._poll["active"],
             "current_index": self._poll["current_index"],
             "started_at": self._poll["started_at"],
+            "question_started_at": self._poll.get("question_started_at"),
             "ended_at": self._poll.get("ended_at"),
             "questions": questions_view,
             "question_count": len(questions_view),
@@ -381,11 +386,29 @@ class PollService:
 
     # ─── Broadcast plumbing ────────────────────────────────────────────────
 
+    def active_overlay_snapshot(self) -> Optional[Dict[str, Any]]:
+        """Give a joining screen only the current question, without replaying results."""
+        with self._lock:
+            current = self._current_question_locked()
+            if not self._poll or not self._poll["active"] or current is None:
+                return None
+            question = self._serialize_question(current)
+            return {
+                "type": "poll_update",
+                "state": "active",
+                "current_index": self._poll["current_index"],
+                "question_count": len(self._poll["questions"]),
+                "question_started_at": self._poll.get("question_started_at"),
+                "time_limit_seconds": question["time_limit_seconds"],
+                "question": question["text"],
+                "options": question["options"],
+                "total_votes": question["total_votes"],
+            }
+
     def rebroadcast(self) -> None:
         """Re-send the current poll state to every overlay.
 
-        設計稿 08 · P1 的「推結果到大螢幕」。有實際用途：顯示層是中途才連上
-        的話，在下一票進來之前它手上沒有任何投票狀態。
+        主持人可手動重播結果。中途加入的顯示層只會自動收到進行中的投票。
         """
         with self._lock:
             self._broadcast_locked()

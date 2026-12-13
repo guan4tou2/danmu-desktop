@@ -2,11 +2,9 @@
 {% set title = "伺服器暫時出了點問題" %}
 {% set desc =
   "後端處理請求時發生錯誤，已自動記錄到系統事件日誌。請稍等幾秒再重新整理。"
-  if _is_admin else
+  if surface == "admin" else
   "我們已經記錄下來了。請稍等幾秒再重新整理；如果一直發生，請告訴現場工作人員。" %}
 {% set retry_label = "重新整理" %}
-{% set secondary = "回到控制台" if _is_admin else "回到首頁" %}
-{% set secondary_href = "/admin/" if _is_admin else "/" %}
 
 {% block foot %}
   500 · <span data-err-ts></span>{% if event_id %} · ref {{ event_id }}{% endif %}

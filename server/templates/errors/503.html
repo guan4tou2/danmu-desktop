@@ -4,8 +4,6 @@
   "伺服器正在消化排隊的請求。這頁會在幾秒後自己重新載入，不用一直按。" %}
 {% set retry_label = "重新載入" %}
 {% set retry_countdown_sec = retry_after|default(8) %}
-{% set secondary = "回到控制台" if _is_admin else "回到首頁" %}
-{% set secondary_href = "/admin/" if _is_admin else "/" %}
 
 {% block foot %}
   503 · {{ retry_after|default(8) }} 秒後自動重試{% if queue_position %} · 排隊 #{{ queue_position }}{% endif %}

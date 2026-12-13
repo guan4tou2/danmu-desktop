@@ -72,12 +72,11 @@ test("admin panel uses design-v2 dash grid + Phase A IA sections", () => {
   expect(ratelimitSrc).toContain('admin-ratelimit-page');
   // 2026-11-14 彈幕樣式合一：顯示與隱藏全交給 router（ADMIN_ROUTES 的
   // sections），模組只在進入彈幕樣式頁時做一次邊緣觸發的工作。
-  expect(displaySrc).toContain('shell.dataset.activeRoute === "viewer"');
+  expect(displaySrc).toContain('route === "viewer" && !viewerActive');
   expect(displaySrc).not.toContain("data-dsp-mode");
   const zhLocaleSrc = fs.readFileSync(
     path.join(staticDir, "..", "locales", "zh", "translation.json"), "utf8");
-  expect(securitySrc).toContain('route === "system"');
-  expect(securitySrc).toContain('leaf === "security"');
+  expect(securitySrc).toContain('(shell.dataset.activeLeaf || shell.dataset.activeRoute) === "security"');
   // 2026-05-19 v5 Batch 12-3: security page title shortened from
   // "System › Security" to just "安全性" per batch12-system.jsx.
   // D-4：頁面標題走 security2PageTitle key，原文改釘 zh locale
@@ -701,17 +700,13 @@ test("admin Session Detail controls compose shared primitives", () => {
   expect(detailSrc).not.toContain("admin-sd-action-btn");
 });
 
-test("admin Dashboard widget actions compose shared chips", () => {
-  const rootDir = path.join(__dirname, "..", "..");
-  const staticDir = path.join(rootDir, "server", "static");
-  const dashboardSrc = fs.readFileSync(path.join(staticDir, "js", "admin-dashboard.js"), "utf8");
-  const cssSrc = fs.readFileSync(path.join(staticDir, "css", "style.css"), "utf8");
-
-  expect(dashboardSrc).toContain('class="admin-ui-chip admin-dash-widget-action${running ? " is-active" : ""}" data-widget-action="toggle"');
-  expect(dashboardSrc).toContain('class="admin-ui-chip admin-dash-widget-action" data-widget-action="config"');
-  expect(dashboardSrc).not.toContain('class="chip" data-widget-action');
-  expect(dashboardSrc).not.toContain('class="chip is-muted"');
-  expect(cssSrc).not.toContain(".admin-dash-widget-tile .actions .chip");
+test("only the Widgets route mounts widget controls and loads their data", () => {
+  const dir = path.join(__dirname, "..", "..", "server", "static", "js");
+  const dashboard = fs.readFileSync(path.join(dir, "admin-dashboard.js"), "utf8");
+  const widgets = fs.readFileSync(path.join(dir, "admin-widgets.js"), "utf8");
+  expect(dashboard).not.toContain("data-widget-action");
+  expect(dashboard).not.toContain("/admin/widgets/");
+  expect(widgets).toContain('detail.route !== "widgets" || document.getElementById("sec-widgets")');
 });
 
 test("admin Widgets page actions compose shared controls", () => {
@@ -914,7 +909,7 @@ test("admin router hides empty route containers so leaf pages do not keep vertic
   expect(adminSrc).toContain('container.style.display = hasVisiblePayload(container) ? "" : "none";');
   // 模組在 admin-route-applied（同步 dispatch）裡調整完 section 後必須再
   // 同步一次，否則剛顯示的 section 會困在剛被判空的容器裡。
-  expect(adminSrc.split("admin-route-applied")[1]).toContain("syncRouteContainerVisibility();");
+  expect(adminSrc.split('new CustomEvent("admin-route-applied"')[1]).toContain("syncRouteContainerVisibility();");
 });
 
 test("admin router re-applies route visibility for late-injected sections without rAF only", () => {
@@ -926,7 +921,7 @@ test("admin router re-applies route visibility for late-injected sections withou
   expect(adminSrc).toContain('document.visibilityState !== "hidden"');
   expect(adminSrc).toContain("setTimeout(run, 0);");
   expect(adminSrc).toContain("scheduleRouteVisibilitySync();");
-  expect(adminSrc).toContain("mo.observe(main, { childList: true, subtree: true });\n      scheduleRouteVisibilitySync();");
+  expect(adminSrc).toMatch(/\.observe\(main, \{ childList: true, subtree: true \}\);\s*scheduleRouteVisibilitySync\(\);/);
   expect(adminSrc).not.toContain("requestAnimationFrame(() => {\n          scheduled = false;\n          applySectionVisibility();\n        });");
 });
 

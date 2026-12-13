@@ -32,10 +32,6 @@
     }
   }
 
-  async function fetchRules() {
-    return fetchSounds();
-  }
-
   async function uploadSound(file, name) {
     const formData = new FormData();
     formData.append("file", file);
@@ -284,7 +280,7 @@
         try {
           await deleteRule(btn.dataset.ruleId);
           window.showToast(ServerI18n.t("soundRuleDeleted"), true);
-          await fetchRules();
+          await fetchSounds();
           renderRulesList();
         } catch (err) {
           window.showToast(err.message, false);
@@ -370,7 +366,7 @@
         await addRule(rule);
         window.showToast(ServerI18n.t("soundRuleAdded"), true);
         document.getElementById("ruleTriggerValue").value = "";
-        await fetchRules();
+        await fetchSounds();
         renderRulesList();
       } catch (err) {
         window.showToast(err.message, false);
@@ -505,10 +501,10 @@
   // ---- Initialization ----
 
   async function initSoundsSection() {
-    const settingsGrid = document.getElementById("settings-grid");
-    if (!settingsGrid) return;
+    const assetsGrid = document.getElementById("assets-grid");
+    if (!assetsGrid || document.getElementById(SECTION_ID)) return;
 
-    settingsGrid.insertAdjacentHTML("beforeend", buildSectionHTML());
+    assetsGrid.insertAdjacentHTML("beforeend", buildSectionHTML());
 
     // 2026-07-07 (C6): skeleton placeholders while the sounds/rules fetch is
     // in flight, matching the Effects page loading affordance.
@@ -525,7 +521,7 @@
       }
     }
 
-    await Promise.all([fetchSounds(), fetchRules()]);
+    await fetchSounds();
 
     renderSoundsList();
     renderSoundNameOptions();
@@ -537,28 +533,7 @@
     bindVolumeLabel();
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    let injecting = false;
-
-    const observer = new MutationObserver(() => {
-      const grid = document.getElementById("settings-grid");
-      if (grid && !document.getElementById(SECTION_ID) && !injecting) {
-        injecting = true;
-        initSoundsSection().finally(() => {
-          injecting = false;
-        });
-      }
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    const grid = document.getElementById("settings-grid");
-    if (grid && !document.getElementById(SECTION_ID)) {
-      injecting = true;
-      initSoundsSection().finally(() => {
-        injecting = false;
-      });
-    }
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "assets") initSoundsSection();
   });
 })();

@@ -73,7 +73,7 @@
             <!-- Multi-question session controls (P0-1) -->
             <div class="admin-poll-session" data-poll-session>
               <div class="session-status" data-poll-session-status>
-                <span class="kicker">${ServerI18n.t("pollBuilderSessionNotStarted")}</span>
+                <span class="poll-caption">${ServerI18n.t("pollBuilderSessionNotStarted")}</span>
               </div>
               <div class="session-actions">
                 <button type="button" class="admin-ui-action is-primary admin-poll-session-action" data-poll-session-action="start">${ServerI18n.t("pollSessionStartBtn")}</button>
@@ -153,7 +153,17 @@
       // Per-question results pagination index (0-based).
       let resultsIdx = 0;
       // Live HUD broadcast toggles + UI animation timer.
-      const liveBroadcast = { showResults: true, showTotals: true, anonymous: false, autoAdvance: false };
+      let autoAdvance = false;
+      // Only the tab that enabled the timer should resume advancing on reload.
+      const autoKey = "danmu.poll.autoAdvance";
+      function setAutoAdvance(enabled) {
+        autoAdvance = enabled;
+        try {
+          if (enabled) sessionStorage.setItem(autoKey, session.pollId);
+          else sessionStorage.removeItem(autoKey);
+        } catch (_) { /* Storage may be unavailable. The current tab still works. */ }
+      }
+      let transitioning = false;
       let liveTickTimer = null;
       let queue = [];
       try {
@@ -283,6 +293,8 @@
         else if (endedSnapshot) viewMode = "results";
         else viewMode = "builder";
         sec.dataset.pollView = viewMode;
+        const legacyStatus = sec.querySelector("#pollStatusDisplay");
+        if (legacyStatus) legacyStatus.hidden = viewMode !== "builder";
         builderEl.hidden = viewMode !== "builder";
         liveEl.hidden = viewMode !== "live";
         resultsEl.hidden = viewMode !== "results";
@@ -314,7 +326,7 @@
         if (!question || !question.time_limit_seconds) return null;
         if (!startedAt) return question.time_limit_seconds;
         const elapsed = Date.now() / 1000 - startedAt;
-        return Math.max(0, Math.round(question.time_limit_seconds - elapsed));
+        return Math.max(0, Math.ceil(question.time_limit_seconds - Math.max(0, elapsed)));
       }
       function fmtMmSs(secs) {
         if (secs == null) return "∞";
@@ -331,7 +343,7 @@
         const idx = pollState.current_index >= 0 ? pollState.current_index : 0;
         const total = pollState.questions.length;
         const q = pollState.questions[idx];
-        const remain = computeRemain(q, pollState.started_at);
+        const remain = computeRemain(q, pollState.question_started_at ?? pollState.started_at);
         const limit = q.time_limit_seconds || 0;
         const ringPct = limit > 0 && remain != null ? Math.max(0, Math.min(1, remain / limit)) : 1;
         const lowTime = limit > 0 && remain != null && remain <= Math.max(5, limit * 0.15);
@@ -371,14 +383,13 @@
                     </svg>
                   </div>
                   <div>
-                    <div class="kicker">${ServerI18n.t("pollBuilderRemainingLabel")}</div>
+                    <div class="poll-caption">${ServerI18n.t("pollBuilderRemainingLabel")}</div>
                     <div class="mmss ${lowTime ? 'is-low' : ''}" data-live-mmss>${remain == null ? ServerI18n.t("pollBuilderNoTimeLimit") : fmtMmSs(remain)}</div>
                   </div>
                 </div>
               </div>
 
               <div class="admin-polls-live-question">
-                <div class="kicker">${ServerI18n.t("pollQuestionNo", { n: idx + 1 })}</div>
                 <div class="text">${escapeHtml(q.text || "")}</div>
               </div>
 
@@ -416,7 +427,7 @@
               <div class="admin-polls-live-rail-card">
                 <div class="admin-poll-card-head">
                   <span class="title">${ServerI18n.t("pollBuilderQuestionProgressTitle")}</span>
-                  <span class="kicker">${ServerI18n.t("uiProgress")} · ${idx + 1}/${total}</span>
+                  <span class="poll-caption">${idx + 1}/${total}</span>
                 </div>
                 <div class="admin-polls-live-queue">
                   ${pollState.questions.map((qq, i) => {
@@ -433,20 +444,14 @@
               </div>
               <div class="admin-polls-live-rail-card">
                 <div class="admin-poll-card-head">
-                  <span class="title">${ServerI18n.t("pollBuilderPushTitle")}</span>
+                  <span class="title">${ServerI18n.t("pollBuilderPlayModeLabel")}</span>
                 </div>
                 <div class="admin-polls-live-toggles">
-                  ${[
-                    { k: "showResults", label: ServerI18n.t("pollBuilderToggleShowResults") },
-                    { k: "showTotals", label: ServerI18n.t("pollBuilderToggleShowTotals") },
-                    { k: "autoAdvance", label: ServerI18n.t("pollBuilderAutoAdvanceDesc") },
-                    { k: "anonymous", label: ServerI18n.t("pollBuilderToggleAnonymous") },
-                  ].map(t => `
-                    <label class="admin-polls-live-toggle ${liveBroadcast[t.k] ? 'is-on' : ''}" data-live-toggle="${t.k}">
-                      <span class="lbl">${t.label}</span>
-                      <span class="sw"><span class="knob"></span></span>
-                    </label>
-                  `).join("")}
+                  <button type="button" role="switch" aria-checked="${autoAdvance}"
+                    class="admin-polls-live-toggle ${autoAdvance ? 'is-on' : ''}" data-live-toggle="autoAdvance">
+                    <span class="lbl">${ServerI18n.t("pollBuilderAutoAdvanceDesc")}</span>
+                    <span class="sw"><span class="knob"></span></span>
+                  </button>
                 </div>
               </div>
             </aside>
@@ -461,7 +466,7 @@
         const idx = pollState.current_index >= 0 ? pollState.current_index : 0;
         const q = pollState.questions[idx];
         if (!q) return;
-        const remain = computeRemain(q, pollState.started_at);
+        const remain = computeRemain(q, pollState.question_started_at ?? pollState.started_at);
         const limit = q.time_limit_seconds || 0;
         const mmssEl = liveEl.querySelector("[data-live-mmss]");
         const ringEl = liveEl.querySelector("[data-live-ring]");
@@ -476,10 +481,9 @@
           ringEl.setAttribute("stroke-dasharray", `${c * pct} ${c}`);
           const low = remain <= Math.max(5, limit * 0.15);
           ringEl.setAttribute("stroke", low ? "var(--hud-crimson)" : "var(--color-primary)");
-          ringEl.style.filter = `drop-shadow(0 0 4px ${low ? 'var(--hud-crimson)' : 'var(--color-primary)'})`;
         }
         // Auto-advance hook: if toggle is on and timer elapsed, fire advance.
-        if (liveBroadcast.autoAdvance && limit > 0 && remain === 0) {
+        if (autoAdvance && limit > 0 && remain === 0) {
           const onLast = idx >= pollState.questions.length - 1;
           if (!onLast) sessionAdvance();
           else sessionEnd();
@@ -499,6 +503,7 @@
         const totalVotes = q.options.reduce((s, o) => s + (o.count || 0), 0);
         const ranked = [...q.options].sort((a, b) => (b.count || 0) - (a.count || 0));
         const winner = ranked[0] || { key: "-", text: "—", count: 0 };
+        const leaders = ranked.filter(o => o.count > 0 && o.count === winner.count);
         const runnerUp = ranked[1];
         const winnerPct = totalVotes > 0 ? (winner.count / totalVotes) * 100 : 0;
         const lead = runnerUp ? Math.max(0, winner.count - runnerUp.count) : winner.count;
@@ -511,9 +516,9 @@
             <div class="admin-polls-results-main">
               <!-- Tabs for per-question pagination -->
               ${total > 1 ? `
-                <div class="admin-polls-results-tabs" role="tablist">
+                <div class="admin-polls-results-tabs" role="group">
                   ${snap.questions.map((qq, i) => `
-                    <button type="button" role="tab" class="${i === safeIdx ? 'is-active' : ''}" data-results-tab="${i}">
+                    <button type="button" aria-pressed="${i === safeIdx}" class="${i === safeIdx ? 'is-active' : ''}" data-results-tab="${i}">
                       Q${i + 1}<span class="t">${escapeHtml((qq.text || "").slice(0, 24))}</span>
                     </button>
                   `).join("")}
@@ -528,26 +533,31 @@
               </div>
 
               <div class="admin-polls-results-winner">
-                <div class="badge">${escapeHtml(winner.key)}</div>
+                ${leaders.length === 1 ? `<div class="badge">${escapeHtml(winner.key)}</div>
                 <div class="info">
                   <div class="lbl">${escapeHtml(winner.text || "—")}</div>
                   <div class="sub">${ServerI18n.t("pollBuilderVoteCount", { n: winner.count })} · ${winnerPct.toFixed(1)}% ${runnerUp ? ServerI18n.t("pollBuilderLeadOverRunnerUp", { lead: lead }) : ''}</div>
                 </div>
-                <div class="pct">${winnerPct.toFixed(0)}<span>%</span></div>
+                <div class="pct">${winnerPct.toFixed(0)}<span>%</span></div>` : `
+                <div class="info">
+                  <div class="lbl">${ServerI18n.t(leaders.length ? "pollResultsTie" : "pollResultsEmpty")}</div>
+                  ${leaders.length ? `<div class="sub">${leaders.map(o => escapeHtml(o.key)).join(" · ")}</div>` : ""}
+                </div>`}
               </div>
 
               <div class="admin-polls-results-list">
                 <div class="admin-poll-card-head">
                   <span class="title">${ServerI18n.t("pollBuilderFullResultsTitle")}</span>
-                  <span class="kicker">${ServerI18n.t("uiResults")} · ${ServerI18n.t("pollBuilderVoteCount", { n: totalVotes })}</span>
+                  <span class="poll-caption">${ServerI18n.t("uiResults")} · ${ServerI18n.t("pollBuilderVoteCount", { n: totalVotes })}</span>
                 </div>
-                ${ranked.map((o, rank) => {
+                ${ranked.map(o => {
                   const pct = totalVotes > 0 ? (o.count / totalVotes) * 100 : 0;
-                  const isW = rank === 0 && o.count > 0;
+                  const isW = leaders.includes(o);
+                  const position = ranked.findIndex(item => item.count === o.count) + 1;
                   return `
                     <div class="admin-polls-results-bar ${isW ? 'is-winner' : ''}">
                       <div class="row">
-                        <span class="rank">#${rank + 1}</span>
+                        <span class="rank">${totalVotes ? "#" + position : "—"}</span>
                         <span class="tag">${escapeHtml(o.key)}</span>
                         <span class="lbl">${escapeHtml(o.text || "")}</span>
                         <span class="pct">${pct.toFixed(1)}%</span>
@@ -569,9 +579,6 @@
                   <span class="big">${totalVotes}</span>
                   <span class="unit">${ServerI18n.t("pollBuilderVotesThisQuestion")}</span>
                 </div>
-                <div class="admin-polls-results-meter">
-                  <div class="fill" style="width:${Math.min(100, totalVotes ? 100 : 0)}%"></div>
-                </div>
                 <div class="admin-polls-results-meta-row">
                   <span>${ServerI18n.t("pollBuilderOptionsCountLabel", { n: q.options.length })}</span>
                   <span>${ServerI18n.t("pollBuilderTimeLimitLabel")} ${q.time_limit_seconds ? fmtMmSs(q.time_limit_seconds) : ServerI18n.t("pollBuilderNone")}</span>
@@ -586,14 +593,6 @@
                   <div class="row"><span class="k">${ServerI18n.t("pollBuilderStartedLabel")}</span><span class="v">${snap.started_at ? new Date(snap.started_at * 1000).toLocaleTimeString() : '—'}</span></div>
                   <div class="row"><span class="k">${ServerI18n.t("pollBuilderEndedLabel")}</span><span class="v">${snap.ended_at ? new Date(snap.ended_at * 1000).toLocaleTimeString() : '—'}</span></div>
                   <div class="row"><span class="k">${ServerI18n.t("pollBuilderDurationLabel")}</span><span class="v">${fmtMmSs(durSec)}</span></div>
-                </div>
-                <div class="admin-polls-results-spark">
-                  ${(function(){
-                    // Cheap sparkline derived from options' counts (no per-second history available
-                    // server-side yet — surfaces relative shape of votes by option).
-                    const peak = Math.max(1, ...ranked.map(o => o.count));
-                    return ranked.map(o => `<div class="bar" style="height:${Math.max(6, (o.count / peak) * 100)}%"></div>`).join("");
-                  })()}
                 </div>
               </div>
 
@@ -645,18 +644,16 @@
           else if (a === "end") sessionEnd();
           else if (a === "pause") {
             // Client-side: stops auto-advance + keeps state. Reflected as visual hint only.
-            liveBroadcast.autoAdvance = false;
+            setAutoAdvance(false);
             renderLive();
           }
           return;
         }
         const liveToggle = e.target.closest("[data-live-toggle]");
         if (liveToggle) {
-          const k = liveToggle.dataset.liveToggle;
-          if (k in liveBroadcast) {
-            liveBroadcast[k] = !liveBroadcast[k];
-            liveToggle.classList.toggle("is-on", liveBroadcast[k]);
-          }
+          setAutoAdvance(!autoAdvance);
+          liveToggle.classList.toggle("is-on", autoAdvance);
+          liveToggle.setAttribute("aria-checked", String(autoAdvance));
           return;
         }
         // Results
@@ -664,6 +661,7 @@
         if (resTab) {
           resultsIdx = +resTab.dataset.resultsTab || 0;
           renderResults();
+          resultsEl.querySelector(`[data-results-tab="${resultsIdx}"]`)?.focus({ preventScroll: true });
           return;
         }
         const resAct = e.target.closest("[data-results-action]");
@@ -918,22 +916,50 @@
         const advBtn = wrap.querySelector("[data-poll-session-action='advance']");
         const endBtn = wrap.querySelector("[data-poll-session-action='end']");
         if (!session.pollId || !session.active) {
-          statusEl.innerHTML = `<span class="kicker">${ServerI18n.t("pollBuilderSessionNotStarted")}</span>`;
+          statusEl.innerHTML = `<span class="poll-caption">${ServerI18n.t("pollBuilderSessionNotStarted")}</span>`;
           startBtn.hidden = false;
           advBtn.hidden = true;
           endBtn.hidden = true;
           return;
         }
-        const total = queue.length;
+        const total = pollState?.questions.length ?? queue.length;
         const pos = session.currentIndex + 1;
         const onLast = session.currentIndex >= total - 1;
-        statusEl.innerHTML = `<span class="kicker">${ServerI18n.t("pollSessionActive")}</span><span class="progress">${pos} / ${total}</span>`;
+        statusEl.innerHTML = `<span class="poll-caption">${ServerI18n.t("pollSessionActive")}</span><span class="progress">${pos} / ${total}</span>`;
         startBtn.hidden = true;
         advBtn.hidden = onLast;
         endBtn.hidden = false;
       }
 
+      function enterLive(data, automatic) {
+        session.pollId = data.poll_id;
+        session.active = true;
+        session.currentIndex = data.current_index;
+        pollState = data;
+        endedSnapshot = null;
+        setAutoAdvance(automatic);
+        render();
+        beginSessionPolling();
+      }
+
+      sec.addEventListener("admin-poll-active", ({ detail: data }) => {
+        if (transitioning || session.active || endedSnapshot || !data.poll_id ||
+            !data.questions?.[data.current_index]) return;
+        let automatic = false;
+        try { automatic = sessionStorage.getItem(autoKey) === data.poll_id; } catch (_) {}
+        enterLive(data, automatic);
+      });
+
+      function changePoll(action) {
+        return csrfFetch("/admin/poll/" + action, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({expected_poll_id: session.pollId}),
+        });
+      }
+
       async function sessionStart() {
+        if (transitioning) return;
+        transitioning = true;
         try {
           // Validate every question first. This has to stay inside the try:
           // outside it the throw escaped as an unhandled rejection and the
@@ -978,25 +1004,23 @@
           });
           persist();
 
-          const startRes = await csrfFetch("/admin/poll/start", { method: "POST" });
+          const startRes = await changePoll("start");
           const startData = await startRes.json().catch(() => ({}));
           if (!startRes.ok) throw new Error(startData.error || ServerI18n.t("pollBuilderErrStartFailed"));
-          session.active = true;
-          session.currentIndex = startData.current_index ?? 0;
-          // Seed the live mirror so renderLive() has data immediately.
-          pollState = startData;
-          endedSnapshot = null;
-          render();
+          enterLive(startData, startData.mode === "auto");
           showToast && showToast(ServerI18n.t("pollBuilderToastSessionStarted"), true);
-          beginSessionPolling();
         } catch (err) {
           showToast && showToast(String(err.message || err), false);
+        } finally {
+          transitioning = false;
         }
       }
 
       async function sessionAdvance() {
+        if (transitioning) return;
+        transitioning = true;
         try {
-          const res = await csrfFetch("/admin/poll/advance", { method: "POST" });
+          const res = await changePoll("advance");
           const data = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(data.error || ServerI18n.t("pollBuilderErrAdvanceFailed"));
           session.currentIndex = data.current_index;
@@ -1006,26 +1030,24 @@
           showToast && showToast(ServerI18n.t("pollBuilderToastAdvanced", { n: session.currentIndex + 1 }), true);
         } catch (err) {
           showToast && showToast(String(err.message || err), false);
+        } finally {
+          transitioning = false;
         }
       }
 
       async function sessionEnd() {
+        if (transitioning) return;
+        transitioning = true;
         try {
-          // Snapshot the current pollState BEFORE telling the server to clear it,
-          // so the Results view has data after the broadcast.
-          const beforeEnd = pollState;
-          const res = await csrfFetch("/admin/poll/end", { method: "POST" });
-          if (!res.ok) {
-            const data = await res.json().catch(() => ({}));
-            throw new Error(data.error || ServerI18n.t("pollBuilderErrEndFailed"));
+          // Votes can arrive between the last status refresh and the end request.
+          const res = await changePoll("end");
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || ServerI18n.t("pollBuilderErrEndFailed"));
+          if (data.questions) {
+            endedSnapshot = data;
+            resultsIdx = Math.max(0, data.current_index ?? 0);
           }
-          if (beforeEnd && beforeEnd.questions) {
-            endedSnapshot = {
-              ...beforeEnd,
-              ended_at: Date.now() / 1000,
-            };
-            resultsIdx = beforeEnd.current_index >= 0 ? beforeEnd.current_index : 0;
-          }
+          setAutoAdvance(false);
           session.active = false;
           session.pollId = "";
           session.currentIndex = -1;
@@ -1035,6 +1057,8 @@
           showToast && showToast(ServerI18n.t("pollBuilderToastSessionEnded"), true);
         } catch (err) {
           showToast && showToast(String(err.message || err), false);
+        } finally {
+          transitioning = false;
         }
       }
 
@@ -1046,26 +1070,44 @@
             const res = await fetch("/admin/poll/status", { credentials: "same-origin" });
             if (!res.ok) return;
             const data = await res.json();
-            if (data.poll_id !== session.pollId) return;
+            if (!session.active || transitioning) return;
+            if (data.state === "idle") {
+              clearInterval(session.statusTimer);
+              session.statusTimer = null;
+              setAutoAdvance(false);
+              session.active = false;
+              session.pollId = "";
+              session.currentIndex = -1;
+              pollState = null;
+              render();
+              return;
+            }
+            if (data.poll_id !== session.pollId || data.current_index < session.currentIndex) return;
             session.active = !!data.active;
             session.currentIndex = data.current_index ?? -1;
-            const wasActive = !!(pollState && pollState.active);
+            const previous = pollState;
+            const wasActive = !!previous?.active;
             pollState = data;
             if (!data.active) {
+              setAutoAdvance(false);
               clearInterval(session.statusTimer);
               session.statusTimer = null;
               // If we were active and the server flipped to ended (e.g. via WS
               // broadcast / external action), capture the snapshot so Results renders.
               if (wasActive && data.questions && !endedSnapshot) {
-                endedSnapshot = { ...data, ended_at: Date.now() / 1000 };
+                endedSnapshot = data;
                 resultsIdx = data.current_index >= 0 ? data.current_index : 0;
               }
               pollState = null;
             }
             // Live HUD: only re-render bars when counts actually changed,
             // otherwise the countdown ring tick handles itself.
-            if (viewMode === "live") {
+            if (viewMode === "live" && data.active) {
+              if (previous?.current_index === data.current_index && previous?.total_votes === data.total_votes) return;
+              const focused = liveEl.contains(document.activeElement) ? document.activeElement : null;
               renderLive();
+              if (focused?.dataset.liveToggle) liveEl.querySelector("[data-live-toggle]")?.focus({ preventScroll: true });
+              if (focused?.dataset.liveAction) liveEl.querySelector(`[data-live-action="${focused.dataset.liveAction}"]`)?.focus({ preventScroll: true });
             } else {
               render();
             }
@@ -1078,9 +1120,8 @@
         stopLiveTick();
       });
 
-      // Start engine
-
       render();
+      document.dispatchEvent(new Event("admin-poll-ready"));
   }
 
   function init() {

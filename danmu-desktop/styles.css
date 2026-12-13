@@ -122,7 +122,6 @@ button:disabled,
 
 .btn-connecting{
   background-image: linear-gradient(to right, var(--color-accent), var(--color-accent-dark));
-  animation: pulse-connecting 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 .btn-connected{
@@ -140,16 +139,7 @@ button:disabled,
   box-shadow: 0 0 10px color-mix(in srgb, var(--color-surface-muted) 20%, transparent);
 }
 
-@keyframes pulse-connecting {
-  0%,
-  100%{
-    opacity: 1;
-    box-shadow: 0 0 0 0 var(--glow-accent);
-  }
-  50%{
-    opacity: 0.9;
-    box-shadow: 0 0 0 10px transparent;
-  }}/* Toast notification styles */
+/* Toast notification styles */
 
 #toast-container{
   position: fixed;
@@ -333,7 +323,6 @@ body[data-os="mac"] .client-titlebar{
 .client-titlebar-status-dot[data-client-status="connected"]{
   background: var(--color-primary);
   box-shadow: 0 0 6px var(--color-primary), 0 0 12px var(--glow-primary);
-  animation: client-titlebar-pulse 2s ease-in-out infinite;
 }
 
 .client-titlebar-status-dot[data-client-status="connecting"]{
@@ -346,9 +335,6 @@ body[data-os="mac"] .client-titlebar{
   color: var(--color-primary);
 }
 
-@keyframes client-titlebar-pulse {
-  0%, 100%{ opacity: 1; transform: scale(1); }
-  50%{ opacity: 0.6; transform: scale(0.85); }}
 
 /* ───────────── Client Shell (prototype desktop.jsx ControlWindow:151) ─────────────
  * Flex row: Sidebar (168px) + Main (flex 1, scroll). Sits below title bar.
@@ -586,7 +572,13 @@ body[data-os="mac"] .client-titlebar{
 }
 
 .client-screen-chip{
-  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1 1 166px;
+  min-width: 0;
+  min-height: 44px;
+  overflow-wrap: anywhere;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md-sm);
   border: 1px solid color-mix(in srgb, var(--color-text-muted) 20%, transparent);
@@ -597,6 +589,11 @@ body[data-os="mac"] .client-titlebar{
   color: color-mix(in srgb, var(--color-text-primary) 90%, transparent);
   font: inherit;
 }
+
+.client-wall[hidden] { display: none; }
+.client-wall .client-group-note { display: block; line-height: 1.5; }
+.client-screen-chip:disabled, .client-group-row:has(.client-switch-input:disabled) { cursor: default; }
+.client-switch-input:disabled + .client-switch { opacity: .65; }
 
 .client-screen-chip .head{
   display: flex;
@@ -652,7 +649,7 @@ body[data-os="mac"] .client-titlebar{
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
-  margin-bottom: var(--space-3);
+  margin-bottom: 0;
 }
 
 .client-overlay-actions .client-action-btn{
@@ -918,10 +915,10 @@ body[data-os="mac"] .client-titlebar{
 }
 
 .client-main {
-  padding: var(--space-4) var(--space-5) var(--space-5);
+  padding: var(--space-3) var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   /* 440 高在出橫幅時會裝不下三段內容；讓主欄自己捲，
      不要把設定群組截掉一半（那比捲動更難看懂）。 */
   min-height: 0;
@@ -1365,14 +1362,14 @@ body[data-os="mac"] .client-titlebar{
   padding: 0 var(--space-1);
 }
 
-/* ── 精簡版面（<420 寬）—— 只留主卡與主要動作 ──────────────────── */
+/* ── 精簡版面（<420 寬）—— 連線設定與顯示控制仍可捲動操作 ──────────────────── */
 @media (max-width: 419px) {
   .client-main { padding: var(--space-3); gap: var(--space-2); }
   .client-main-card { padding: var(--space-3); gap: var(--space-3); }
   .client-main-card-icon { display: none; }
-  .client-group,
-  .client-overlay-actions { display: none; }
+  .client-overlay-actions .client-action-btn { padding-inline: var(--space-2); }
   .client-titlebar-label { display: none; }
+  .client-titlebar-gear { margin-inline-start: auto; }
 }
 
 
@@ -1446,12 +1443,12 @@ body[data-os="mac"] .client-titlebar{
 .client-body { font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
 .client-titlebar-label { font-weight: 650; letter-spacing: -.02em; color: var(--color-text-primary); }
 .client-titlebar-gear { width: 32px; height: 32px; border-radius: 10px; transition: color 140ms ease, background 140ms ease; }
-.client-main-card { position: relative; overflow: hidden; padding: var(--space-6); gap: var(--space-4); border-radius: 16px; background: radial-gradient(ellipse at 0 100%, color-mix(in srgb, var(--color-primary) 5%, transparent), transparent 70%), var(--admin-panel); transition: border-color 180ms ease, background 180ms ease; }
+.client-main-card { position: relative; overflow: hidden; padding: var(--space-3) var(--space-4); gap: var(--space-3); border-radius: 16px; background: radial-gradient(ellipse at 0 100%, color-mix(in srgb, var(--color-primary) 5%, transparent), transparent 70%), var(--admin-panel); transition: border-color 180ms ease, background 180ms ease; }
 .client-main-card::before { content: ""; position: absolute; top: 20px; bottom: 20px; left: 0; width: 3px; border-radius: 0 3px 3px 0; background: var(--color-primary); opacity: .65; transition: background 180ms ease; }
 .client-main-card.is-running::before { background: var(--color-success); }
 .client-main-card-title { font-size: 21px; line-height: 1.3; font-weight: 650; letter-spacing: -.025em; }
 .client-main-card-icon { width: 46px; height: 46px; border: 1px solid var(--admin-line); border-radius: 13px; background: var(--admin-raised); }
-.client-main-card-status { margin-top: var(--space-2); line-height: 1.5; font-size: var(--text-footnote); }
+.client-main-card-status { overflow-wrap: anywhere; margin-top: var(--space-1); line-height: 1.5; font-size: var(--text-footnote); }
 .client-main-card-dot { width: 6px; height: 6px; }
 .client-overlay-button { min-height: 44px; padding-inline: 22px; border-radius: 10px; color: var(--color-ink-on-accent); font-family: var(--font-ui); transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease; }
 .client-group { border-radius: 14px; }
@@ -1459,13 +1456,13 @@ body[data-os="mac"] .client-titlebar{
 .client-group-label { font-weight: 500; }
 .client-group-value { font-size: var(--text-footnote); }
 .client-group-row.is-button, .client-group-row[role="button"] { transition: background 140ms ease; }
-.client-action-btn { min-height: 40px; border-radius: 10px; font-family: var(--font-ui); font-size: var(--text-footnote); line-height: 1.4; }
+.client-action-btn { min-height: 44px; border-radius: 10px; font-family: var(--font-ui); font-size: var(--text-footnote); line-height: 1.4; }
 .client-action-btn, .client-settings-done, .client-conn-test-btn { transition: transform 140ms ease, border-color 140ms ease, background 140ms ease; }
 .client-conn-edit-row input { min-width: 0; min-height: 44px; border-radius: 10px; }
 .client-conn-edit-row { flex-wrap: wrap; }
 .client-conn-edit-row input { flex: 1 1 180px; }
 .client-screen-chip { border-radius: 10px; transition: border-color 140ms ease, background 140ms ease, transform 140ms ease; }
-.client-diagnostics summary { font-size: var(--text-caption); line-height: 1.5; }
+.client-diagnostics summary { font-variant-numeric: tabular-nums; font-size: var(--text-caption); line-height: 1.5; }
 .client-banner { border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 12px; line-height: 1.5; }
 .client-banner-title { font-size: var(--text-footnote); }
 .client-banner-text { font-size: var(--text-caption); }
@@ -1473,7 +1470,7 @@ body[data-os="mac"] .client-titlebar{
 .client-settings-title { font-size: 21px; font-weight: 650; letter-spacing: -.02em; }
 .client-settings-done { min-width: 44px; min-height: 44px; border-radius: 10px; }
 .client-settings-scroll { padding-inline: 24px; gap: var(--space-6); }
-.client-settings-section-title { margin-bottom: var(--space-1); font-size: var(--text-caption); font-weight: 600; }
+.client-settings-section-title { margin-bottom: var(--space-2); font-size: var(--text-footnote); font-weight: 600; }
 .client-settings-panel { box-shadow: -16px 0 48px var(--color-overlay); }
 .client-settings:not([hidden]) .client-settings-panel { animation: client-panel-enter 220ms cubic-bezier(.2,.7,.2,1); }
 .client-onboarding-panel { gap: var(--space-4); }
@@ -1486,12 +1483,12 @@ body[data-os="mac"] .client-titlebar{
 @media (hover: hover) {
   .client-overlay-button:not(:disabled):hover { filter: brightness(1.08); box-shadow: 0 3px 14px color-mix(in srgb, var(--color-primary) 18%, transparent); }
   .client-group-row.is-button:hover, .client-group-row[role="button"]:hover, .client-settings-done:hover { background: var(--admin-raised); }
-  .client-screen-chip:hover { transform: translateY(-1px); }
+  .client-screen-chip:enabled:hover { transform: translateY(-1px); }
 }
 .client-body :is(.client-overlay-button, .client-action-btn, .client-settings-done):not(:disabled):active { transform: scale(.98); }
 @keyframes client-panel-enter { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
 @media (max-width: 419px) {
-  .client-main-card { padding: var(--space-4) var(--space-4); }
+  .client-main-card { padding: var(--space-3); }
   .client-main-card-title { font-size: 19px; }
   .client-overlay-button { padding-inline: 18px; }
   .client-settings-head { padding-inline: 16px; }
@@ -1504,7 +1501,49 @@ body[data-os="mac"] .client-titlebar{
   .client-body :is(button, input, .client-main-card, .client-screen-chip, .client-switch, .client-switch-knob, .client-group-row) { transition: none; }
   .client-screen-chip:hover, .client-body :is(.client-overlay-button, .client-action-btn, .client-settings-done):active { transform: none; }
 }
-.client-group-note { opacity: 1; }
+/* Keep monitor metadata next to the selector, out of the button row. */
+.client-main > .client-group > .client-group-row { min-height: 44px; }
+.client-main .client-conn-host-row { min-height: 44px; }
+.client-main .client-group-row:has([data-client-screens]) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  align-items: start; gap: var(--space-3); padding-block: var(--space-2);
+}
+.client-group-value:has([data-client-screens]) { display: contents; }
+.client-screen-row { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
+.client-group-note { grid-column: 1; opacity: 1; font-size: var(--text-caption); }
+@media (max-width: 500px) {
+  .client-main .client-group-row:has([data-client-screens]) { grid-template-columns: 1fr auto; gap: var(--space-1); }
+  .client-screen-row { grid-row: 2; grid-column: 1 / -1; }
+  .client-group-note { grid-column: 2; }
+  .client-screen-chip { flex-basis: 132px; padding-inline: var(--space-2); }
+}
+.client-diagnostics summary { min-height: 44px; padding-block: var(--space-3); }
 .client-screen-chip .meta { color: var(--color-text-secondary); }
 .client-screen-chip.is-active .name { color: var(--color-ink-accent); }
 .client-action-btn:disabled { opacity: .45; box-shadow: none; }
+
+#manage-screens { display:block; cursor:pointer; min-height:36px; max-width:130px; border:0; font:inherit; color:var(--color-ink-accent); background:none; padding:0; overflow-wrap:anywhere; }
+#screen-health { padding:var(--space-3); color:var(--color-ink-error,var(--color-error)); }
+.client-screen-chip.is-missing { border-color:var(--color-error); }
+#screen-groups { box-sizing:border-box; width:min(490px,96vw); max-height:94vh; background:var(--admin-panel,var(--color-bg-base)); color:var(--color-text-primary); border:1px solid var(--admin-line); border-radius:16px; padding:var(--space-3); font-size:var(--text-footnote); }
+#screen-groups::backdrop { background:var(--color-overlay); }
+#screen-groups :is(input:not([type=checkbox]),button,select) { min-width:0; padding:var(--space-2); border:1px solid var(--admin-line); background:var(--admin-bg); color:inherit; border-radius:8px; font:inherit; min-height:40px; }
+#screen-groups button { cursor:pointer; }
+#screen-groups button:is(:disabled) { opacity:.5; }
+#screen-groups .group-bar { display:flex; align-items:center; gap:var(--space-2); margin-block:var(--space-2); flex-wrap:wrap; }
+#screen-groups .group-bar :is(select,input) { flex:1 1 120px; }
+#screen-groups #group-title { margin-right:auto; }
+#screen-groups #group-save { margin-left:auto; }
+#screen-groups #group-save, #group-map button[aria-pressed=true] { background:var(--color-primary); color:var(--color-bg-deep); }
+#group-map { position:relative; height:144px; background:var(--admin-bg); border-radius:12px; }
+#screen-groups #group-map button { position:absolute; min-height:0; padding:0; font-weight:600; }
+#screen-groups fieldset { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--space-2); min-width:0; padding:var(--space-2); border:1px solid var(--admin-line); border-radius:10px; }
+#screen-groups fieldset input[type=number] { box-sizing:border-box; display:block; width:100%; }
+#screen-groups legend { padding-block:var(--space-2); overflow-wrap:anywhere; }
+#screen-groups p { color:var(--color-text-secondary); line-height:1.5; }
+#screen-groups { margin:auto; }
+#screen-groups form { display:flex; flex-direction:column; max-height:calc(94vh - 2 * var(--space-3) - 2px); }
+#group-scroll { overflow:auto; scrollbar-gutter:stable; padding:var(--space-1); }
+#screen-groups .group-bar:last-child { border-top:1px solid var(--admin-line); padding-block:var(--space-2); margin:0; background:var(--admin-panel,var(--color-bg-base)); }
+#screen-groups fieldset:disabled > label { opacity:.55; }
+#screen-groups input[type=checkbox] { margin-right:var(--space-1); }

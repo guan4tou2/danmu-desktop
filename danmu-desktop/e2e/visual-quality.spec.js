@@ -58,6 +58,25 @@ for (const scheme of ['light', 'dark']) {
   }
 }
 
+test('narrow window keeps screen selection focused and action row reachable', async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(360, 300));
+  const chips = page.locator('.client-screen-chip');
+  if (await chips.count() > 1) {
+    const selected = await chips.evaluateAll(els => els.findIndex(el => el.matches('[aria-pressed="true"]')));
+    expect(selected).toBeGreaterThanOrEqual(0);
+    for (const chip of [chips.nth(selected === 0 ? 1 : 0), chips.nth(selected)]) {
+      await chip.click();
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await expect(chip).toBeFocused();
+    }
+  }
+  const actions = page.locator('.client-main [data-client-overlay-action]');
+  await expect(actions).toHaveCount(3);
+  await actions.first().scrollIntoViewIfNeeded();
+  for (const action of await actions.all()) await expect(action).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: path.join(OUT, 'client-360-scroll.png') });
+});
+
 test('client reduced motion and invalid connection remain usable', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(560, 500));

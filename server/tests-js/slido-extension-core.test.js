@@ -582,6 +582,18 @@ describe("bridge: never sent twice (rule 5)", () => {
     expect(h.posts).toHaveLength(2);
   });
 
+  test.each([true, false])("queued once, even on replay (standby=%s)", async (standby) => {
+    const body = JSON.stringify({ status: "queued", reason: standby ? "broadcast_standby" : undefined });
+    expect(Core.classifyFireResponse(200, body)).toEqual({ outcome: "queued", error: "", standby });
+    const h = opened({ responses: [{ status: 200, body }] });
+    h.stream(question(11));
+    await h.bridge.idle();
+    h.stream(question(11));
+    await h.bridge.idle();
+    expect(h.posts).toHaveLength(1);
+    expect(h.bridge.snapshot()).toMatchObject({ sent: 0, queued: 1, held: 0, failed: 0 });
+  });
+
   test("server outcomes become counters and a visible error state", async () => {
     const responses = [
       { status: 400, body: "blocked" },

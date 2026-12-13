@@ -2,7 +2,7 @@
  * display-layer.js — 顯示層設定的接收端（設計稿 16 · OS1／OS2）
  *
  * Admin 的「顯示層」頁把設定 PATCH 到 /admin/display-layer，server 再用
- * WS 廣播 `{type:"display_layer", settings}`。這支負責把其中兩個值套到
+ * WS 廣播 `{type:"display_layer", settings}`。這支負責把顯示範圍、軌道及描邊設定套到
  * 大螢幕上：
  *
  *   safe_area    投影安全區 %（0 / 5 / 8）→ 寫進 --overlay-safe，child.css
@@ -22,8 +22,9 @@
 (function () {
   "use strict";
 
-  var DEFAULTS = { safe_area: 5, stroke_mode: "auto" };
-  var _state = { safe_area: DEFAULTS.safe_area, stroke_mode: DEFAULTS.stroke_mode };
+  var DEFAULTS = { safe_area: 5, stroke_mode: "auto", area_top: 0, area_height: 100,
+    max_tracks: 10, avoid_overlap: true };
+  var _state = { ...DEFAULTS };
 
   function apply(settings) {
     if (settings && typeof settings === "object") {
@@ -32,6 +33,13 @@
       }
       if (typeof settings.stroke_mode === "string") {
         _state.stroke_mode = settings.stroke_mode;
+      }
+      for (const key of ["area_top", "area_height", "max_tracks"]) {
+        if (Number.isFinite(settings[key])) _state[key] = settings[key];
+      }
+      if (typeof settings.avoid_overlap === "boolean") _state.avoid_overlap = settings.avoid_overlap;
+      if ("max_tracks" in settings || "avoid_overlap" in settings) {
+        window.updateDanmuTrackSettings?.(_state.max_tracks, _state.avoid_overlap);
       }
     }
     if (document.documentElement) {
@@ -51,8 +59,9 @@
    * 下緣本來就被刻意推出畫面外（top + height > 100，display_layer.py 明文
    * 允許的用法）就不要把它拉回來。
    */
-  function insetArea(area) {
-    var safe = _state.safe_area;
+  function insetArea(area, override) {
+    if (!area) area = { top: _state.area_top, height: _state.area_height };
+    var safe = override ?? _state.safe_area;
     if (!safe || !area || typeof area.top !== "number" || typeof area.height !== "number") {
       return area;
     }
@@ -67,7 +76,7 @@
   }
 
   function _resetForTests() {
-    _state = { safe_area: DEFAULTS.safe_area, stroke_mode: DEFAULTS.stroke_mode };
+    _state = { ...DEFAULTS };
   }
 
   window.OverlayDisplayLayer = {

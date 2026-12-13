@@ -1,3 +1,6 @@
+import pytest
+from werkzeug.exceptions import default_exceptions
+
 from server.services.blacklist import add_keyword
 from server.services.ws_state import update_ws_client_count
 
@@ -90,6 +93,21 @@ def test_not_found_returns_html_for_browser(client):
     # 狀態碼在頁腳，不在標題下方當副標
     assert '<div class="admin-err__foot">錯誤代碼 404</div>' in body
     assert "NOT FOUND" not in body
+
+
+@pytest.mark.parametrize("code", [404, 500, 502, 503])
+@pytest.mark.parametrize("path, label", [("/admin/", "回到控制台"), ("/", "回到首頁")])
+def test_html_errors_return_to_the_current_surface(client, code, path, label):
+    app = client.application
+    with app.test_request_context(path, headers={"Accept": "text/html"}):
+        response = app.make_response(app.handle_http_exception(default_exceptions[code]()))
+    body = response.get_data(as_text=True)
+    assert response.status_code == code
+    assert f'href="{path}">{label}</a>' in body
+    assert "onclick=" not in body
+    if code != 404:
+        assert "data-err-retry" in body
+        assert 'addEventListener("click", retry)' in body
 
 
 def test_health_endpoint_has_request_id(client):

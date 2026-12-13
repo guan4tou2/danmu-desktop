@@ -1,12 +1,12 @@
 const loadScript = require("./helpers/load-script");
 
 test("export controls submit private defaults, local calendar boundaries and exact custom dates", async () => {
-  document.body.innerHTML = '<div id="settings-grid"></div>';
+  document.body.innerHTML = '<div id="settings-grid"><div id="admin-backup-v2-page"></div></div>';
   window.ServerI18n = { t: key => key };
   window.fetch = jest.fn(async () => ({ ok: false, status: 409, json: async () => ({error: "historyV2NoSession"}) }));
   window.showToast = jest.fn();
   loadScript("admin-history-v2.js");
-  document.dispatchEvent(new Event("admin-panel-rendered"));
+  document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "system", leaf: "backup" } }));
   const click = sel => document.querySelector(sel).click();
   const download = async () => {
     click("#histv2-go");
@@ -43,10 +43,10 @@ test("export controls submit private defaults, local calendar boundaries and exa
 });
 
 test("downloads the server's selected file and records its actual count", async () => {
-  document.body.innerHTML = '<div id="settings-grid"></div>';
+  document.body.innerHTML = '<div id="settings-grid"><div id="admin-backup-v2-page"></div></div>';
   window.ServerI18n = { t: key => key };
   loadScript("admin-history-v2.js");
-  document.dispatchEvent(new Event("admin-panel-rendered"));
+  document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "system", leaf: "backup" } }));
   const blob = new Blob(["captions"]);
   window.fetch = jest.fn(async () => ({
     ok: true,

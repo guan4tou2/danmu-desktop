@@ -14,6 +14,7 @@
 // `display-metrics-changed` fires in bursts during resolution changes and
 // dock/mirroring animations (macOS especially) — coalesce with a trailing
 // debounce so we reconcile once per burst.
+const { selected } = require("./screen-health");
 const DISPLAY_DEBOUNCE_MS = 300;
 
 /**
@@ -149,6 +150,7 @@ function setupDisplayWatcher({
 
     // E2/E3 — reconcile overlay children (skip destroyed / unstamped windows)
     const session = getOverlaySession();
+    displays = selected(displays, session);
     const live = childWindows.filter(
       (win) => win && !win.isDestroyed() && win.overlayDisplayId !== undefined
     );
@@ -157,6 +159,13 @@ function setupDisplayWatcher({
       displayId: win.overlayDisplayId,
       bounds: win.getBounds(),
     }));
+    // If the last selected screen was removed, keep the group armed and
+    // leave the operator display alone until a member is connected again.
+    if (!displays.length && session?.ids) {
+      live.forEach(win => win.destroy());
+      session.health?.check();
+      return;
+    }
     const plan = planOverlayReconciliation({
       children,
       displays,
@@ -189,12 +198,19 @@ function setupDisplayWatcher({
       const win = live[key];
       if (win && !win.isDestroyed()) win.destroy();
     });
+    if (!session?.health && session?.wall?.update(displays)) {
+      for (const win of live) {
+        if (!win.isDestroyed()) win.webContents.send("overlay:path", session.wall.path);
+      }
+    }
     if (session && plan.additions.length && typeof createOverlayForDisplay === "function") {
       plan.additions.forEach((displayId) => {
         const display = displays.find((d) => d && d.id === displayId);
         if (display) createOverlayForDisplay(display, session);
       });
     }
+
+    session?.health?.check();
 
     // E3 toast — main→renderer only; the ipcMain listeners on this channel
     // receive renderer→main traffic, so this cannot loop into tray rebuild.

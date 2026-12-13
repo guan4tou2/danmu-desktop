@@ -10,7 +10,7 @@
  * localStorage(danmu.viewerTheme.v1); published logos use /admin/logo
  * for shared audience branding.
  *
- * Renders into #settings-grid on `admin-panel-rendered`. Fully
+ * Renders into #settings-grid on the first visit to the viewer route. Fully
  * self-contained: PRESETS / WCAG helpers / event wiring all here.
  *
  * Globals: showToast (optional).
@@ -48,7 +48,7 @@
             </div>
 
             <div class="admin-vt-card">
-              <div class="admin-vt-card-head"><span class="title">${ServerI18n.t("viewerThemePreviewModeTitle")}</span><span class="kicker">${ServerI18n.t("viewerThemePreviewModeKickerNote")}</span></div>
+              <div class="admin-vt-card-head"><span class="title">${ServerI18n.t("viewerThemePreviewModeTitle")}</span><span class="admin-vt-note">${ServerI18n.t("viewerThemePreviewModeKickerNote")}</span></div>
               <div class="admin-vt-mode" data-vt-mode>
                 <button type="button" data-vt-mode-btn="dark"><span class="icon">◐</span><span class="lbl">${ServerI18n.t("viewerThemeModeDark")}</span><span class="sub">${ServerI18n.t("lbDark")}</span></button>
                 <button type="button" data-vt-mode-btn="light"><span class="icon">☼</span><span class="lbl">${ServerI18n.t("viewerThemeModeLight")}</span><span class="sub">${ServerI18n.t("lbLight")}</span></button>
@@ -64,12 +64,12 @@
             <div class="admin-vt-card admin-vt-force">
               <div class="admin-vt-card-head">
                 <span class="title">${ServerI18n.t("viewerThemeForceOverrideTitle")}</span>
-                <span class="kicker">${ServerI18n.t("viewerThemeForceOverrideKickerNote")}</span>
+                <span class="admin-vt-note">${ServerI18n.t("viewerThemeForceOverrideKickerNote")}</span>
               </div>
               <div class="admin-vt-force-row">
                 <div class="admin-vt-force-label">
                   <span class="title">${ServerI18n.t("viewerThemeForceThemeLabel")}</span>
-                  <span class="kicker">${ServerI18n.t("viewerThemeThemeModeKickerNote")}</span>
+                  <span class="admin-vt-note">${ServerI18n.t("viewerThemeThemeModeKickerNote")}</span>
                 </div>
                 <div class="admin-vt-mode" data-vt-theme-force>
                   <button type="button" data-vt-theme-btn="auto"><span class="icon">◑</span><span class="lbl">${ServerI18n.t("viewerThemeModeAuto")}</span><span class="sub">${ServerI18n.t("lbAuto")}</span></button>
@@ -80,7 +80,7 @@
               <div class="admin-vt-force-row">
                 <div class="admin-vt-force-label">
                   <span class="title">${ServerI18n.t("viewerThemeForceLangLabel")}</span>
-                  <span class="kicker">${ServerI18n.t("viewerThemeLangModeKickerNote")}</span>
+                  <span class="admin-vt-note">${ServerI18n.t("viewerThemeLangModeKickerNote")}</span>
                 </div>
                 <div class="admin-vt-mode" data-vt-lang-force>
                   <button type="button" data-vt-lang-btn="auto"><span class="icon">⌬</span><span class="lbl">${ServerI18n.t("viewerThemeFollowBrowser")}</span><span class="sub">${ServerI18n.t("lbAuto")}</span></button>
@@ -104,7 +104,7 @@
             </div>
 
             <div class="admin-vt-card">
-              <div class="admin-vt-card-head"><span class="title">Logo</span><span class="kicker">${ServerI18n.t("viewerThemeLogoKickerSpec")}</span></div>
+              <div class="admin-vt-card-head"><span class="title">Logo</span><span class="admin-vt-note">${ServerI18n.t("viewerThemeLogoKickerSpec")}</span></div>
               <label class="admin-vt-logo-drop" data-vt-logo-drop>
                 <span class="hint-empty">${ServerI18n.t("viewerThemeLogoDropHint")}<br><small>${ServerI18n.t("viewerThemeLogoDropHintSmall")}</small></span>
                 <img class="hint-preview" hidden data-vt-logo-preview alt="logo" />
@@ -117,7 +117,7 @@
             </div>
 
             <div class="admin-vt-card">
-              <div class="admin-vt-card-head"><span class="title">${ServerI18n.t("viewerThemeFontTitle")}</span><span class="kicker">${ServerI18n.t("viewerThemeFontKickerNote")}</span></div>
+              <div class="admin-vt-card-head"><span class="title">${ServerI18n.t("viewerThemeFontTitle")}</span><span class="admin-vt-note">${ServerI18n.t("viewerThemeFontKickerNote")}</span></div>
               <select data-vt-font>
                 <option value="Zen Kaku Gothic New">Zen Kaku · ${ServerI18n.t("viewerThemeFontDescDefault")}</option>
                 <option value="Noto Sans TC">Noto Sans TC · ${ServerI18n.t("viewerThemeFontDescNotoTC")}</option>
@@ -136,7 +136,7 @@
 
           <div class="admin-vt-preview">
             <div class="admin-vt-preview-head">
-              <span class="kicker">${ServerI18n.t("uiLivePreview")} · /fire</span>
+              <span class="admin-vt-note">${ServerI18n.t("uiLivePreview")} · /fire</span>
               <div class="admin-vt-device" data-vt-device>
                 <button type="button" data-vt-device-btn="desktop" class="is-active">${ServerI18n.t("viewerThemeDeviceDesktop")}</button>
                 <button type="button" data-vt-device-btn="tablet">${ServerI18n.t("viewerThemeDeviceTablet")}</button>
@@ -154,8 +154,8 @@
                   <span class="admin-ui-chip admin-vt-preview-status"><span class="dot"></span>${ServerI18n.t("viewerThemePreviewConnected")}</span>
                 </div>
                 <div class="stream">
-                  <span class="row"><b>@guest</b><span>${ServerI18n.t("viewerThemeDemoMsgGuest")}</span></span>
-                  <span class="row"><b>@alice</b><span>${ServerI18n.t("viewerThemeDemoMsgAlice")}</span></span>
+                  <span class="row"><b>@guest1</b><span>${ServerI18n.t("viewerThemeDemoMsgGuest")}</span></span>
+                  <span class="row"><b>@guest2</b><span>${ServerI18n.t("viewerThemeDemoMsgAudience")}</span></span>
                   <span class="row self"><b>@${ServerI18n.t("viewerThemeDemoYouLabel")}</b><span>${ServerI18n.t("viewerThemeDemoMsgYou")}</span></span>
                 </div>
                 <div class="composer">
@@ -168,7 +168,7 @@
             <div class="admin-viewer-theme-legend" data-vt-legend>
               <div class="admin-viewer-theme-legend-head">
                 <span class="title">${ServerI18n.t("viewerThemeLegendTitle")}</span>
-                <span class="kicker">${ServerI18n.t("viewerThemeLegendOutOfScope")} · ${ServerI18n.t("viewerThemeLegendKickerNote")}</span>
+                <span class="admin-vt-note">${ServerI18n.t("viewerThemeLegendOutOfScope")} · ${ServerI18n.t("viewerThemeLegendKickerNote")}</span>
               </div>
               <div class="admin-viewer-theme-legend-rows">
                 <!-- 2026-11-14：「主題」「顯示設定」兩列退場——它們現在就在同一頁上。 -->
@@ -373,10 +373,10 @@
     }
 
     // ── Viewer force-override (theme + lang) — pushes to /admin/update ──
-    // Default to "auto" until hydrateForceModes() fetches the persisted
-    // value from /get_settings.
-    let forceTheme = "auto";
-    let forceLang = "auto";
+    // 後台先取得設定才建立面板，沿用這次讀取的值。
+    const options = window.__adminCtx?.getSettings?.();
+    let forceTheme = options?.ViewerThemeMode?.[1] || "auto";
+    let forceLang = options?.ViewerLangMode?.[1] || "auto";
 
     function renderForceModes() {
       root.querySelectorAll("[data-vt-theme-btn]").forEach(b => {
@@ -385,19 +385,6 @@
       root.querySelectorAll("[data-vt-lang-btn]").forEach(b => {
         b.classList.toggle("is-active", b.dataset.vtLangBtn === forceLang);
       });
-    }
-
-    async function hydrateForceModes() {
-      try {
-        const res = await fetch("/get_settings", { credentials: "same-origin" });
-        if (!res.ok) return;
-        const opts = await res.json();
-        const t = opts && opts.ViewerThemeMode && opts.ViewerThemeMode[1];
-        const l = opts && opts.ViewerLangMode && opts.ViewerLangMode[1];
-        if (typeof t === "string") forceTheme = t;
-        if (typeof l === "string") forceLang = l;
-        renderForceModes();
-      } catch (_) { /* leave defaults */ }
     }
 
     async function postForceMode(key, value) {
@@ -544,7 +531,6 @@
     });
 
     render();
-    hydrateForceModes();
   }
 
   // Document-level legend click delegate (deeplink to other admin routes)
@@ -565,16 +551,7 @@
     if (root) _wire(root);
   }
 
-  document.addEventListener("admin-panel-rendered", init);
-  document.addEventListener("DOMContentLoaded", function () {
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(SECTION_ID)) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    init();
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "viewer") init();
   });
 })();

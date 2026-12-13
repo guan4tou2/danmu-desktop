@@ -1,6 +1,6 @@
 {
   "name": "danmu-desktop",
-  "version": "5.14.0",
+  "version": "5.15.0",
   "description": "Danmu overlay controller for live streaming",
   "main": "dist/main.bundle.js",
   "scripts": {
@@ -66,7 +66,8 @@
       "output": "pack"
     },
     "files": [
-      "dist/**/*",
+      "dist/*.bundle.js",
+      "dist/*.LICENSE.txt",
       "index.html",
       "child.html",
       "child.css",
@@ -77,15 +78,14 @@
       "i18n.js",
       "client-nav.js",
       "client-shell.js",
-      "assets/**/*",
+      "assets/{icon,tray-*}.png",
+      "assets/brand/{wordmark-*.svg,icon-128.png}",
+      "assets/fonts/**/*",
+      "assets/NotoSansTC-Regular.woff2",
+      "assets/linkstart.png",
+      "assets/SDGlitch_Demo.ttf",
       "package.json",
-      "!main.js",
-      "!renderer.js",
-      "!preload.js",
-      "!webpack.config.js",
-      "!.babelrc",
-      "!.vscode",
-      "!.github"
+      "!node_modules/**/!(LICENSE*|license*|NOTICE*|COPYING*|package.json)"
     ],
     "asar": true,
     "win": {
@@ -117,7 +117,6 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "i18next": "^27.0.1",
     "qrcode": "^1.5.4"
   },
   "overrides": {

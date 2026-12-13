@@ -21,6 +21,7 @@ import threading
 import time
 
 import gevent
+from gevent.event import Event
 from gevent.queue import Queue
 from simple_websocket import ConnectionClosed
 from simple_websocket.ws import CloseReason
@@ -28,6 +29,7 @@ from simple_websocket.ws import CloseReason
 from ..config import Config
 from ..managers import connection_manager
 from ..services import broadcast, delivery_tracking, display_layer, ws_auth, ws_queue
+from ..services.poll import poll_service
 from ..services.ws_state import update_ws_client_count
 from ..utils import sanitize_log_string
 
@@ -84,22 +86,29 @@ def _check_msg_rate(ws, *, receipt=False, assigned=True) -> bool:
     return True
 
 
+def _frame(data):
+    """Encode once for all displays. Keep receipt metadata off the wire."""
+    message_id = (
+        data.get("message_id") if isinstance(data, dict) and data.get("text") is not None else None
+    )
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    # Escaped unpaired surrogates must not break the socket's UTF-8 encoding.
+    if not payload.isascii():
+        payload = payload.encode("utf-8", "backslashreplace").decode("utf-8")
+    return payload, message_id
+
+
 def _sender_loop(ws, outbox):
     try:
         while True:
             msg = outbox.get()
             if msg is _STOP:
                 break
-            data = json.loads(msg)
-            message_id = (
-                data.get("message_id")
-                if isinstance(data, dict) and data.get("text") is not None
-                else None
-            )
+            payload, message_id = msg
             if isinstance(message_id, str):
                 delivery_tracking.sent_to(message_id, ws)
             try:
-                ws.send(msg)
+                ws.send(payload)
             except Exception:
                 delivery_tracking.revoke(message_id, ws)
                 raise
@@ -114,38 +123,50 @@ def _sender_loop(ws, outbox):
 
 
 def _forward_messages():
+    # Scheduler and replay may enqueue from another thread. Only the owning
+    # gevent loop touches the event, even when a producer is a native thread.
+    ready = Event()
+    loop = gevent.get_hub().loop
+    ws_queue.set_wakeup(lambda: loop.run_callback_threadsafe(ready.set))
+    try:
+        _broadcast_loop(ready)
+    finally:
+        ws_queue.set_wakeup(None)
+
+
+def _broadcast_loop(ready):
     last_ping_time = 0.0
     last_display_state = None
+    next_check = 0.0
     while True:
         try:
-            messages = ws_queue.dequeue_all()
-            if messages:
-                for data in messages:
-                    _broadcast_to_outboxes(json.dumps(data))
+            ready.clear()
+            for data in ws_queue.dequeue_all():
+                _broadcast_to_outboxes(_frame(data))
 
-            delivery_tracking.sweep()
-
+            # Wake promptly for new messages, but keep history sweeps and
+            # display-state reads at their original cadence under load.
             now = time.monotonic()
-            with _outboxes_lock:
-                has_clients = bool(_outboxes)
-            if has_clients:
-                display_state = broadcast.get_public_state()
-                if display_state != last_display_state:
-                    _broadcast_to_outboxes(
-                        json.dumps({"type": "broadcast_state", "state": display_state})
-                    )
-                    last_display_state = display_state
-            if has_clients and now - last_ping_time >= _PING_INTERVAL:
-                last_ping_time = now
-                _broadcast_to_outboxes(json.dumps({"type": "ping"}))
+            if now >= next_check:
+                next_check = now + 0.5
+                delivery_tracking.sweep()
+                with _outboxes_lock:
+                    has_clients = bool(_outboxes)
+                if has_clients:
+                    display_state = broadcast.get_public_state()
+                    if display_state != last_display_state:
+                        _broadcast_to_outboxes(
+                            _frame({"type": "broadcast_state", "state": display_state})
+                        )
+                        last_display_state = display_state
+                    if now - last_ping_time >= _PING_INTERVAL:
+                        last_ping_time = now
+                        _broadcast_to_outboxes(_frame({"type": "ping"}))
 
-            gevent.sleep(0.5)
+            ready.wait(timeout=max(0.0, next_check - time.monotonic()))
         except Exception as exc:
-            logger.error(
-                "Error in message forwarding: %s",
-                sanitize_log_string(str(exc)),
-            )
-            gevent.sleep(5)
+            logger.error("Error in message forwarding: %s", sanitize_log_string(str(exc)))
+            gevent.sleep(0.5)
 
 
 def init_ws(app):
@@ -234,13 +255,27 @@ def init_ws(app):
         # 為了一個設定把 https: 整個開進 connect-src 不划算。
         try:
             outbox.put_nowait(
-                json.dumps({"type": "broadcast_state", "state": broadcast.get_public_state()})
+                _frame({"type": "broadcast_state", "state": broadcast.get_public_state()})
             )
             outbox.put_nowait(
-                json.dumps({"type": "display_layer", "settings": display_layer.get_state()})
+                _frame({"type": "display_layer", "settings": display_layer.get_state()})
             )
         except Exception as exc:  # 補推失敗不該讓連線本身失敗
             logger.warning("initial display_layer push failed: %s", sanitize_log_string(str(exc)))
+
+        # Only seed this screen. Replaying an ended poll would restart its celebration.
+        try:
+            from ..services import stage
+
+            with stage.lock:
+                item = stage.questions.get(stage.spotlight)
+                if item:
+                    outbox.put_nowait(_frame({"type": "spotlight", "text": item["text"]}))
+            poll = poll_service.active_overlay_snapshot()
+            if poll:
+                outbox.put_nowait(_frame(poll))
+        except Exception as exc:
+            logger.warning("initial poll push failed: %s", sanitize_log_string(str(exc)))
 
         try:
             while True:
@@ -279,7 +314,7 @@ def init_ws(app):
                         delivery_tracking.acknowledge(msg.get("message_id"), ws)
                     elif msg.get("type") == "heartbeat":
                         outbox.put_nowait(
-                            json.dumps(
+                            _frame(
                                 {
                                     "type": "heartbeat_ack",
                                     "timestamp": msg.get("timestamp"),

@@ -7,6 +7,12 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
         args: ['--maxkb=1000']
+        exclude: &offline_fonts '^(danmu-desktop/assets|server/static)/NotoSansTC-Regular\.woff2$'
+      # Both offline packages ship the same Traditional Chinese font (4157 KiB).
+      - id: check-added-large-files
+        name: check bundled Noto Sans TC size
+        files: *offline_fonts
+        args: ['--maxkb=4200', '--enforce-all']
       - id: check-json
       - id: check-toml
       - id: check-merge-conflict

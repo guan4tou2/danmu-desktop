@@ -177,11 +177,11 @@
               </div>
               <div class="admin-dsp2-preview-stage" data-preview-stage>
                 <div class="admin-dsp2-preview-pill admin-dsp2-preview-pill-1" data-preview-pill="1">
-                  <span class="admin-dsp2-preview-tag">@guest#1284</span>
+                  <span class="admin-dsp2-preview-tag">@guest1</span>
                   <span data-preview-text>${escapeHtml(t("displayPreviewSample1"))}</span>
                 </div>
                 <div class="admin-dsp2-preview-pill admin-dsp2-preview-pill-2" data-preview-pill="2">
-                  <span class="admin-dsp2-preview-tag">@annie</span>
+                  <span class="admin-dsp2-preview-tag">@guest2</span>
                   <span>${escapeHtml(t("displayPreviewSample2"))}</span>
                 </div>
               </div>
@@ -733,11 +733,6 @@
     host.innerHTML = `
       <div class="admin-color-palette-head">
         <div>
-          <!-- 2026-10-29：key 從 viewerPaletteEyebrow 改名為 viewerPaletteLabel。
-               文案沒變；設計契約禁的是 *Eyebrow / *Kicker 這種命名（那代表
-               「中文標籤旁邊再擺一行大寫英文」的舊版型）。這裡的 eyebrow 是
-               使用者語言的小標，與下方標題不重複。 -->
-          <span class="admin-color-palette-eyebrow">${escapeHtml(t("viewerPaletteLabel"))}</span>
           <h3 class="admin-color-palette-title">${escapeHtml(t("viewerPaletteTitle"))}</h3>
           <p class="admin-color-palette-note">${escapeHtml(t("viewerPaletteHint"))}</p>
         </div>
@@ -1030,6 +1025,7 @@
       if (!res.ok) throw new Error(res.status);
       const data = await res.json();
       _state.fonts = Array.isArray(data) ? data : (data.fonts || []);
+      window.AdminThemes?.setFontOptions?.(_state.fonts);
     } catch (e) {
       _state.fonts = ["NotoSansTC", "Inter"];
     }
@@ -1539,10 +1535,12 @@
   async function fetchDisplayLayer() {
     try {
       const res = await fetch("/admin/display-layer", { credentials: "same-origin" });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("HTTP " + res.status);
       _dlState = await res.json();
       renderDisplayLayer();
     } catch (e) {
+      const layout = document.getElementById(LAYOUT_ID);
+      if (layout) delete layout.dataset.loaded;
       console.warn("[admin-display] display-layer fetch failed:", e);
     }
   }
@@ -1569,7 +1567,7 @@
   }
 
   // 「發送與內容限制」的數字從 /admin/metrics 拉。**必須是邊緣觸發**
-  // （syncVisibility 的 _viewerEntered）：這個函式自己會寫 textContent，也就是
+  // （只在進入樣式頁時抓取）：這個函式自己會寫 textContent，也就是
   // 自己製造下一次 mutation，水平觸發會變成自我維持的 fetch 迴圈。
   let _limitsInFlight = false;
   async function _hydrateLimitsTab() {
@@ -1620,13 +1618,7 @@
     });
   }
 
-  function _isViewerRoute() {
-    const shell = document.querySelector(".admin-dash-grid");
-    return !!shell && shell.dataset.activeRoute === "viewer";
-  }
-
-  // 各區塊晚到才注入，注入順序不等於畫面順序。只在順序不對時才搬，
-  // MutationObserver 才不會因此一直重跑。
+  // 樣式頁的區塊由不同模組建立，依畫面順序排列。
   function orderViewerSections() {
     let prev = null;
     VIEWER_ORDER.forEach((id) => {
@@ -1664,23 +1656,6 @@
       layout.open = wasOpen;
       renderDisplayLayer();
     }
-  }
-
-  // 邊緣觸發：只在「進入彈幕樣式頁」那一刻做一次，離開時重置。syncVisibility
-  // 掛在 subtree MutationObserver 上，而這裡做的事本身就會改 DOM，水平觸發
-  // 會變成自我維持的 fetch 迴圈（實測 6 秒 26 次，被自己的限流擋成 429）。
-  let _viewerEntered = false;
-  function syncVisibility() {
-    relocalize();
-    if (!_isViewerRoute()) { _viewerEntered = false; return; }
-    orderViewerSections();
-    if (_viewerEntered) return;
-    _viewerEntered = true;
-    _hydrateLimitsTab();
-    // 「效果」列的開關讀的是動畫效果頁的總開關；從那頁切回來要看到新值。
-    if (_state.options) fetchSettings().then(renderRows);
-    // 字型在字型頁停用／刪除後，主題字型會變成「未採用」——回到這頁時重算。
-    if (window.AdminThemes && window.AdminThemes.refresh) window.AdminThemes.refresh();
   }
 
   // 「發送與內容限制」：唯讀的數字摘要，速率限制的編輯器在審核 › 發送上限。
@@ -1772,45 +1747,45 @@
     orderViewerSections();
   }
 
-  async function inject() {
+  let viewerActive = false;
+  function mount(route) {
     const grid = document.getElementById("settings-grid");
     if (!grid) return;
-    let fresh = false;
-    if (!document.getElementById(PAGE_ID)) {
-      grid.insertAdjacentHTML("beforeend", pageTemplate());
-      bindPage(document.getElementById(PAGE_ID));
-      fresh = true;
-    }
+    const entering = route === "viewer" && !viewerActive;
+    viewerActive = route === "viewer";
+    if (!viewerActive && route !== "overlay") return;
+    relocalize();
     if (!document.getElementById(LAYOUT_ID)) {
       grid.insertAdjacentHTML("beforeend", layoutTemplate());
       bindLayout(document.getElementById(LAYOUT_ID));
-      fresh = true;
     }
-    hideLegacy();
-    _initLimitsPanel();
-    syncVisibility();
-    if (!fresh) return;
-    if (!_state.options) await Promise.all([fetchSettings(), fetchFonts()]);
-    fetchDisplayLayer();
-    fetchViewerImages();
-    renderRows();
+    if (route === "overlay") {
+      const layout = document.getElementById(LAYOUT_ID);
+      if (!layout.dataset.loaded) {
+        layout.dataset.loaded = "1";
+        fetchDisplayLayer();
+      }
+      return;
+    }
+    if (!entering && document.getElementById(PAGE_ID)) return;
+    if (!document.getElementById(PAGE_ID)) {
+      grid.insertAdjacentHTML("beforeend", pageTemplate());
+      bindPage(document.getElementById(PAGE_ID));
+      _initLimitsPanel();
+      hideLegacy();
+      fetchViewerImages();
+    }
+    if (!document.getElementById("sec-themes")) window.AdminThemes?.init();
+    else window.AdminThemes?.refresh();
+    orderViewerSections();
+    _hydrateLimitsTab();
+    // 其他頁可以改效果開關、停用字型。回來時讓樣式表與主題共用最新字型清單。
+    Promise.all([fetchSettings(), fetchFonts()]).then(renderRows);
   }
 
   function boot() {
     if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    const observer = new MutationObserver(() => {
-      if (document.getElementById("settings-grid")
-          && (!document.getElementById(PAGE_ID) || !document.getElementById(LAYOUT_ID))) {
-        inject();
-      } else {
-        hideLegacy();
-      }
-      syncVisibility();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("hashchange", syncVisibility);
-    document.addEventListener("admin-route-applied", syncVisibility);
-    document.addEventListener("admin-panel-rendered", inject);
+    document.addEventListener("admin-route-mount", ({ detail }) => mount(detail.route));
     // 套用主題、改描邊／陰影之後，主題模組重抓完會發這個事件。
     document.addEventListener("admin-themes-changed", () => {
       refreshRow("stroke");
@@ -1819,7 +1794,8 @@
       refreshRow("FontFamily");
       renderPreview();
     });
-    inject();
+    const shell = document.querySelector(".admin-dash-grid");
+    if (document.getElementById("settings-grid")) mount(shell?.dataset.activeRoute || "viewer");
   }
 
   if (document.readyState === "loading") {

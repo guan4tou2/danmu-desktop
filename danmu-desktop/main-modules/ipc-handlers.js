@@ -9,6 +9,9 @@ const {
   pickOverlayDisplay,
   buildChildWindowOptions,
 } = require("./window-manager");
+const { buildDisplayOptions } = require("./display-watcher");
+const { selected, monitor } = require("./screen-health");
+const { createDisplayWall } = require("./display-wall");
 const trustedWssHosts = require("./trusted-wss-hosts");
 
 /**
@@ -111,6 +114,7 @@ function setupIpcHandlers(getMainWindow, childWindows) {
       console.warn("[Main] overlay-clear: rejected IPC from untrusted sender");
       return;
     }
+    _overlaySession?.wall?.clear();
     childWindows.forEach((win) => {
       if (win && !win.isDestroyed()) {
         try {
@@ -133,6 +137,7 @@ function setupIpcHandlers(getMainWindow, childWindows) {
       console.warn("[Main] closeChildWindows: rejected IPC from untrusted sender");
       return;
     }
+    if (_overlaySession) _overlaySession.active = false;
     [...childWindows].forEach((win) => {
       if (win && !win.isDestroyed()) {
         win.destroy();
@@ -182,7 +187,26 @@ function setupIpcHandlers(getMainWindow, childWindows) {
       console.warn("[Main] overlay:get-config: rejected IPC from untrusted sender");
       return null;
     }
+    if (_overlaySession && win.overlayConfig) {
+      const values = _overlaySession.tuning?.[win.overlayDisplayId];
+      const limit = (value,min,max,fallback) => Number.isFinite(value) ? Math.min(max, Math.max(min,value)) : fallback;
+      const tuning = values && {
+        scale:limit(values.scale,50,200,100), opacity:limit(values.opacity,10,100,100),
+        safe:limit(values.safe,0,20,null),
+      };
+      return { ...win.overlayConfig, ...(_overlaySession.wall && {path:_overlaySession.wall.path}),
+        ...(tuning && { tuning }) };
+    }
     return win.overlayConfig || null;
+  });
+
+  ipcMain.handle("overlay:place", (event, request) => {
+    const win = childWindows.find(w => w && !w.isDestroyed() && w.webContents === event.sender);
+    return win && _overlaySession?.wall ? _overlaySession.wall.place(win.overlayDisplayId, request) : null;
+  });
+
+  ipcMain.on("overlay:reset-tracks", (event) => {
+    if (isFromChildWindow(event, childWindows)) _overlaySession?.wall?.clear();
   });
 
   // Forward connection status from child windows to main window
@@ -196,6 +220,8 @@ function setupIpcHandlers(getMainWindow, childWindows) {
     const previous = win.overlayDiagnostics;
     win.overlayDiagnostics = {
       mode: state.mode,
+      ...(state.rehearsal === true && {rehearsal:true}),
+      ...(state.stopped === true && {stopped:true}),
       queue_size: count,
       session_status: state.session_status === "live" ? "live" : "idle",
       session_name: typeof state.session_name === "string" ? state.session_name.slice(0, 120) : "",
@@ -220,8 +246,30 @@ function setupIpcHandlers(getMainWindow, childWindows) {
     }
     const mainWindow = getMainWindow();
     if (mainWindow && !mainWindow.isDestroyed()) {
+      if (_overlaySession?.health) {
+        const win = childWindows.find(w => w.webContents === event.sender);
+        win.online = data?.status === "connected";
+        const any = _overlaySession.health.check();
+        if (any && !win.online) return;
+      }
       mainWindow.webContents.send("overlay-connection-status", data);
     }
+  });
+
+  ipcMain.on("identify-displays", (event) => {
+    if (!isFromMainWindow(event, getMainWindow())) return;
+    screen.getAllDisplays().forEach(({bounds},index) => {
+      const tag = new BrowserWindow({
+        x: Math.round(bounds.x + bounds.width/2 - 80), y: Math.round(bounds.y + bounds.height/2 - 65),
+        width:160, height:130, frame:false, show:false, alwaysOnTop:true, focusable:false,
+        skipTaskbar:true, webPreferences:{sandbox:true, nodeIntegration:false, contextIsolation:true},
+      });
+      tag.setIgnoreMouseEvents(true);
+      tag.once("ready-to-show", () => { if (!tag.isDestroyed()) tag.showInactive(); });
+      tag.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(
+        '<body style="background:rgb(15,30,48);color:white;font:bold 84px/130px system-ui;text-align:center;margin:0">' + (index+1)));
+      setTimeout(() => { if (!tag.isDestroyed()) tag.destroy(); },3000);
+    });
   });
 
   // Get all displays — restricted to main window
@@ -235,20 +283,7 @@ function setupIpcHandlers(getMainWindow, childWindows) {
     // Return only the fields the renderer needs — prevents leaking internal
     // Electron display properties and avoids IPC serialization of unexpected data.
     const primaryDisplay = screen.getPrimaryDisplay();
-    const sanitizedDisplays = displays.map((d) => ({
-      id: d.id,
-      label: d.label || "",
-      bounds: d.bounds,
-      workArea: d.workArea,
-      size: d.size,
-      scaleFactor: d.scaleFactor,
-      primary: d.id === primaryDisplay.id,
-    }));
-    console.log(
-      "[Main] getDisplays handled, returning %d displays",
-      sanitizedDisplays.length
-    );
-    return sanitizedDisplays;
+    return buildDisplayOptions(displays, primaryDisplay.id);
   });
 
   // desktopCapturer sources — screens + windows with thumbnails.
@@ -388,7 +423,7 @@ function setupIpcHandlers(getMainWindow, childWindows) {
       }
     }
 
-    console.log("[Main] send-test-danmu received:", data);
+    const testId = "test-" + require("crypto").randomUUID();
     childWindows.forEach((win) => {
       if (win && !win.isDestroyed()) {
         win.webContents
@@ -418,7 +453,7 @@ function setupIpcHandlers(getMainWindow, childWindows) {
                   top: typeof da.top === "number" ? da.top : 0,
                   height: typeof da.height === "number" ? da.height : 100,
                 };
-              })())}
+              })())}, null, "scroll", null, null, null, ${JSON.stringify(testId)}
             );
           }
         `
@@ -639,7 +674,9 @@ function setupIpcHandlers(getMainWindow, childWindows) {
       displayIndex,
       enableSyncMultiDisplay,
       startupAnimationSettings,
-      wsAuthToken
+      wsAuthToken,
+      spanDisplays = false,
+      group = null
     ) => {
       const mainWindow = getMainWindow();
       if (!isFromMainWindow(event, mainWindow)) {
@@ -689,6 +726,7 @@ function setupIpcHandlers(getMainWindow, childWindows) {
       trustedWssHosts.clear();
       trustedWssHosts.add(normalizedIp, portNum);
 
+      if (_overlaySession) _overlaySession.active = false;
       // Clear existing child windows (copy array to avoid splice-during-iteration)
       [...childWindows].forEach((win) => {
         if (win && !win.isDestroyed()) {
@@ -706,36 +744,22 @@ function setupIpcHandlers(getMainWindow, childWindows) {
         token: authToken,
         startupAnimationSettings,
         syncMultiDisplay: !!enableSyncMultiDisplay,
+        active: true,
+        ids: enableSyncMultiDisplay && Array.isArray(group?.ids) && group.ids.length
+          ? group.ids.filter(Number.isInteger) : null,
+        tuning: group?.tuning,
+
       };
 
-      const displays = screen.getAllDisplays();
+      const displays = selected(screen.getAllDisplays(),_overlaySession);
       console.log(`[Main] Detected ${displays.length} displays.`);
 
-      const childWindowOptions = buildChildWindowOptions();
-
       if (enableSyncMultiDisplay) {
-        console.log("[Main] Sync multi-display ENABLED. Creating windows for all displays.");
-        displays.forEach((display, index) => {
-          console.log(
-            `[Main] Creating child window for display ${index} (ID: ${sanitizeLog(display.id)}).`
-          );
-          const newChild = new BrowserWindow(childWindowOptions);
-          setupChildWindow(
-            newChild,
-            display,
-            normalizedIp,
-            portNum,
-            authToken,
-            startupAnimationSettings,
-            childWindows
-          );
-          childWindows.push(newChild);
-        });
-        console.log(
-          `[Main] Created ${childWindows.length} child windows for sync multi-display.`
-        );
+        if (spanDisplays === true) _overlaySession.wall = createDisplayWall(displays);
+        _overlaySession.health = monitor(_overlaySession, {screen,getMainWindow,childWindows,createOverlayForDisplay});
+        displays.forEach(display => createOverlayForDisplay(display, _overlaySession));
+        _overlaySession.health.check();
       } else {
-        console.log("[Main] Sync multi-display DISABLED. Creating window for selected display.");
         const primary = screen.getPrimaryDisplay();
         const selectedDisplay = pickOverlayDisplay(displays, {
           preferredDisplayId: _preferredOverlayDisplayId,
@@ -746,21 +770,7 @@ function setupIpcHandlers(getMainWindow, childWindows) {
           console.error("[Main] Unable to resolve display target");
           return;
         }
-        console.log(
-          `[Main] Creating child window for selected display (ID: ${sanitizeLog(selectedDisplay.id)}).`
-        );
-        const newChild = new BrowserWindow(childWindowOptions);
-        setupChildWindow(
-          newChild,
-          selectedDisplay,
-          normalizedIp,
-          portNum,
-          authToken,
-          startupAnimationSettings,
-          childWindows
-        );
-        childWindows.push(newChild);
-        console.log("[Main] Created 1 child window for single display mode.");
+        createOverlayForDisplay(selectedDisplay, _overlaySession);
       }
     }
   );
@@ -771,11 +781,11 @@ const getOverlaySession = () => _overlaySession;
 
 /**
  * Creates one overlay child window for `display` from a stored session —
- * display-watcher's sync-mode additions path. Mirrors the createChild loop.
+ * used for both startup and hotplug.
  */
 function createOverlayForDisplay(display, session) {
   if (!display || !session || !_childWindows) return null;
-  const newChild = new BrowserWindow(buildChildWindowOptions());
+  const newChild = new BrowserWindow(buildChildWindowOptions(display));
   setupChildWindow(
     newChild,
     display,
@@ -786,8 +796,9 @@ function createOverlayForDisplay(display, session) {
     _childWindows
   );
   _childWindows.push(newChild);
+  session.health?.watch(newChild);
   console.log(
-    `[Main] Auto-created overlay for hotplugged display (ID: ${sanitizeLog(display.id)}).`
+    `[Main] Created overlay for display (ID: ${sanitizeLog(display.id)}).`
   );
   return newChild;
 }

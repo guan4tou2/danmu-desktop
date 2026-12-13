@@ -17,14 +17,7 @@ const FOLDS = [
 ];
 
 describe("system › extensions folds", () => {
-  // 模組各自掛了 MutationObserver（插件模組只靠它注入）；測完全部斷開，
-  // 免得 jsdom 拆環境時的 DOM 變動又叫醒它們。
-  const observers = [];
-  const RealObserver = window.MutationObserver;
   beforeAll(() => {
-    window.MutationObserver = class extends RealObserver {
-      constructor(cb) { super(cb); observers.push(this); }
-    };
     document.body.innerHTML = `
       <div id="app-container"><div id="settings-grid"></div></div>`;
     window.ServerI18n = { t: (key) => zh[key] || key };
@@ -41,10 +34,10 @@ describe("system › extensions folds", () => {
     window.showToast = jest.fn();
     FOLDS.forEach(([file]) => loadScript(file));
     document.dispatchEvent(new Event("DOMContentLoaded"));
+    document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "system", leaf: "integrations" } }));
   });
-  afterAll(() => {
-    observers.forEach((o) => o.disconnect());
-    window.MutationObserver = RealObserver;
+  test("closed folds do not fetch their lists", () => {
+    expect(window.fetch).not.toHaveBeenCalled();
   });
 
   test("the Webhook block has one add button (the duplicate in its head is gone)", () => {

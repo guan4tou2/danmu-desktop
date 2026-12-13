@@ -276,7 +276,9 @@
     if (!seen && !hasNick) nameAsk.hidden = false;
 
     const dismiss = () => {
+      const restoreFocus = nameAsk.contains(document.activeElement);
       nameAsk.hidden = true;
+      if (restoreFocus) $("#danmuText")?.focus({ preventScroll: true });
       try { localStorage.setItem(NAMEASK_KEY, "1"); } catch (_) {}
     };
     const askInput = $("[data-nameask-input]", nameAsk);
@@ -294,7 +296,7 @@
     if (okBtn) okBtn.addEventListener("click", commit);
     if (askInput) {
       askInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); commit(); }
+        if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); commit(); }
       });
     }
   }
@@ -382,7 +384,7 @@
     });
   });
 
-  // ── 送出成功：Toast ＋「我送過的」（設計稿 05 · V3）───────────────
+  // ── 送出成功：「我送過的」（設計稿 05 · V3）───────────────
   const sentWrap = $("[data-viewer-sent]");
   const sentList = $("[data-viewer-sent-list]");
   const SENT_MAX = 5;
@@ -418,31 +420,12 @@
 
   setInterval(() => { if (_sent.length) renderSent(); }, 30000);
 
-  // main.js 的成功回饋是 #sendStatusBanner 加上 .is-sent，這裡掛在同一個
-  // 訊號上，不重複攔 fetch。
-  const banner = $("#sendStatusBanner");
-  if (banner) {
-    let _lastText = "";
-    new MutationObserver(() => {
-      if (banner.hidden || !banner.classList.contains("is-sent")) return;
-      const text = _lastText;
-      if (!text) return;
-      _sent.unshift({ text: text, color: currentColor(), ts: Date.now() });
-      if (_sent.length > SENT_MAX) _sent.length = SENT_MAX;
-      renderSent();
-      _lastText = "";
-      if (window.showToast) {
-        try { showToast(t("viewerSentToast", "已送出"), "success"); } catch (_) {}
-      }
-    }).observe(banner, { attributes: true, attributeFilter: ["class", "hidden"] });
-
-    // 記住送出當下的內容（main.js 送出後會清空 input）
-    const btnSend = $("#btnSend");
-    const remember = () => {
-      if (danmuText && danmuText.value.trim()) _lastText = danmuText.value.trim();
-    };
-    if (btnSend) btnSend.addEventListener("click", remember, true);
-  }
+  // 以該次送出的內容為準，等待期間觀眾可能已經在改下一則的文字或顏色。
+  document.addEventListener("viewer-sent", ({ detail }) => {
+    _sent.unshift({ text: detail.text, color: detail.color || currentColor(), ts: Date.now() });
+    if (_sent.length > SENT_MAX) _sent.length = SENT_MAX;
+    renderSent();
+  });
 
   // ── 起始渲染 ───────────────────────────────────────────────────────
   function boot() {

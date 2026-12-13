@@ -355,10 +355,10 @@
   // ─── Init ──────────────────────────────────────────────────────────
 
   function init() {
-    var settingsGrid = document.getElementById("settings-grid");
-    if (!settingsGrid) return;
+    var assetsGrid = document.getElementById("assets-grid");
+    if (!assetsGrid || document.getElementById(SECTION_ID)) return;
 
-    settingsGrid.insertAdjacentHTML("beforeend", buildSection());
+    assetsGrid.insertAdjacentHTML("beforeend", buildSection());
 
     var uploadBtn = document.getElementById("emojiUploadBtn");
     if (uploadBtn) {
@@ -440,20 +440,7 @@
     fetchAndRenderEmojis();
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    if (!window.DANMU_CONFIG || !window.DANMU_CONFIG.session || !window.DANMU_CONFIG.session.logged_in) return;
-    var observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(SECTION_ID)) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    if (document.getElementById("settings-grid") && !document.getElementById(SECTION_ID)) {
-      init();
-    }
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "assets") init();
   });
 })();

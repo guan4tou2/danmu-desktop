@@ -144,6 +144,7 @@ window.__wsMessages = [];
 const _OrigWS = window.WebSocket;
 window.WebSocket = function(url, protocols) {
     const ws = new _OrigWS(url, protocols);
+    window.__overlayTestSocket = ws;
     ws.addEventListener('message', function(e) {
         try { window.__wsMessages.push(JSON.parse(e.data)); }
         catch(_) { window.__wsMessages.push(e.data); }
@@ -530,93 +531,78 @@ def test_theme_color_applied(browser_session, server_ports):
 
 
 def test_poll_panel_renders_on_overlay(browser_session, server_ports):
-    """poll_update WS 訊息應在 overlay 建立投票面板 DOM
-
-    直接模擬 WS onmessage 事件，驗證 overlay.js 的 poll_update 渲染邏輯，
-    不需經過 admin API（admin CSRF 流程已在 test_browser_admin.py 覆蓋）。
-    """
+    """Use the real API and WS payload, including pending and timed questions."""
     http_port, ws_port = server_ports
-    context, page = _open_overlay(browser_session, http_port, ws_port)
+    context, page = _open_overlay_with_intercept(browser_session, http_port, ws_port)
     try:
-        # overlay.js 的 WS onmessage handler 處理 poll_update 訊息
-        page.evaluate("""() => {
-            const pollMsg = JSON.stringify({
-                type: "poll_update",
-                state: "active",
-                question: "Favorite color?",
-                options: [
-                    {key: "A", text: "Red", count: 3},
-                    {key: "B", text: "Blue", count: 5},
-                    {key: "C", text: "Green", count: 1}
-                ],
-                total_votes: 9
-            });
-            if (window.__overlayWs) {
-                window.__overlayWs.dispatchEvent(
-                    new MessageEvent("message", { data: pollMsg })
-                );
-            }
-        }""")
-        page.wait_for_timeout(500)
+        admin = context.new_page()
+        admin.goto(f"http://127.0.0.1:{http_port}/admin/")
+        admin.fill("#password", "test")
+        admin.locator("#loginForm button[type=submit]").click()
+        admin.wait_for_selector("#logoutButton", state="attached")
 
-        # 檢查是否有 __overlayWs 暴露
-        has_ws = page.evaluate("() => !!window.__overlayWs")
+        def post(action, **payload):
+            status = admin.evaluate(
+                """async ([action, payload]) => {
+                    const response = await window.csrfFetch('/admin/poll/' + action, {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify(payload),
+                    });
+                    return response.status;
+                }""",
+                [action, payload],
+            )
+            assert status == 200
 
-        if not has_ws:
-            # overlay.js 未暴露 WS 引用，直接建構 poll panel DOM
-            page.evaluate("""() => {
-                var data = {
-                    type: "poll_update",
-                    state: "active",
-                    question: "Favorite color?",
-                    options: [
-                        {key: "A", text: "Red", count: 3},
-                        {key: "B", text: "Blue", count: 5},
-                        {key: "C", text: "Green", count: 1}
-                    ],
-                    total_votes: 9
-                };
-                var panel = document.getElementById("poll-panel");
-                if (!panel) {
-                    panel = document.createElement("div");
-                    panel.id = "poll-panel";
-                    panel.style.cssText =
-                        "position:fixed;top:10px;right:10px;" +
-                        "background:rgba(0,0,0,0.8);color:#fff;" +
-                        "padding:16px;border-radius:8px;z-index:9999;" +
-                        "min-width:220px;font-family:sans-serif;";
-                    document.body.appendChild(panel);
+        post(
+            "create",
+            questions=[
+                {"text": "First?", "options": ["Red", "Blue"], "time_limit_seconds": 30},
+                {"text": "Second?", "options": ["Rain", "Sun"], "time_limit_seconds": 90},
+            ],
+        )
+        page.locator("#poll-overlay-root").wait_for(state="attached", timeout=5000)
+        assert page.evaluate(
+            "() => window.__wsMessages.some(m => m.type === 'poll_update'"
+            " && m.current_index === -1)"
+        )
+        assert page.locator(".poll-overlay").count() == 0
+        post("start")
+        panel = page.locator(".poll-overlay-panel")
+        panel.wait_for(timeout=5000)
+        assert "First?" in panel.inner_text() and "Red" in panel.inner_text()
+        # OBS composites the scene outside Chromium. The panel needs its own
+        # opaque surface while the area surrounding it must remain transparent.
+        assert panel.evaluate("""panel => {
+                const ctx = document.createElement("canvas").getContext("2d");
+                function pixel(color) {
+                    ctx.clearRect(0, 0, 1, 1);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(0, 0, 1, 1);
+                    return ctx.getImageData(0, 0, 1, 1).data;
                 }
-                panel.innerHTML = "";
-                panel.style.display = "block";
-                var qEl = document.createElement("div");
-                qEl.style.cssText =
-                    "font-size:18px;font-weight:bold;margin-bottom:12px;";
-                qEl.textContent = data.question;
-                panel.appendChild(qEl);
-                var total = data.total_votes || 0;
-                data.options.forEach(function (opt) {
-                    var row = document.createElement("div");
-                    row.style.marginBottom = "6px";
-                    var pct = total > 0
-                        ? Math.round((opt.count / total) * 100)
-                        : 0;
-                    var label = document.createElement("span");
-                    label.textContent =
-                        opt.key + ". " + opt.text +
-                        " (" + opt.count + ", " + pct + "%)";
-                    row.appendChild(label);
-                    panel.appendChild(row);
-                });
+                const bg = pixel(getComputedStyle(panel).backgroundColor);
+                const fg = pixel(getComputedStyle(panel.querySelector(".votes")).color);
+                const body = pixel(getComputedStyle(document.body).backgroundColor);
+                return bg[3] === 255 && fg[3] === 255 && body[3] === 0;
             }""")
-
-        panel = page.locator("#poll-panel")
-        panel.wait_for(timeout=3000)
-        assert panel.count() == 1, "Poll panel not rendered on overlay"
-
-        panel_text = panel.inner_text()
-        assert "Favorite color?" in panel_text, f"Question not in panel: {panel_text}"
-        assert "Red" in panel_text, f"Option 'Red' not in panel: {panel_text}"
+        assert panel.locator(".votes").first.evaluate(
+            "el => parseFloat(getComputedStyle(el).fontSize) >= 15"
+        )
+        assert panel.locator("[data-poll-time]").inner_text().startswith("00:")
+        post("advance")
+        page.get_by_text("Second?", exact=True).wait_for(timeout=5000)
+        assert panel.locator("[data-poll-time]").inner_text().startswith("01:")
+        # Force the real client to reconnect. No new votes or broadcasts follow.
+        page.evaluate("() => window.__overlayTestSocket.close()")
+        panel.wait_for(state="detached", timeout=3000)
+        page.get_by_text("Second?", exact=True).wait_for(timeout=8000)
+        assert panel.locator("[data-poll-time]").inner_text().startswith("01:")
+        post("end")
+        page.get_by_text("本題無人投票", exact=True).wait_for(timeout=5000)
+        assert page.locator(".winner-letter").count() == 0
+        post("reset")
+        page.locator(".poll-overlay").wait_for(state="detached", timeout=5000)
     finally:
         page.close()
         context.close()
@@ -834,4 +820,38 @@ def test_viewer_custom_color_and_fractional_speed_reach_animation(
     finally:
         page.close()
         overlay.close()
+        context.close()
+
+
+def test_delayed_visibility_and_recall(browser_session, server_ports):
+    """Only the active lane occupant paints. Recall before measurement must not claim a slot."""
+    context, page = _open_overlay(browser_session, *server_ports)
+    try:
+        result = page.evaluate("""async () => {
+            const stage = {
+                area: { top: 0, height: 100 }, duration: 3000,
+                screenWidth: innerWidth, screenHeight: innerHeight, safe: 5,
+                tracks: [], fixedTracks: [], maxTracks: 1, collisionDetection: true
+            };
+            const show = id => OverlayMessage.render({
+                text: id, message_id: id, color: "#fff", size: 36, opacity: 100,
+                layout: "top_fixed", layoutConfig: { duration: 500 }
+            }, stage);
+            const cancelled = show("cancelled");
+            OverlayMessage.recall("cancelled");
+            show("first");
+            const secondReceipt = show("second");
+            const recalled = show("third");
+            await new Promise(requestAnimationFrame);
+            const [first, second] = document.querySelectorAll(".danmu-wrapper");
+            const firstVisible = getComputedStyle(first).visibility;
+            const waiting = getComputedStyle(second).visibility;
+            OverlayMessage.recall("third");
+            const count = document.querySelectorAll(".danmu-wrapper").length;
+            const entered = await secondReceipt;
+            OverlayMessage.clear();
+            return [firstVisible, waiting, entered, count, await cancelled, await recalled];
+        }""")
+        assert result == ["visible", "hidden", True, 2, False, False]
+    finally:
         context.close()

@@ -1,6 +1,6 @@
 # Architecture / 專案架構
 
-> Status: 5.14.0 · last reviewed 2026-12-11.
+> Working tree reviewed 2026-12-13. See [release history](../CHANGELOG.md) for shipped versions.
 > Scope: where things live and how a message travels. For the feature
 > inventory see [FEATURES.md](FEATURES.md); for deployment see
 > [../DEPLOYMENT.md](../DEPLOYMENT.md).
@@ -13,9 +13,15 @@
 | Desktop client | [`danmu-desktop/`](../danmu-desktop/) | Electron app. A control window plus a transparent, click-through overlay window that connects to `/ws` and draws danmu over whatever is on screen. |
 | Slido bridge | [`slido-extension/`](../slido-extension/) | Chrome MV3 extension. Forwards new questions from a Slido event page the host has open to `POST /fire`. |
 
-`shared/` holds what the server and the desktop client both load:
-`tokens.css` (design tokens), `danmu-effects.js` (the renderer both
-display surfaces use) and `particle-bg.js`.
+Shared design tokens and effect helpers live in [shared/](../shared/). Browser and desktop displays share [message rendering and removal](../server/static/js/overlay-message.js), [layout and motion](../server/static/js/overlay-layout.js) and [render confirmation](../server/static/js/overlay-render-confirmation.js). The browser loads these scripts directly. Webpack includes those same files in the desktop projection window. See the [display development guide](DEVELOPMENT.md) for build and test commands.
+
+## Process model and scaling
+
+[The server entry point](../server/app.py) runs Flask on gevent. A single application process owns the live session, WebSocket connections, broadcast queue, on-screen reservations and receipt tracking. Keep one process per independent event unless these owners can coordinate. The optional Redis rate limiter shares counters only. If one process accepts a message while the projector is connected to another, their local queues cannot deliver it across processes.
+
+For a larger event, measure request latency, WebSocket delivery, queue depth and render receipts separately with a representative number of senders and displays. The [local measurements](perf/2026-12-13-display.md#單機傳送測試) cover a short burst on loopback. Capacity planning also needs a sustained trial on the target hardware and network.
+
+If multiple processes become necessary, first define who owns a session and how displays receive ordered events and return receipts. Validate reconnects, duplicate suppression and recovery before adding workers. If profiling instead identifies a CPU bottleneck, benchmark the affected operation independently before migrating a service.
 
 ## Repository layout
 
@@ -100,18 +106,12 @@ checks in order; the first one that fails ends the request:
 8. External image policy for messages that carry an image URL.
 9. Plugins (`on_fire`) may change or drop the message.
 10. Poll votes: that option-key message is counted as a vote.
-11. The on-screen limiter decides send, queue or drop
-    ([`services/onscreen_limiter.py`](../server/services/onscreen_limiter.py)).
+11. [Messaging](../server/services/messaging.py) holds messages in the [standby queue](../server/services/broadcast.py) while the display is paused. Live messages go through the [on-screen limiter](../server/services/onscreen_limiter.py). Each active slot has one entry in a deadline heap. A single worker expires reservations and drains the FIFO queue. Transport calls run outside the lock. The overflow queue holds up to 50 messages for up to 60 seconds.
+12. The [WebSocket queue](../server/services/ws_queue.py) wakes the broadcaster on an empty-to-nonempty transition. The [broadcast loop](../server/ws/flask_ws.py) serializes the payload once and passes it to per-connection outboxes. A 500 ms maintenance pass handles state changes and pending receipts.
+13. Each display measures the message plus its nickname and reserves a position. Local spacing may delay the entrance. The server estimates slot usage from the configured animation duration and does not observe that local delay.
+14. The display checks for two visible observations before sending `render_ack`. [Delivery tracking](../server/services/delivery_tracking.py) accepts the first valid receipt for a forwarded message within 30 seconds. A rendered status identifies a client report. Only the operator can verify the final projector or stream.
 
-An accepted message goes through
-[`services/messaging.py`](../server/services/messaging.py) — which holds it in
-the pending queue while the display is paused — into the WebSocket queue, and
-[`ws/flask_ws.py`](../server/ws/flask_ws.py) broadcasts it to every connected
-display. Displays report back when a message was actually drawn;
-history shows queued, forwarded and rendered separately.
-
-Both display surfaces — the Electron overlay window and `/overlay` in a
-browser or OBS — render with `shared/danmu-effects.js`.
+[History](../server/services/history.py) merges status updates by message ID on restart. The default read window contains up to 10,000 records. The [admin live feed](../server/services/live_feed_buffer.py) has a separate 200-entry buffer and a sequence cursor.
 
 ## Where state lives
 
@@ -155,6 +155,19 @@ system). The page loads a single built file, `admin.bundle.js`; the list and
 order of scripts is
 [`admin-bundle.manifest.json`](../server/static/js/admin-bundle.manifest.json).
 
+The admin shell loads the bundle once. It creates page content and requests
+page data as needed. Use these events from [admin.js](../server/static/js/admin.js).
+
+| Event | When to use it |
+|---|---|
+| `admin-panel-rendered` | Bind controls shared across pages after a shell rebuild. |
+| `admin-route-mount` | Insert missing sections synchronously before tab visibility, ordering and deep links are applied. Check `detail.route` and `detail.leaf`. Repeated navigation should preserve existing form controls. |
+| `admin-route-applied` | Reconcile visible controls after layout. Late content can trigger this event again on the same route. Avoid fetching on every event. |
+
+For periodic updates, use `AdminUtils.pollWhileVisible` with an element lookup
+so the poller follows a rebuilt panel. The four asset lists load together
+when the Assets page first opens because each tab displays its own count.
+
 ## Generated files (commit them with the source change)
 
 | You edited | Run | Regenerates |
@@ -164,17 +177,17 @@ order of scripts is
 | `danmu-desktop/locales/*/translation.json` | `cd danmu-desktop && npm run build:i18n` | `danmu-desktop/i18n.js` |
 | Tailwind classes in server templates/scripts | `cd server && npm run build:css` | `server/static/css/tailwind.css` |
 | Viewer base styles drawn from server CSS | `cd server && npm run build:viewer-css` | `server/static/css/viewer-base.css` |
-| Electron sources | `cd danmu-desktop && npx webpack` | `danmu-desktop/dist/` (not committed) |
+| Slido extension files, including its README | `cd server && uv run python scripts/build_slido_extension_zip.py` | `server/static/extensions/danmu-slido-extension-<version>.zip` |
 
-The two i18n generators are independent; CI checks both.
+CI checks each i18n generator independently. Electron bundles in `danmu-desktop/dist/` are local build outputs. Run `cd danmu-desktop && npm run build:webpack` after changing the desktop sources or any shared overlay script.
 
 ## Things that bite
 
 - Version lives in two places and they must match:
   `danmu-desktop/package.json` and `APP_VERSION` in `server/config.py`.
 - Inside webpack bundles `__dirname` is `dist/` at run time.
-- `renderer.bundle.js` is loaded by both `index.html` (control window) and
-  `child.html` (overlay); a renderer change affects both.
+- `index.html` loads one shared `i18n.js` dictionary before `renderer.bundle.js`. Each `child.html` loads `child.bundle.js` from [overlay-entry.js](../danmu-desktop/overlay-entry.js). Only projection windows initialize tracks, rendering and effects.
+- Webpack bundles the QR encoder and updater into the main process. The [packaging rules](../danmu-desktop/package.json) retain dependency metadata and licenses. Check the packaged app whenever adding native modules, external dependencies or runtime assets.
 - `server/routes/admin/` is a package, not a single `admin.py`.
 - The desktop client connects over `wss://` only; the `http` compose profile
   serves the web pages but not the desktop overlay.
@@ -184,7 +197,8 @@ The two i18n generators are independent; CI checks both.
 | What | Command |
 |---|---|
 | Server | `make test` (or `cd server && PYTHONPATH=.. uv run python -m pytest`) |
-| Server, full suite | `cd server && PYTHONPATH=.. uv run python -m pytest tests/ --ignore=tests/test_browser_isolated.py -q` |
+| Server, excluding the isolated browser runner | `cd server && PYTHONPATH=.. uv run python -m pytest tests/ --ignore=tests/test_browser_isolated.py -q` |
 | Admin / viewer scripts | `cd server && npm run test:js -- --runInBand` |
 | Desktop client | `cd danmu-desktop && npm test -- --runInBand` |
+| Browser overlay | `cd server && PYTHONPATH=.. uv run python -m pytest -q tests/test_browser_overlay_render.py` |
 | CSS token lint | `make lint-css` |

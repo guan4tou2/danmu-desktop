@@ -16,7 +16,7 @@
  *   GET  /admin/metrics            用量、被擋紀錄、調整建議
  * 前三個端點不受「後台動作」上限管——那個上限調太低時要靠它們調回來。
  *
- * Renders into #settings-grid on `admin-panel-rendered`.
+ * Load configuration on first visit without overwriting drafts on later visits.
  * Globals: csrfFetch / showToast / ServerI18n / AdminUtils / AdminBootstrap.
  */
 (function () {
@@ -778,24 +778,16 @@
     loadTiles();
   }
 
-  function init() {
+  document.addEventListener("admin-panel-rendered", () => {
     const grid = document.getElementById("settings-grid");
-    if (!grid || document.getElementById(SECTION_ID)) return;
-    grid.insertAdjacentHTML("beforeend", _renderHtml());
-    const section = document.getElementById(SECTION_ID);
-    if (section) _wire(section);
-  }
+    if (grid && !document.getElementById(SECTION_ID)) grid.insertAdjacentHTML("beforeend", _renderHtml());
+  });
 
-  document.addEventListener("admin-panel-rendered", init);
-  document.addEventListener("DOMContentLoaded", function () {
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(SECTION_ID)) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    init();
+  document.addEventListener("admin-route-applied", ({ detail }) => {
+    if (detail.route !== "moderation" || detail.leaf !== "ratelimit") return;
+    const section = document.getElementById(SECTION_ID);
+    if (!section || section.dataset.bound) return;
+    section.dataset.bound = "1";
+    _wire(section);
   });
 })();

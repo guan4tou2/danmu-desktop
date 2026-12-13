@@ -12,37 +12,28 @@
       : String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  // Render 20-bar sparkline with v4 fade pattern: linear opacity ramp
-  // from 0.3 (oldest) to 1.0 (current bucket). Last bar always renders at
-  // full opacity. Color comes from the .is-* tile modifier in CSS so this
-  // helper stays color-agnostic.
-  // 2026-09-06 設計稿 06：KPI sparkline 退場，這支渲染器沒有消費者了。
-
   async function refreshDashboardKpi() {
+    const tilePeak = document.querySelector('[data-kpi="peak"]');
+    if (!tilePeak || tilePeak.dataset.loaded) return;
+    tilePeak.dataset.loaded = "1";
     try {
       const boot = _bootstrap();
       await boot.prime();
       const cachedHist = boot.get("history_stats");
       // /admin/stats/hourly is not bundled — always fetch. /admin/history IS
       // bundled as history_stats (same shape), so consult cache first.
-      const sessionTicket = _nextSessionTicket();
-      const [histRes, hourlyRes, sessRes] = await Promise.all([
+      const [histRes, hourlyRes] = await Promise.all([
         cachedHist ? null : fetch("/admin/history?hours=24&limit=200", { credentials: "same-origin" }),
         fetch("/admin/stats/hourly?hours=24", { credentials: "same-origin" }),
-        fetch("/admin/session/current", { credentials: "same-origin" }).catch(() => null),
       ]);
-      if (!hourlyRes.ok) return;
+      if (!hourlyRes.ok) { delete tilePeak.dataset.loaded; return; }
       const hist = cachedHist || (histRes && histRes.ok ? await histRes.json() : null);
-      if (!hist) return;
+      if (!hist) { delete tilePeak.dataset.loaded; return; }
       const dist = (await hourlyRes.json()).distribution || [];
       const peakEntry = dist.reduce((m, e) => (e.count > (m?.count || -1) ? e : m), null);
       const peakVal = peakEntry ? peakEntry.count : 0;
-      const peakHour = peakEntry ? (peakEntry.hour || "").slice(-5) : "—";
 
-      const tilePeak = document.querySelector('[data-kpi="peak"]');
-      if (tilePeak) {
-        tilePeak.querySelector("[data-kpi-value]").textContent = peakVal.toLocaleString();
-      }
+      tilePeak.querySelector("[data-kpi-value]").textContent = peakVal.toLocaleString();
 
       // 觀眾裝置 —— 由 /admin/history 的紀錄推出不重複指紋數。多花一點
       // payload（limit=200）換一個真數字，不必新開 endpoint。
@@ -56,11 +47,8 @@
         tileFp.querySelector("[data-kpi-value]").textContent = fpSet.size.toLocaleString();
       }
 
-      // 訊息、已進行 —— 都是「這一場」的數字，由場次狀態決定。
-      const sess = sessRes && sessRes.ok ? await sessRes.json() : null;
-      if (_isLatestSession(sessionTicket)) applySessionTiles(sess);
     } catch (e) {
-      // Silent — dashboard falls back to placeholders.
+      delete tilePeak.dataset.loaded;
     }
   }
 
@@ -72,18 +60,16 @@
   let _sessionTileStartedAt = null;
   let _sessionTileTimer = null;
 
-  // 場次狀態有兩條路在抓（開頁的 KPI、10 秒一次的輪詢），回來的順序不一定
-  // 是送出的順序。每次送出前領一張號碼，回來時只有還是最新的那張才寫上
-  // 畫面——否則較早送出、較晚回來的那份會把訊息數倒退回去。
+  // Ignore responses superseded by a poll, a session action or navigation.
   let _sessionTicket = 0;
   function _nextSessionTicket() { return ++_sessionTicket; }
   function _isLatestSession(ticket) { return ticket === _sessionTicket; }
 
   function _tickSessionTile() {
-    const tile = document.querySelector('[data-kpi="session"] [data-kpi-value]');
-    if (!tile) return;
     const text = _sessionTileStartedAt ? _fmtDuration(_sessionTileStartedAt) : "—";
-    if (tile.textContent !== text) tile.textContent = text;
+    for (const el of document.querySelectorAll('[data-kpi="session"] [data-kpi-value], [data-sess-timer]')) {
+      if (el.textContent !== text) el.textContent = text;
+    }
   }
 
   function applySessionTiles(sess) {
@@ -95,7 +81,7 @@
     }
     _sessionTileStartedAt = live ? sess.started_at : null;
     _tickSessionTile();
-    if (live && !_sessionTileTimer) {
+    if (live && !document.hidden && !_sessionTileTimer) {
       _sessionTileTimer = setInterval(_tickSessionTile, 1000);
     } else if (!live && _sessionTileTimer) {
       clearInterval(_sessionTileTimer);
@@ -123,227 +109,18 @@
       const boot = _bootstrap();
       await boot.prime();
       const blacklist = boot.get("blacklist");
-      const widgets = boot.get("widgets");
       const histStats = boot.get("history_stats");
       const effects = boot.get("effects");
       _setBadge(
         "[data-count-blacklist]",
         Array.isArray(blacklist) ? blacklist.length : 0
       );
-      _setBadge(
-        "[data-count-widgets]",
-        Array.isArray(widgets?.widgets) ? widgets.widgets.length : 0
-      );
       _setBadge("[data-count-messages]", histStats?.stats?.last_24h || 0);
       _setBadge(
         "[data-count-effects]",
         Array.isArray(effects?.effects) ? effects.effects.length : 0
       );
-      // 2026-11-14：側欄「主題」列併進彈幕樣式，主題數量的徽章跟著退場。
-      // Plugins not in bootstrap; fetch separately + ignore failures.
-      try {
-        const r = await fetch("/admin/plugins/list", { credentials: "same-origin" });
-        if (r.ok) {
-          const d = await r.json();
-          _setBadge(
-            "[data-count-plugins]",
-            Array.isArray(d?.plugins) ? d.plugins.length : 0
-          );
-        }
-      } catch (_) {}
-    } catch (_) {
-      /* silent */
-    }
-  }
-
-  // 2026-09-06 設計稿 06：Quick Actions F1–F4 與 My Actions 整區退場，
-  // 連帶這裡的 quick-poll 內嵌表單、黑名單快速加入、四張面板的資料填充
-  // 與操作紀錄摘要一起刪除（約 300 行）。它們的 DOM 已經不存在，留著
-  // 只會讓下一個人以為控制台還有那些面板。
-  //
-  //   · 快速投票 → 投票頁（⌘K 輸入「投票」一步就到）
-  //   · 快速黑名單 → 訊息流每列的「封鎖此人」，或審核頁
-  //   · 我的操作 → 紀錄與匯出 › 操作紀錄
-  async function refreshDashboardSummary() {
-    refreshSidebarBadges();
-    populateDashboardPoll();
-    startCockpitPolling();
-  }
-
-
-  async function populateDashboardPoll() {
-    const body = document.querySelector("[data-dash-poll-body]");
-    const timer = document.querySelector("[data-dash-poll-timer]");
-    if (!body) return;
-    try {
-      const boot = _bootstrap();
-      await boot.prime();
-      const cachedMet = boot.get("metrics");
-      let m = cachedMet;
-      if (!m) {
-        const r = await fetch("/admin/metrics", { credentials: "same-origin" });
-        if (!r.ok) return;
-        m = await r.json();
-      }
-      const ps = m.poll_state;
-      if (!ps || !ps.active || !Array.isArray(ps.options) || ps.options.length === 0) {
-        body.innerHTML = `<div class="admin-dash-empty">${ServerI18n.t("dashNoPollHint")}</div>`;
-        if (timer) timer.textContent = "";
-        return;
-      }
-      const totalVotes = ps.options.reduce((s, o) => s + (o.votes || 0), 0);
-      const keys = ["A", "B", "C", "D", "E", "F"];
-      let winnerIdx = 0;
-      ps.options.forEach((o, i) => { if ((o.votes || 0) > (ps.options[winnerIdx].votes || 0)) winnerIdx = i; });
-      body.innerHTML =
-        `<div class="admin-dash-poll-question" style="font-size:13px;margin-bottom:8px">${_escapeHtml(ps.question || ServerI18n.t("dashPollRunning"))}</div>` +
-        ps.options.map((o, i) => {
-          const pct = totalVotes ? Math.round((o.votes / totalVotes) * 100) : 0;
-          const win = i === winnerIdx && totalVotes > 0;
-          return `
-            <div class="admin-dash-poll-opt ${win ? "is-winner" : ""}">
-              <div class="row">
-                <span class="tag">${keys[i] || String(i + 1)}</span>
-                <span class="label">${_escapeHtml(o.label || "")}</span>
-                <span class="pct">${pct}%</span>
-                <span class="votes">${ServerI18n.t("dashVotesUnit", { n: o.votes || 0 })}</span>
-              </div>
-              <div class="bar"><span style="width:${pct}%"></span></div>
-            </div>`;
-        }).join("") +
-        `<div class="admin-dash-empty" style="padding:6px 4px;margin-top:4px;font-size:11px">${ServerI18n.t("dashPollTotalLine", { n: totalVotes })}</div>`;
-      if (timer) {
-        const remain = ps.remaining_seconds;
-        timer.textContent = typeof remain === "number" && remain > 0
-          ? ServerI18n.t("dashPollRemaining", { mm: Math.floor(remain / 60), ss: String(remain % 60).padStart(2, "0") })
-          : "● LIVE";
-      }
-    } catch (e) {
-      // Silent.
-    }
-  }
-
-  // Per-row classification — design v4 live-console.jsx tag tones:
-  //   MSG  → cyan   (regular chat)
-  //   POLL → amber  (single-letter vote A/B/C/…)
-  //   Q&A  → amber  (ends with question mark)
-  //   FLAG → crimson (masked / admin-blocked)
-
-  // 2026-10-29：_bindMessageRowActions() 整塊移除。
-  // 它綁的 [data-msg-action] 按鈕**從來沒有被任何渲染路徑產生過**
-  // （全庫零個 emit 點），而且黑名單分支打的是 /admin/blacklist/add——
-  // 那是**文字關鍵字**黑名單，拿來收 `fp:<fingerprint>` 等於沒有封鎖任何人，
-  // 卻會顯示成功。遮罩／隱藏分支更只是 row.classList.add 後 toast 成功，
-  // 完全沒有後端。訊息列的快速處理已由訊息流自己的動作接手
-  // （admin-live-feed.js：撤下／封鎖，走 /admin/live/recall 與 /admin/live/block）。
-  // 舊程式碼留著的唯一效果，是下一個接手的人以為「Dashboard 有審核功能」。
-
-  // Tile template per prototype admin-v3.jsx:160. Real widget data has
-  // {id, type, position, visible, config}; we map type→title/kind,
-  // position→category chip, visible→running dot.
-  function _widgetTile(w) {
-    const running = w.visible !== false;
-    const title = (w.config && w.config.title) || w.type || "widget";
-    const kind = (w.type || "widget").toUpperCase();
-    const cat = (w.position || "—").toUpperCase();
-    const dotColor = running
-      ? "var(--color-success, #86efac)"
-      : "var(--color-warning, #fbbf24)";
-    // UPTIME — prototype admin-v3.jsx:177 shows e.g. `UPTIME · 02:41`. Backend
-    // (services/widgets.py) stamps `created_at` on create_widget(); when the
-    // server is restarted (or the widget pre-dates the field) we fall back to
-    // STATUS so the tile doesn't render a confusing 0:00.
-    const sinceCreated = w.created_at && running
-      ? Math.max(0, Math.floor(Date.now() / 1000 - w.created_at))
-      : null;
-    const uptimeLabel = sinceCreated != null
-      ? (() => {
-          const d = Math.floor(sinceCreated / 86400);
-          const h = Math.floor((sinceCreated % 86400) / 3600);
-          const m = Math.floor((sinceCreated % 3600) / 60);
-          const s = sinceCreated % 60;
-          if (d > 0) return `UPTIME · ${d}d ${String(h).padStart(2, "0")}h`;
-          if (h > 0) return `UPTIME · ${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-          return `UPTIME · ${m}:${String(s).padStart(2, "0")}`;
-        })()
-      : `STATUS · ${running ? "RUNNING" : "PAUSED"}`;
-    return `
-      <div class="admin-dash-widget-tile" data-widget-id="${_escapeHtml(w.id)}">
-        <div class="admin-dash-widget-tile-head">
-          <span class="dot" style="background:${dotColor}"></span>
-          <span class="kind">${_escapeHtml(kind)}</span>
-          <span class="cat">${_escapeHtml(cat)}</span>
-        </div>
-        <div class="title">${_escapeHtml(title)}</div>
-        <div class="uptime">${uptimeLabel}</div>
-        <div class="actions">
-          <button type="button" class="admin-ui-chip admin-dash-widget-action${running ? " is-active" : ""}" data-widget-action="toggle" data-running="${running ? "1" : "0"}">${running ? "PAUSE" : "RUN"}</button>
-          <button type="button" class="admin-ui-chip admin-dash-widget-action" data-widget-action="config">${ServerI18n.t("uiConfig")}</button>
-        </div>
-      </div>`;
-  }
-
-  async function _widgetToggle(id, currentlyRunning) {
-    try {
-      const r = await window.csrfFetch("/admin/widgets/update", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ widget_id: id, config: { visible: !currentlyRunning } }),
-      });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      populateDashboardWidgets();
-    } catch (e) {
-      window.showToast && window.showToast(ServerI18n.t("dashToastWidgetFailed"), false);
-    }
-  }
-
-  function _bindWidgetActions(container) {
-    if (container.dataset.bound === "1") return;
-    container.dataset.bound = "1";
-    container.addEventListener("click", (e) => {
-      const tile = e.target.closest(".admin-dash-widget-tile");
-      if (!tile) return;
-      const action = e.target.dataset.widgetAction;
-      const id = tile.dataset.widgetId;
-      if (!action || !id) return;
-      if (action === "toggle") {
-        _widgetToggle(id, e.target.dataset.running === "1");
-      } else if (action === "config") {
-        // Navigate to widgets admin page
-        const navBtn = document.querySelector('[data-route="widgets"]');
-        if (navBtn) navBtn.click();
-      }
-    });
-  }
-
-  async function populateDashboardWidgets() {
-    const body = document.querySelector("[data-dash-widgets]");
-    if (!body) return;
-    try {
-      const boot = _bootstrap();
-      await boot.prime();
-      let data = boot.get("widgets");
-      if (!data) {
-        const r = await fetch("/admin/widgets/list", { credentials: "same-origin" });
-        if (!r.ok) {
-          body.innerHTML = `<div class="admin-dash-empty">${ServerI18n.t("dashNoWidgets")}</div>`;
-          return;
-        }
-        data = await r.json();
-      }
-      const widgets = (data.widgets || data.items || []).slice(0, 4);
-      if (widgets.length === 0) {
-        body.innerHTML = `<div class="admin-dash-empty">${ServerI18n.t("dashNoWidgetsEnabled")}</div>`;
-        return;
-      }
-      body.innerHTML =
-        `<div class="admin-dash-widget-grid">` +
-        widgets.map(_widgetTile).join("") +
-        `</div>`;
-      _bindWidgetActions(body);
-    } catch (e) {
-      body.innerHTML = `<div class="admin-dash-empty">${ServerI18n.t("dashNoWidgets")}</div>`;
-    }
+    } catch (_) { /* keep the previous badges */ }
   }
 
   // ── Session management ───────────────────────────────────────────────────
@@ -353,7 +130,6 @@
 
   let _sessionState = null;
   let _sessionPollTimer = null;
-  let _sessionTimerInterval = null;
 
   function _fmtDuration(startedAt) {
     const secs = Math.max(0, Math.floor((Date.now() / 1000) - startedAt));
@@ -373,24 +149,29 @@
     if (feedSec) feedSec.classList.toggle("is-idle-collapsed", !(state && state.status === "live"));
     if (banner) banner.classList.toggle("is-hero", !(state && state.status === "live"));
     if (!banner) return;
-    _sessionState = state;
     const isLive = state && state.status === "live";
+    const previous = _sessionState;
+    _sessionState = state;
+    // 輪詢只更新有變化的場次，避免清掉草稿、輸入法選字與按鈕焦點。
+    if (!isLive && banner.querySelector("[data-sess-name]")) return;
+    if (isLive && previous?.status === "live" && previous.id === state.id &&
+        previous.started_at === state.started_at && previous.name === state.name &&
+        previous.viewer_end_behavior === state.viewer_end_behavior &&
+        banner.querySelector("[data-sess-timer]")) return;
 
     if (!isLive) {
-      // IDLE — show "開啟場次" form
       banner.hidden = false;
       banner.innerHTML = `
         <div class="admin-session-banner-idle">
           <span class="admin-session-banner-idle-label">${ServerI18n.t("dashSessIdleLabel")}</span>
           <div class="admin-session-open-row">
-            <input type="text" class="admin-ui-input admin-ui-grow admin-session-name-input" placeholder="${ServerI18n.t("dashSessNamePlaceholder")}" maxlength="120" data-sess-name />
+            <input type="text" class="admin-ui-input admin-ui-grow admin-session-name-input" aria-label="${ServerI18n.t("dashSessNamePlaceholder")}" placeholder="${ServerI18n.t("dashSessNamePlaceholder")}" maxlength="120" data-sess-name />
             <button type="button" class="admin-ui-action is-primary admin-ui-nowrap admin-session-open-btn" data-sess-action="open">${ServerI18n.t("dashSessOpenBtn")}</button>
           </div>
           <div class="admin-session-banner-idle-hint">${ServerI18n.t("dashSessIdleHint")}</div>
         </div>`;
     } else {
       // LIVE — show session info + controls
-      const started = state.started_at || (Date.now() / 1000);
       banner.hidden = false;
       banner.innerHTML = `
         <div class="admin-session-banner-live">
@@ -413,29 +194,18 @@
           </div>
         </div>`;
 
-      // Start ticking timer
-      _startSessionTimer(started);
     }
 
     // Bind actions (delegate from banner)
     if (!banner.dataset.bound) {
       banner.dataset.bound = "1";
       banner.addEventListener("click", _handleSessionBannerClick);
+      banner.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing || e.keyCode === 229 || !e.target.matches("[data-sess-name]")) return;
+        e.preventDefault();
+        banner.querySelector('[data-sess-action="open"]')?.click();
+      });
     }
-  }
-
-  function _startSessionTimer(startedAt) {
-    if (_sessionTimerInterval) clearInterval(_sessionTimerInterval);
-    const updateTimer = () => {
-      const el = document.querySelector("[data-sess-timer]");
-      if (el) el.textContent = _fmtDuration(startedAt);
-    };
-    updateTimer();
-    _sessionTimerInterval = setInterval(updateTimer, 1000);
-  }
-
-  function _stopSessionTimer() {
-    if (_sessionTimerInterval) { clearInterval(_sessionTimerInterval); _sessionTimerInterval = null; }
   }
 
   async function _handleSessionBannerClick(e) {
@@ -460,6 +230,7 @@
         // 領一張新號碼：開場前送出、還在路上的那次輪詢回來時不能把畫面改回去。
         _nextSessionTicket();
         _renderSessionBanner(data.session);
+        refreshCockpitOverlay();
         applySessionTiles(Object.assign({ message_count: 0 }, data.session));
       } catch (err) {
         window.showToast && window.showToast(ServerI18n.t("dashToastOpenSessFailed"), false);
@@ -467,16 +238,17 @@
         btn.disabled = false;
       }
     } else if (action === "close") {
+      const expectedId = _sessionState?.id;
       const cur = btn.closest("[data-current-behavior]")?.dataset.currentBehavior || "continue";
       const opt = (v, zh) => `<option value="${v}"${v === cur ? " selected" : ""}>${zh}</option>`;
-      const ok = await window.HudConfirm?.open({
+      const dialog = window.HudConfirm?.open({
         icon: "■",
         title: ServerI18n.t("dashCloseTitle"),
         subtitle: ServerI18n.t("cfmSubCloseSession"),
         severity: "danger",
         body: `
           <div style="font-size:13px;color:var(--hud-text,#f1f5f9);line-height:1.7;">
-            ${ServerI18n.t("dashCloseBody")}
+            ${ServerI18n.t("dashCloseBody")} ${ServerI18n.t("stageCloseNote")}
           </div>
           <label style="display:flex;flex-direction:column;gap:6px;margin-top:14px;">
             <span class="admin-ui-monolabel">${ServerI18n.t("dashCloseBehaviorLabel")}</span>
@@ -488,28 +260,21 @@
           </label>`,
         confirmLabel: ServerI18n.t("dashCloseTitle"),
       });
-      if (!ok) return;
+      const behavior = document.getElementById("sessCloseBehavior");
+      if (!await dialog) return;
       btn.disabled = true;
-      // 收場前先套用 viewer 結束行為（彈窗選的值可能與目前不同）
-      const chosen = document.getElementById("sessCloseBehavior")?.value;
-      if (chosen && chosen !== cur) {
-        try {
-          await window.csrfFetch("/admin/session/settings", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ viewer_end_behavior: chosen }),
-          });
-        } catch (_) { /* 設定失敗不擋收場，走原本的預設行為 */ }
-      }
       try {
-        const r = await window.csrfFetch("/admin/session/close", { method: "POST" });
+        const r = await window.csrfFetch("/admin/session/close", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({expected_id:expectedId,viewer_end_behavior:behavior?.value}),
+        });
         const data = await r.json();
         if (!r.ok) { window.showToast && window.showToast(data.error || ServerI18n.t("dashToastCloseFailed"), false); return; }
         window.showToast && window.showToast(ServerI18n.t("dashToastSessClosed"), true);
-        _stopSessionTimer();
         _nextSessionTicket(); // 同上：收場前送出的輪詢不能把剛結束的場次畫回來
         _renderSessionBanner({ status: "idle", viewer_end_behavior: data.archived && data.archived.viewer_end_behavior || "continue" });
         applySessionTiles(null);
+        refreshCockpitOverlay();
       } catch (err) {
         window.showToast && window.showToast(ServerI18n.t("dashToastCloseSessFailed"), false);
       } finally {
@@ -532,21 +297,21 @@
   }
 
   function startSessionPolling() {
+    if (_sessionPollTimer) return;
     refreshSessionBanner();
-    if (_sessionPollTimer) clearInterval(_sessionPollTimer);
     _sessionPollTimer = setInterval(refreshSessionBanner, 10000);
   }
 
   function stopSessionPolling() {
-    if (_sessionPollTimer) { clearInterval(_sessionPollTimer); _sessionPollTimer = null; }
-    _stopSessionTimer();
+    _nextSessionTicket();
+    clearInterval(_sessionPollTimer);
+    clearInterval(_sessionTileTimer);
+    _sessionPollTimer = _sessionTileTimer = null;
   }
 
   // ── 控制台的顯示層卡（設計稿 06 · K1）────────────────────────────
   //
-  // 全頁唯一的狀態顯示。兩個來源各說一件事，不合併成一個開關：
-  //   · /admin/broadcast/status → 顯示開著還是暫停（按鈕、色點、文字都跟它）
-  //   · /overlay_status → 有幾個顯示端連著（0 也照實寫出來）
+  // /overlay_status 同時回傳播放模式與顯示端數量。只有兩者都就緒才亮綠燈。
   // 字樣由 AdminOverlayControl.statusText / toggleKey 決定，與顯示層頁同一份。
   //
   // 狀態快取在 _cockpitState，畫面一律從它重畫：
@@ -567,30 +332,22 @@
     const pill = document.querySelector("[data-overlay-pill]");
     const st = _cockpitState;
     if (!pill || !st) return;
-    pill.classList.toggle("is-on", !!st.live);
-    pill.classList.toggle("is-off", !st.live);
+    const ready = st.live && st.count > 0;
+    pill.classList.toggle("is-on", !!ready);
+    pill.classList.toggle("is-off", !ready);
     const label = pill.querySelector("[data-overlay-pill-state]");
     if (label) {
-      const key = st.live ? "statusOn" : "statePaused";
+      const key = st.live == null ? "uiDisplayUnavailable" : !st.live ? "statePaused"
+        : st.count === 0 ? "uiDisplayDisconnected" : "statusOn";
       const text = ServerI18n.t(key);
       label.dataset.i18n = key;
       if (label.textContent !== text) label.textContent = text;
     }
   }
 
-  // 膠囊每一頁都在，卡片只在控制台；不在控制台時也要知道現在是不是暫停。
+  // 其他頁只有頂欄，進入時也用同一筆資料更新，不再從排版設定猜測播放狀態。
   async function refreshOverlayPill() {
-    if (!document.querySelector("[data-overlay-pill]")) return;
-    const rev = _cockpitRev;
-    try {
-      const r = await fetch("/admin/broadcast/status", { credentials: "same-origin" });
-      if (!r.ok) return;
-      const live = (await r.json()).mode === "live";
-      // 讀完內容才比對：等內容的這段時間裡也可能剛按了暫停。
-      if (rev !== _cockpitRev) return;
-      _cockpitState = { live, count: _cockpitState ? _cockpitState.count : 0 };
-      renderOverlayPill();
-    } catch (_) { /* 問不到就維持原樣 */ }
+    if (document.querySelector("[data-overlay-pill]")) await refreshDisplayState(false);
   }
 
   function renderCockpitOverlay() {
@@ -599,7 +356,7 @@
     const ctl = window.AdminOverlayControl;
     const st = _cockpitState;
     if (!card || !ctl || !st) return;
-    card.classList.toggle("is-on", st.live);
+    card.classList.toggle("is-on", st.live && st.count > 0);
     // 只在內容真的變了才寫入：每次寫 textContent 都是一次 DOM 變動，路由的
     // MutationObserver 會看到，沒有必要讓每次輪詢都驚動它。
     const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
@@ -608,64 +365,92 @@
     // data-i18n 一起換，切換語言時才不會跳回舊字。
     const toggle = card.querySelector('[data-cockpit-action="toggle"]');
     if (toggle) {
-      toggle.dataset.i18n = ctl.toggleKey(st.live);
+      toggle.disabled = st.live == null;
+      toggle.dataset.i18n = toggle.disabled ? "uiDisplayRetrying" : ctl.toggleKey(st.live);
       setText(toggle, ServerI18n.t(toggle.dataset.i18n));
-      toggle.dataset.next = st.live ? "standby" : "live";
+      toggle.dataset.next = toggle.disabled ? "" : st.live ? "standby" : "live";
     }
   }
 
   async function refreshCockpitOverlay() {
     const card = document.querySelector("[data-cockpit-overlay]");
     if (!card || card.offsetParent === null) return;
+    await refreshDisplayState();
+  }
+
+  let _displayRequest = 0;
+  async function refreshDisplayState(allowFallback = true) {
     const rev = _cockpitRev;
-    // null = 這次沒問到。問不到就沿用已知的值，不要把「不知道」畫成
-    // 「已暫停、0 個顯示端」。
+    const request = ++_displayRequest;
     let count = null;
-    let live = null;
+    let mode;
     try {
       const r = await fetch("/overlay_status", { credentials: "same-origin" });
-      if (r.ok) count = (await r.json()).overlay_count || 0;
+      if (r.ok) {
+        const data = await r.json();
+        if (Number.isInteger(data.overlay_count) && data.overlay_count >= 0) count = data.overlay_count;
+        mode = data.mode;
+      }
     } catch (_) {}
-    try {
-      const r = await fetch("/admin/broadcast/status", { credentials: "same-origin" });
-      if (r.ok) live = (await r.json()).mode === "live";
-    } catch (_) {}
-    const prev = _cockpitState;
-    if (!prev && live === null) return;
-    const fresh = live !== null && rev === _cockpitRev;
+    // 舊版或不完整的回應仍可單獨查詢播放模式。
+    if (allowFallback && mode !== "live" && mode !== "standby") {
+      try {
+        const r = await fetch("/admin/broadcast/status", { credentials: "same-origin" });
+        if (r.ok) mode = (await r.json()).mode;
+      } catch (_) {}
+    }
+    if (rev !== _cockpitRev || request !== _displayRequest) return;
+    const known = mode === "live" || mode === "standby";
     _cockpitState = {
-      live: fresh ? live : (prev ? prev.live : live),
-      count: count !== null ? count : (prev ? prev.count : 0),
+      live: known ? mode === "live" : _cockpitState?.live ?? null,
+      count: known ? count : count ?? _cockpitState?.count ?? null,
     };
     renderCockpitOverlay();
   }
 
   document.addEventListener("admin-overlay-state", (e) => {
     const d = (e && e.detail) || {};
+    if (d.session && d.session.id !== _sessionState?.id) {
+      _nextSessionTicket();
+      _renderSessionBanner(d.session);
+      refreshSessionBanner();
+    }
     _cockpitRev += 1;
     _cockpitState = {
-      live: !!d.live,
-      count: typeof d.count === "number" ? d.count : (_cockpitState ? _cockpitState.count : 0),
+      live: d.live ?? null,
+      count: d.count === undefined ? _cockpitState?.count ?? null : d.count,
     };
     renderCockpitOverlay();
   });
 
-  // admin-route-applied 不只在換頁時發：頁面上任何 DOM 變動都會觸發版面同步，
-  // 同步完又發一次。頁面上只要有每秒在走的數字（場次的「已進行」、系統頁的
-  // 運行時間），這個事件就每秒來一次——每次都去問狀態，等於每秒打一到兩支
-  // API。所以只在「進到這一頁」的那一次問；之後靠輪詢與狀態事件。
+  // 路由會在晚到的區塊掛載後重套。只有換頁、換面板或切回前景才重啟輪詢。
   let _lastAppliedRoute = null;
-  document.addEventListener("admin-route-applied", (e) => {
-    const route = e && e.detail && e.detail.route;
-    const entered = route !== _lastAppliedRoute;
+  function syncPolling(route) {
+    if (route === _lastAppliedRoute) return;
     _lastAppliedRoute = route;
+    stopSessionPolling();
+    clearInterval(_cockpitTimer);
+    _cockpitTimer = null;
+    if (!route) return;
     if (route !== "live" && route !== "dashboard") {
-      // 其他頁沒有卡片的輪詢，換頁時問一次。顯示層頁自己會輪詢並發事件。
-      if (entered && route !== "overlay") refreshOverlayPill();
+      if (route !== "overlay") refreshOverlayPill();
       return;
     }
-    renderCockpitOverlay(); // 從快取重畫，沒有變化時不動 DOM
-    if (entered) refreshCockpitOverlay();
+    bindCockpit();
+    refreshDashboardKpi();
+    if (document.getElementById("admin-session-banner")) startSessionPolling();
+    refreshCockpitOverlay();
+    _cockpitTimer = setInterval(refreshCockpitOverlay, 5000);
+  }
+
+  document.addEventListener("admin-panel-rendered", () => syncPolling(null));
+  document.addEventListener("admin-route-applied", (e) => {
+    syncPolling(document.hidden ? null : e.detail.route);
+    if (e.detail.route === "live" || e.detail.route === "dashboard") renderCockpitOverlay();
+  });
+  document.addEventListener("visibilitychange", () => {
+    const route = document.querySelector(".admin-dash-grid")?.dataset.activeRoute;
+    syncPolling(document.hidden ? null : route);
   });
 
   function bindCockpit() {
@@ -735,29 +520,12 @@
     window.AdminUtils.copyText(data.url);
   }
 
-  function startCockpitPolling() {
-    bindCockpit();
-    refreshCockpitOverlay();
-    if (_cockpitTimer) clearInterval(_cockpitTimer);
-    _cockpitTimer = setInterval(refreshCockpitOverlay, 5000);
-  }
-
-  function stopCockpitPolling() {
-    if (_cockpitTimer) { clearInterval(_cockpitTimer); _cockpitTimer = null; }
-  }
-
   window.AdminDashboard = {
-    refreshKpi: refreshDashboardKpi,
-    refreshSummary: refreshDashboardSummary,
     refreshSidebarBadges: refreshSidebarBadges,
-    populatePoll: populateDashboardPoll,
-    populateWidgets: populateDashboardWidgets,
     refreshSessionBanner,
     startSessionPolling,
     stopSessionPolling,
     refreshCockpitOverlay,
     renderCockpitOverlay,
-    startCockpitPolling,
-    stopCockpitPolling,
   };
 })();

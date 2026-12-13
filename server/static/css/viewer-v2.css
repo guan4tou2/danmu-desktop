@@ -75,8 +75,6 @@
   height: 8px;
   border-radius: 50%;
   background: var(--color-error-light);
-  box-shadow: 0 0 8px var(--color-error-light);
-  animation: hud-pulse 2s ease-in-out infinite;
 }
 
 
@@ -371,8 +369,6 @@ body.viewer-body-v2.is-dark{
 .viewer-conn-chip-dot.connection-dot--connected,
 .viewer-conn-chip-dot.connection-dot--live{
   background: var(--color-primary);
-  box-shadow: 0 0 6px var(--color-primary);
-  animation: viewer-conn-pulse 2s ease-in-out infinite;
 }
 
 .viewer-conn-chip-dot.connection-dot--connecting{
@@ -399,16 +395,7 @@ body.viewer-body-v2.is-dark{
     gap: var(--space-1);
   }}
 
-@keyframes viewer-conn-pulse {
-  0%, 100%{ opacity: 1; transform: scale(1); }
-  50%{ opacity: 0.65; transform: scale(0.88); }}/* 2026-07-07 UIUX polish E4: connection dot pulse had no reduced-motion
- * fallback (every other animation in this file does). */
-
-@media (prefers-reduced-motion: reduce) {
-  .viewer-conn-chip-dot.connection-dot--connected,
-  .viewer-conn-chip-dot.connection-dot--live{
-    animation: none;
-  }}/* Viewer Fire/Poll tabs + pane switcher. */
+/* Viewer Fire/Poll tabs + pane switcher. */
 
 .viewer-tabbar{
   display: flex;
@@ -477,7 +464,10 @@ body.viewer-body-v2.is-dark{
   display: none !important;
 }/* Poll pane */
 
+#viewerPollPane { overflow-y: auto; }
+
 .viewer-poll-card{
+  overflow-wrap: anywhere;
   margin: var(--space-5) var(--space-6) var(--space-6);
   padding: var(--space-4);
   border: 1px solid rgba(125, 211, 252, 0.25);
@@ -486,13 +476,10 @@ body.viewer-body-v2.is-dark{
   box-shadow: 0 8px 24px rgba(2, 6, 23, 0.08);
 }
 
-.viewer-poll-kicker{
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 1.4px;
+.viewer-poll-status{
+  font-size: var(--text-footnote);
   color: var(--color-text-secondary);
-  text-transform: uppercase;
-  margin-bottom: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .viewer-poll-question{
@@ -516,6 +503,8 @@ body.viewer-body-v2.is-dark{
 }
 
 .viewer-poll-option{
+  min-height: 44px;
+  overflow-wrap: anywhere;
   width: 100%;
   border: 1px solid var(--hud-line);
   border-radius: var(--radius-md);
@@ -621,46 +610,27 @@ body.viewer-body-v2.is-dark{
  *
  * 預覽台本來就該長得像 overlay——overlay 疊在別人畫面上，永遠是深色圖層。
  * 所以這裡不再分主題：兩邊共用同一座深色舞台，色票對比＝真實上場對比。
- * 底下的 kicker / speed / nick / text-shadow 也一併去掉淺色臂（見下）。 */
+ * 底下的 nick / text-shadow 也一併去掉淺色臂（見下）。 */
 
 .viewer-preview{
   position: relative;
   overflow: hidden;
   min-height: 72px;
   padding: var(--space-4) var(--space-3);
-  margin-bottom: 1rem;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card, 14px);
   background: var(--viewer-stage-bg);
   border: 1px solid var(--hud-line);
   color: var(--viewer-stage-ink);
   box-shadow: none;
-}/* 掃描線疊層——舞台兩主題同底，所以只留一條白色掃描線。 */
+}
 
-/* 舞台上的說明文字：深底常駐，所以沒有淺色臂。
- * 2026-07-29：原本 slate-400 @ 0.7 在深底上只有 4.05:1（11px 正文需 4.5），
- * 深色主題也是不合格的擦邊球——提到 0.86 一次補到 5.4:1，兩個主題同時受益。 */
-
-.viewer-preview-kicker{
-  position: absolute;
-  top: 6px;
-  left: 10px;
-  right: 10px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  color: rgba(148, 163, 184, 0.86);
-  letter-spacing: 1.4px;
-}/* 2026-05-16 marquee preview (design v3-r8): preview text actually
+/* 2026-05-16 marquee preview (design v3-r8): preview text actually
    scrolls right→left so viewers see the speed change live. Duration
    = max(2, 8 / speed)s, set as a CSS variable by main.js whenever the
    speed slider moves. The row has a fixed height (font-size + line)
    so the scrolling text never collapses the panel. */
 
 .viewer-preview-row{
-  margin-top: var(--space-2);
   position: relative;
   overflow: hidden;
   height: calc(var(--viewer-preview-font-size, 32px) * 1.4);
@@ -681,7 +651,9 @@ body.viewer-body-v2.is-dark{
   gap: var(--space-2);
   font-weight: 600;
   white-space: nowrap;
+  /* 初次進場就能讀到範例，之後仍按設定的速度循環。 */
   animation: dm-preview-scroll var(--viewer-preview-duration, 8s) linear infinite;
+  animation-delay: calc(var(--viewer-preview-duration, 8s) * -0.45);
 }
 
 @keyframes dm-preview-scroll {/* 0% — track sits one container-width to the right of its origin, so
@@ -1029,6 +1001,9 @@ body.viewer-body-v2.is-dark{
    sits outside .viewer-body and stays full-width. */
 
 .viewer-fire-content{
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   max-width: 560px;
   margin: 0 auto;
 }
@@ -1088,7 +1063,7 @@ body.viewer-body-v2.is-dark{
 .viewer-sendbar{
   flex: 0 0 auto;
   position: relative;
-  padding: 0.625rem 1.25rem 0.75rem;
+  padding: var(--space-3) var(--space-5);
   border-top: 1px solid var(--hud-line);
   background: var(--color-bg-base);
 }
@@ -1097,7 +1072,7 @@ body.viewer-body-v2.is-dark{
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
   border-radius: var(--radius-pill);
   border: 1px solid var(--hud-line);
   background: var(--color-bg-elevated); /* lightBg2 in light theme */
@@ -1114,35 +1089,32 @@ body.viewer-body-v2.is-dark{
   transform: translateX(-50%);
   z-index: 10;
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-pill);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: var(--text-caption);
-  font-weight: 700;
-  letter-spacing: 1px;
-  white-space: nowrap;
+  border-radius: var(--radius-lg);
+  font-family: var(--font-ui);
+  font-size: var(--text-footnote);
+  font-weight: 600;
+  width: max-content;
+  max-width: calc(100% - var(--space-6));
+  overflow-wrap: anywhere;
+  text-align: center;
   pointer-events: none;
   animation: viewer-banner-in 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .viewer-sendbar-banner[hidden]{ display: none; }
 .viewer-sendbar-banner.is-sent{
-  background: var(--color-success-bright);
-  color: #001428;
-  box-shadow: 0 4px 20px rgba(132, 225, 0, 0.4);
+  background: var(--color-bg-elevated);
+  color: var(--viewer-ink-success);
+  border: 1px solid var(--color-success);
 }
 .viewer-sendbar-banner.is-blocked{
-  background: #ff4d4f;
-  color: var(--color-white);
-  box-shadow: 0 4px 20px rgba(255, 77, 79, 0.4);
+  background: var(--color-bg-elevated);
+  color: var(--viewer-ink-error);
+  border: 1px solid var(--viewer-ink-error);
 }
 .viewer-sendbar-banner.is-queued {
   background: var(--color-bg-elevated);
   color: var(--color-ink-warning);
   border: 1px solid var(--color-warning);
-  box-shadow: none;
-  width: max-content;
-  max-width: calc(100% - var(--space-4));
-  white-space: normal;
-  text-align: center;
 }
 
 .viewer-screen-chip.is-online[data-display-mode="standby"] {
@@ -1260,11 +1232,9 @@ body.viewer-body-v2.is-dark .viewer-reconnected-toast{
   background: var(--color-primary);
   color: var(--btn-text-on-primary);
   cursor: pointer;
-}/* 2026-07-29：同上，離線態的紅色改走 --viewer-ink-error。
-   淺色 2.72 → 5.38、深色 4.90（原本規則根本沒生效時是 4.14）。 */
+}
 
 .viewer-fire-btn[data-state="offline"]{
-  background: rgba(255, 77, 79, 0.08);
   color: var(--viewer-ink-error);
 }
 
@@ -1284,14 +1254,21 @@ body.viewer-body-v2.is-dark .viewer-reconnected-toast{
 .viewer-sendbar-meta{
   display: flex;
   justify-content: space-between;
+  gap: var(--space-2);
   margin-top: var(--space-1);
   padding: 0 var(--space-1);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;   /* 字數跳動時位數不要抖 */
   color: var(--color-text-secondary);
-  letter-spacing: 1px;
 }
+.viewer-sendbar-meta__count { flex-shrink: 0; margin-left: auto; }
+.viewer-sendbar-meta__who [data-sendbar-nick] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-sendbar-nicklink { flex-shrink: 0; }
 
 .viewer-sendbar-meta__count.is-near{
   color: var(--color-warning);
@@ -1399,6 +1376,8 @@ body.viewer-body-v2.is-dark .viewer-reconnected-toast{
   display: flex; align-items: center; justify-content: center;
   pointer-events: none;
   z-index: 100;
+  overflow-y: auto;
+  align-items: flex-start;
 }
 body[data-viewer-state] .viewer-state-root{ pointer-events: auto; }
 body[data-viewer-state] .viewer-page-shell{ display: none; }
@@ -1408,64 +1387,22 @@ body[data-viewer-state]{
 }
 
 .viewer-state{
-  position: relative;
-  width: 100%; max-width: 480px;
-  margin: 0 auto;
-  padding: var(--space-8) 28px 40px;
-  display: flex; flex-direction: column; align-items: center;
+  width: 100%;
+  max-width: 480px;
+  margin: auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  font-family: var(--font-sans);
+  overflow-wrap: anywhere;
+  font-family: var(--font-ui);
   color: var(--color-text-bright);
-}/* 2026-07-29 雙主題：禁言／限流畫面的警示紅、警示黃原本硬寫深色臂的
- * red-400 / amber-400，在淺色主題（頁面 slate-50）上文字 2.64:1、圖示 2.50:1、
- * 限流 kicker 1.60:1。改吃 --viewer-ink-error / --viewer-ink-warning：
- * 深色臂就是原本那兩個值（零視覺變化），淺色臂各深一階才過 AA。 *//* Banned variant */
-
-.viewer-state-frame{
-  position: absolute; inset: 12px;
-  border: 1px solid color-mix(in srgb, var(--color-error-light) 40%, transparent);
-  border-radius: var(--radius-md);
-  pointer-events: none;
 }
-.viewer-state-corner{
-  position: absolute;
-  width: 16px; height: 16px;
-  border-color: var(--viewer-ink-error);
-  border-style: solid;
-  border-width: 0;
-  pointer-events: none;
-}
-.viewer-state-corner--tl{ top: 12px; left: 12px; border-top-width: 2px; border-left-width: 2px; }
-.viewer-state-corner--tr{ top: 12px; right: 12px; border-top-width: 2px; border-right-width: 2px; }
-.viewer-state-corner--bl{ bottom: 12px; left: 12px; border-bottom-width: 2px; border-left-width: 2px; }
-.viewer-state-corner--br{ bottom: 12px; right: 12px; border-bottom-width: 2px; border-right-width: 2px; }
-
-.viewer-state-banned-icon{
-  position: relative;
-  width: 110px; height: 110px;
-  margin: var(--space-6) 0;
-  border-radius: 50%;
-  border: 3px solid var(--viewer-ink-error);
-  background: color-mix(in srgb, var(--color-error-light) 6%, transparent);
-  display: flex; align-items: center; justify-content: center;
-  color: var(--viewer-ink-error);
-  font-size: 56px; font-weight: 700;
-  box-shadow: 0 0 32px color-mix(in srgb, var(--color-error-light) 20%, transparent);
-}
-.viewer-state-banned-icon .slash{
-  position: absolute; left: 50%; top: 50%;
-  width: 70%; height: 4px;
-  background: var(--viewer-ink-error);
-  transform: translate(-50%, -50%) rotate(-45deg);
-  border-radius: var(--radius-2xs);
-}
-
-.viewer-state-kicker{
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 2.5px;
-  color: var(--viewer-ink-error);
-  margin-bottom: var(--space-2);
-}
+.viewer-state--banned .viewer-state-title { color: var(--viewer-ink-error); }
+.viewer-state-info .k { flex-shrink: 0; }
+.viewer-state-info .v { text-align: end; }
+.viewer-state-title[tabindex="-1"]:focus { outline: none; }
 .viewer-state-title{
   margin: 0; font-size: var(--text-title2); font-weight: 600;
   letter-spacing: 0.5px;
@@ -1505,37 +1442,6 @@ body[data-viewer-state]{
   max-width: 380px;
   text-align: left;
 }
-.viewer-state-tip .kicker{
-  display: block;
-  color: var(--viewer-ink-accent);
-  font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 1.5px;
-  margin-bottom: var(--space-1);
-}/* Thank-you variant */
-
-.viewer-state-thanks-icon{
-  position: relative;
-  width: 96px; height: 96px;
-  margin-top: 40px;
-  margin-bottom: var(--space-4);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
-  border: 2px solid var(--color-primary);
-  display: flex; align-items: center; justify-content: center;
-  color: var(--color-primary);
-  font-size: 48px;
-  box-shadow: 0 0 40px color-mix(in srgb, var(--color-primary) 35%, transparent), inset 0 0 24px color-mix(in srgb, var(--color-primary) 14%, transparent);
-}
-.viewer-state-thanks-icon .ring{
-  position: absolute; border-radius: 50%;
-  pointer-events: none;
-}
-.viewer-state-thanks-icon .ring-1{
-  inset: -10px; border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
-}
-.viewer-state-thanks-icon .ring-2{
-  inset: -22px; border: 1px solid color-mix(in srgb, var(--color-primary) 14%, transparent);
-}
-
 .viewer-state-recap{
   width: 100%; max-width: 380px;
   margin-top: var(--space-4); padding: var(--space-4);
@@ -1543,11 +1449,6 @@ body[data-viewer-state]{
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   text-align: left;
-}
-.viewer-state-recap .kicker{
-  font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 1.2px;
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-1);
 }
 .viewer-state-recap .question{
   font-size: var(--text-footnote); font-weight: 600; line-height: 1.5;
@@ -1576,22 +1477,8 @@ body[data-viewer-state]{
   font-family: var(--font-mono); font-size: var(--text-caption);
   color: var(--color-text-muted);
 }
-.viewer-state-recap .meta{
-  margin-top: var(--space-2);
-  font-family: var(--font-mono); font-size: var(--text-caption);
-  line-height: 1.7; letter-spacing: 0.3px;
-  color: var(--color-text-muted);
-}
-.viewer-state-recap .meta .dot{
-  display: inline-block;
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--color-text-muted);
-  margin-right: var(--space-1);
-}
-.viewer-state-recap .meta .dot.is-good{ background: #86efac; box-shadow: 0 0 4px #86efac; }
-
 .viewer-state-action{
+  min-height: 44px;
   margin-top: var(--space-4);
   width: 100%; max-width: 380px;
   padding: var(--space-3);
@@ -1615,15 +1502,6 @@ body[data-viewer-state]{
  * **就是** amber-400（深色零變化），淺色臂 amber-600 過 AA。
  * 底色填滿的按鈕例外——它自己就是亮底，維持 amber-400 + 近黑字。 */
 
-.viewer-state-ratelimit-icon{
-  border-color: var(--viewer-ink-warning);
-  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
-  color: var(--viewer-ink-warning);
-  box-shadow: 0 0 40px color-mix(in srgb, var(--color-warning) 30%, transparent), inset 0 0 24px color-mix(in srgb, var(--color-warning) 14%, transparent);
-}
-.viewer-state-kicker--warn{
-  color: var(--viewer-ink-warning);
-}
 .viewer-state-action--warn{
   background: var(--color-warning);
   color: #111827;
@@ -1973,12 +1851,25 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
   flex: 0 0 auto;
 }
 
+.viewer-screen-chip .viewer-screen-chip-dot {
+  animation: none;
+  box-shadow: none;
+}
 .viewer-screen-chip.is-online .viewer-screen-chip-dot { background: var(--color-success); }
+.viewer-screen-chip.is-online[data-display-mode="standby"] .viewer-screen-chip-dot {
+  background: currentColor;
+}
 
-@media (max-width: 339px) {
-  /* 極窄螢幕（<340）才收成色點，文字讓位給字標 */
-  .viewer-screen-chip-value { display: none; }
-  .viewer-screen-chip { padding: 0 var(--space-2); }
+/* 窄螢幕仍保留文字狀態，不讓使用者只靠顏色判讀。 */
+@media (max-width: 419px) {
+  .viewer-topbar { gap: var(--space-2); padding-inline: var(--space-4); }
+  .viewer-topbar-wordmark { max-width: 100%; object-fit: contain; object-position: left; }
+  .viewer-screen-chip { padding-inline: var(--space-2); gap: var(--space-1); }
+}
+@media (max-width: 359px) {
+  .viewer-topbar-subtitle { display: none; }
+  .viewer-nameask { padding: var(--space-3); gap: var(--space-2); }
+  .viewer-nameask-head { gap: var(--space-2); }
 }
 
 /* ── 分頁分段控制（有投票才浮出）────────────────────────────────────── */
@@ -2001,6 +1892,7 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
   justify-content: center;
   padding: 0 var(--space-5);
   text-align: center;
+  line-height: 1.4;
   /* 舞台是恆定深底，這行字不能吃主題的次要文字色（淺色臂會變深底深字）。 */
   color: var(--viewer-stage-ink);
   opacity: 0.72;
@@ -2074,6 +1966,9 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
 }
 
 .viewer-nameask-copy { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 419px) {
+  .viewer-nameask-avatar { display: none; }
+}
 .viewer-nameask-title { font-size: var(--text-subhead); font-weight: 600; }
 
 .viewer-nameask-body {
@@ -2260,9 +2155,22 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
 }
 
 .viewer-quickbar-more {
-  /* 「更多」是字不是 emoji，跟著次要文字走 */
+  width: auto;
+  min-width: 44px;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
   font-size: var(--text-footnote);
   color: var(--color-text-secondary);
+}
+
+@media (max-width: 419px) {
+  .viewer-sendbar { padding-inline: var(--space-4); }
+  .viewer-quickbar { gap: var(--space-1); }
+}
+
+@media (max-width: 359px) {
+  /* 留給「更多」及其翻譯足夠位置，避免按鈕只露出一半。 */
+  .viewer-quickbar-item:nth-child(5) { display: none; }
 }
 
 /* ── 送出列（設計稿 05：48px 輸入框 ＋ 48px 圓形送出鍵）──────────── */
@@ -2288,6 +2196,7 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
 /* 手機只留箭頭；桌面（≥768）依設計稿 D1 改成帶字的 pill「發送」 */
 .viewer-fire-btn-text { display: none; }
 .viewer-fire-btn-arrow { display: inline-flex; font-size: var(--text-body); }
+.viewer-fire-btn-arrow.hidden { display: none; }
 .viewer-fire-btn-count { display: none; }
 
 .viewer-fire-btn.is-cooldown .viewer-fire-btn-arrow,
@@ -2545,6 +2454,8 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
 .viewer-sheet-more { border-top: 1px solid var(--hud-line); padding-top: var(--space-4); }
 
 .viewer-sheet-more-summary {
+  min-height: 44px;
+  align-content: center;
   cursor: pointer;
   text-align: center;
   font-size: var(--text-footnote);
@@ -2740,22 +2651,23 @@ body.viewer-body-v2 #toast-container {
   .viewer-sendbar { padding-inline: var(--space-6); }
 }
 
-/* ── 焦點環的最後一道防線（2026-09-08）─────────────────────────────────
- *
- * 設計稿 17：「每個可互動元件有可見焦點」。`shared/tokens.css` 有一條全站的
- * `:focus-visible { outline: 2px solid var(--focus) }`，但這個檔案裡有五處
- * `outline: none`（送出框、暱稱框、下拉、兩種滑桿）把它壓掉了——那些
- * `outline: none` 本意是拿掉瀏覽器預設的醜框，卻連 `:focus-visible` 一起殺。
- *
- * 實測：按 Tab 走到送出框時 outline / border / box-shadow **全部是 none**，
- * 鍵盤使用者完全看不到自己在哪。（用 `.focus()` 測不出來——那不觸發
- * `:focus-visible`，這也是為什麼它一直沒被發現。）
- *
- * 放在檔尾、選擇器帶元素型別以提高權重，好蓋過上面那些規則。這樣寫也涵蓋
- * 之後新增的 `outline: none` —— 逐條去改容易漏掉一兩個，而漏掉的那個
- * 畫面上看起來完全正常。
- */
-input.viewer-sendbar-input:focus-visible,
+/* 短視窗保留樣式入口，內容仍由 .viewer-body 捲動。 */
+@media (max-width: 767px) and (max-height: 620px) {
+  .viewer-topbar-subtitle { display: none; }
+  .viewer-body { padding-block: var(--space-2); }
+  .viewer-fire-content { gap: var(--space-2); }
+  .viewer-preview { min-height: 64px; padding-block: var(--space-2); }
+  .viewer-style-row { min-height: 44px; }
+  .viewer-nameask { padding: var(--space-3); gap: var(--space-2); }
+}
+
+/* 訊息輸入框與送出鍵共用膠囊外框，鍵盤移到按鈕時保留按鈕本身的焦點環。 */
+.viewer-sendbar-pill:has(.viewer-sendbar-input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
 input.viewer-nick-input:focus-visible,
 select.viewer-select:focus-visible,
 input.viewer-range:focus-visible,

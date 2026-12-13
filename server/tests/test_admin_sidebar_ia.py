@@ -851,14 +851,7 @@ def test_admin_routes_system_lists_every_system_tab_section(admin_js: str, tabs_
     assert referenced and referenced <= owned, sorted(referenced - owned)
 
 
-# ─── admin-display.js viewer-config visibility gate ─────────────────────────
-#
-# Reviewer P1 on b7cbc55: the visibility gate `route === "viewer-config"`
-# never fired because `_routeAliases["viewer-config"]` resolves to
-# `nav: "appearance"`, so dataset.activeRoute is "appearance" with
-# activeLeaf="viewer-config". Phase A's new top-level `viewer` route also
-# needs to render these panels but has activeLeaf="viewer". The fix is to
-# accept either: route in {viewer-config, viewer} OR leaf === viewer-config.
+# ─── 彈幕樣式與顯示層的可見性 ───
 
 
 @pytest.fixture(scope="module")
@@ -879,11 +872,10 @@ def test_style_page_visibility_is_owned_by_the_router(admin_display_js: str):
     assert "viewerConfigTab" not in admin_display_js
     assert "function _syncBar" not in admin_display_js
     assert not re.search(r'className\s*=\s*"admin-tabstrip', admin_display_js)
-    sync = re.search(r"function syncVisibility\(\)\s*\{[\s\S]*?\n  \}", admin_display_js)
-    assert sync, "syncVisibility body not found"
-    body = sync.group(0)
-    assert ".style.display" not in body, "可見性由 router 決定，模組不寫 display"
-    assert "_viewerEntered" in body, "進入彈幕樣式頁的工作必須是邊緣觸發"
+    mount = re.search(r"function mount\(route\)\s*\{[\s\S]*?\n  \}", admin_display_js)
+    assert mount, "找不到顯示設定的路由掛載函式"
+    assert ".style.display" not in mount.group(0), "可見性由 router 決定，模組不寫 display"
+    assert '"admin-route-mount"' in admin_display_js
     assert 'const LAYOUT_ID = "sec-overlay-layout"' in admin_display_js
     assert 'const PAGE_ID = "sec-viewer-config-defaults"' in admin_display_js
 

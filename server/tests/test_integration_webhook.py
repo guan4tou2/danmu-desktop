@@ -203,9 +203,8 @@ def test_incoming_webhook_holds_messages_that_hit_a_review_rule(client):
     assert body["queue_id"] in [item["id"] for item in mod_queue.snapshot()["pending"]]
 
 
-def test_incoming_webhook_is_not_lost_when_the_review_queue_fails(client, monkeypatch):
-    """Same choice as /fire: a broken queue lets the message through rather
-    than answering 500 and dropping it."""
+def test_incoming_webhook_does_not_bypass_a_failed_review_queue(client, monkeypatch):
+    """An unavailable review queue must not publish unreviewed content."""
     from server.services.mod_queue import mod_queue
 
     def broken(*_args, **_kwargs):
@@ -218,8 +217,8 @@ def test_incoming_webhook_is_not_lost_when_the_review_queue_fails(client, monkey
 
     resp = _send(client, hook_id, secret, "free giveaway here")
 
-    assert resp.status_code == 200, resp.data
-    assert [m for m in ws_queue.dequeue_all() if m.get("text") == "free giveaway here"]
+    assert resp.status_code == 503, resp.data
+    assert not [m for m in ws_queue.dequeue_all() if m.get("text") == "free giveaway here"]
 
 
 def test_incoming_webhook_held_for_review_is_never_also_shown(client, monkeypatch):
@@ -296,11 +295,11 @@ def test_a_held_message_counts_once_it_is_approved_and_sent(client, monkeypatch)
         assert held.status_code == 202, held.data
         return held.get_json()["queue_id"]
 
-    def approve(queue_id):
+    def approve(queue_id, expected=200):
         approved = client.post(
             "/admin/modqueue/approve", json={"id": queue_id}, headers={"X-CSRF-Token": token}
         )
-        assert approved.status_code == 200, approved.data
+        assert approved.status_code == expected, approved.data
 
     first = hold("giveaway one")
     assert session_service.get_message_count() == 0  # held: not accepted yet
@@ -310,7 +309,10 @@ def test_a_held_message_counts_once_it_is_approved_and_sent(client, monkeypatch)
     second = hold("giveaway two")
     dropped = {"status": "dropped", "reason": "full"}
     monkeypatch.setattr(messaging, "forward_to_ws_server", lambda *_a, **_k: dropped)
-    approve(second)
+    approve(second, expected=503)
+    from server.services.mod_queue import mod_queue
+
+    assert second in [item["id"] for item in mod_queue.snapshot()["pending"]]
     assert session_service.get_message_count() == 1
 
 

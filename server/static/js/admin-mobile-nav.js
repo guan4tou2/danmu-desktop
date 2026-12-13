@@ -86,7 +86,6 @@
   };
 
   let _overflowOpen = false;
-  let _pendingCount = 0;
 
   function _template() {
     return `
@@ -97,8 +96,8 @@
             <button type="button" class="admin-mobile-nav__o-row" data-mn-route="${it.route}">
               <span class="admin-mobile-nav__o-icon">${it.icon}</span>
               <span class="admin-mobile-nav__o-txt">
-                <span class="admin-mobile-nav__o-label">${it.labelKey ? ServerI18n.t(it.labelKey) : it.label}</span>
-                <span class="admin-mobile-nav__o-desc">${it.descKey ? ServerI18n.t(it.descKey) : (it.desc || "")}</span>
+                <span class="admin-mobile-nav__o-label" data-i18n="${it.labelKey}">${ServerI18n.t(it.labelKey)}</span>
+                <span class="admin-mobile-nav__o-desc" ${it.descKey ? `data-i18n="${it.descKey}"` : ""}>${it.descKey ? ServerI18n.t(it.descKey) : ""}</span>
               </span>
               <span class="admin-mobile-nav__o-chev">›</span>
             </button>`).join("")}
@@ -108,7 +107,7 @@
           <button type="button" class="admin-mobile-nav__o-row admin-mobile-nav__o-logout" data-mn-logout>
             <span class="admin-mobile-nav__o-icon">⏻</span>
             <span class="admin-mobile-nav__o-txt">
-              <span class="admin-mobile-nav__o-label">${ServerI18n.t("logout")}</span>
+              <span class="admin-mobile-nav__o-label" data-i18n="logout">${ServerI18n.t("logout")}</span>
             </span>
           </button>
         </div>
@@ -116,7 +115,7 @@
           ${TABS.map((t) => `
             <button type="button" class="admin-mobile-nav__tab" data-mn-tab="${t.id}" data-mn-route="${t.route || ""}" ${t.id === "more" ? 'aria-expanded="false" aria-controls="admin-mobile-more-menu"' : 'aria-current="false"'}>
               <span class="admin-mobile-nav__icon">${t.icon}</span>
-              <span class="admin-mobile-nav__label">${t.labelKey ? ServerI18n.t(t.labelKey) : t.label}</span>
+              <span class="admin-mobile-nav__label" ${t.labelKey ? `data-i18n="${t.labelKey}"` : ""}>${t.labelKey ? ServerI18n.t(t.labelKey) : t.label}</span>
               ${t.badgeKey ? `<span class="admin-mobile-nav__badge" data-mn-badge="${t.badgeKey}" hidden>0</span>` : ""}
               <span class="admin-mobile-nav__active-line"></span>
             </button>`).join("")}
@@ -188,30 +187,6 @@
     }
   }
 
-  // Badge polling — moderation tab shows the modqueue pending count.
-  // 只有底部導覽真的顯示時（手機寬度）才需要這個數字；桌面寬度下它是
-  // display:none，分頁藏到背景時也沒有人在看——兩種情況都不打。
-  function _badgeNeeded() {
-    if (document.hidden) return false;
-    const nav = document.getElementById(NAV_ID);
-    return !!nav && window.getComputedStyle(nav).display !== "none";
-  }
-
-  async function _pollBadge() {
-    if (!_badgeNeeded()) return;
-    try {
-      const r = await fetch("/admin/modqueue/list", { credentials: "same-origin" });
-      if (!r.ok) return;
-      const j = await r.json();
-      const n = Array.isArray(j.pending) ? j.pending.length : 0;
-      _pendingCount = n;
-      const el = document.querySelector("[data-mn-badge='pending']");
-      if (!el) return;
-      el.textContent = String(n);
-      el.hidden = !(n > 0);
-    } catch (_) { /* silent */ }
-  }
-
   // 2026-05-18: keyboard interplay — hide bottom nav when an input/textarea
   // is focused on mobile. CSS handles modern browsers via :has(); this is
   // the fallback for older WebKit (iOS <= 16). Toggles a body class that
@@ -243,11 +218,6 @@
     document.addEventListener("click", _onClick);
     window.addEventListener("hashchange", () => { _setOverflow(false); _syncActive(); });
     _syncActive();
-    _pollBadge();
-    setInterval(_pollBadge, 8000);
-    // 回到前景、或視窗縮到手機寬度時補抓一次，不必等下一輪。
-    document.addEventListener("visibilitychange", _pollBadge);
-    window.matchMedia?.("(max-width: 768px)")?.addEventListener?.("change", _pollBadge);
     _bindKeyboardHide();
   }
 

@@ -120,6 +120,18 @@
     }
 
     // Render screen chips from #screen-select options.
+    var sync = document.getElementById("sync-multi-display-checkbox");
+    function updateScreens() {
+      Array.from(screenRow.children).forEach(function (chip, index) {
+        var opt = screenSelect.options[index];
+        if (!opt) return;
+        chip.dataset.id = opt.dataset.displayId;
+        var selected = sync && sync.checked ? !opt.dataset.excluded : screenSelect.selectedIndex === index;
+        chip.disabled = screenSelect.disabled;
+        chip.classList.toggle("is-active", selected);
+        chip.setAttribute("aria-pressed", String(selected));
+      });
+    }
     function renderScreens() {
       if (!screenRow || !screenSelect) return;
       var opts = Array.prototype.slice.call(screenSelect.options);
@@ -133,7 +145,6 @@
         var chip = document.createElement("button");
         chip.type = "button";
         chip.className = "client-screen-chip";
-        if (opt.selected) chip.classList.add("is-active");
         var title = opt.textContent || opt.value || "Screen";
         // Split "主螢幕 · 2560×1600" style labels into name + meta if " · " present
         var parts = title.split(/\s·\s/);
@@ -151,10 +162,10 @@
         chip.addEventListener("click", function () {
           screenSelect.value = opt.value;
           screenSelect.dispatchEvent(new Event("change", { bubbles: true }));
-          renderScreens();
         });
         screenRow.appendChild(chip);
       });
+      updateScreens();
       if (opts.length === 0 && screenCount) {
         screenCount.textContent = (typeof i18n !== "undefined")
           ? i18n.t("overlayScreenDetecting")
@@ -162,23 +173,15 @@
       }
     }
 
-    // Screen list is populated async by the renderer (IPC→detectScreens).
-    // Poll until we see options, then observe changes.
-    var tries = 0;
-    var poll = setInterval(function () {
-      if (!screenSelect) { clearInterval(poll); return; }
-      if (screenSelect.options.length > 0) {
-        clearInterval(poll);
-        renderScreens();
-        if (typeof MutationObserver !== "undefined") {
-          var smo = new MutationObserver(renderScreens);
-          smo.observe(screenSelect, { childList: true, subtree: true });
-          screenSelect.addEventListener("change", renderScreens);
-        }
-      } else if (++tries > 60) {
-        clearInterval(poll);
-      }
-    }, 250);
+    // Replace buttons only when the display list changes. Changing the
+    // selection preserves keyboard focus and does not rebuild the row.
+    if (screenSelect && screenRow) {
+      renderScreens();
+      new MutationObserver(renderScreens).observe(screenSelect, { childList: true, subtree: true });
+      new MutationObserver(updateScreens).observe(screenSelect, { attributeFilter: ["disabled"] });
+      screenSelect.addEventListener("change", updateScreens);
+      if (sync) sync.addEventListener("change", updateScreens);
+    }
 
     // Secondary action buttons
     document.querySelectorAll("[data-client-overlay-action]").forEach(function (b) {

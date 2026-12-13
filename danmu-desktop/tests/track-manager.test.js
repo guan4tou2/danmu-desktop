@@ -3,8 +3,7 @@
  * We import initTrackManager and call it in a jsdom environment.
  */
 
-const { initTrackManager } = require("../renderer-modules/track-manager");
-const store = require("../renderer-modules/store");
+const { initTrackManager, clearDanmu } = require("../renderer-modules/track-manager");
 
 // Helper: reset track state before each test
 function setup(screenW = 1920, screenH = 1080) {
@@ -22,7 +21,6 @@ function setup(screenW = 1920, screenH = 1080) {
   document.body.id = "danmubody";
 
   initTrackManager();
-  store.set("tracks", []); // always start clean
 }
 
 describe("findAvailableTrack", () => {
@@ -33,179 +31,63 @@ describe("findAvailableTrack", () => {
   const DANMU_W = 200;
   const SPEED = 5;
 
-  // -----------------------------------------------------------------------
-  // 1. Basic track selection
-  // -----------------------------------------------------------------------
-  test("returns an object with top and trackIndex", () => {
-    const result = window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-    expect(result).toHaveProperty("top");
-    expect(result).toHaveProperty("trackIndex");
-    expect(typeof result.top).toBe("number");
-    expect(typeof result.trackIndex).toBe("number");
-  });
+  const reserve = (speed = SPEED) => window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, speed);
 
-  test("top is within the display area", () => {
-    const { top } = window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-    expect(top).toBeGreaterThanOrEqual(0);
-    expect(top).toBeLessThanOrEqual(1080 - DANMU_H); // screen height minus danmu height
-  });
+  afterEach(() => jest.restoreAllMocks());
 
-  test("trackIndex is within [0, maxTracks)", () => {
-    const { trackIndex } = window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-    expect(trackIndex).toBeGreaterThanOrEqual(0);
-    expect(trackIndex).toBeLessThan(store.get("trackSettings").maxTracks);
-  });
-
-  // -----------------------------------------------------------------------
-  // 2. Collision detection — picks an empty track when one is available
-  // -----------------------------------------------------------------------
-  test("selects a different track when track 0 is occupied", () => {
-    // Occupy track 0 with a very long-lasting danmu
-    const tracks = store.get("tracks");
-    tracks.push({
-      trackIndex: 0,
-      startTime: Date.now(),
-      endTime: Date.now() + 20000,
-      duration: 20000,
-      width: DANMU_W,
-    });
-    store.set("tracks", tracks);
-
-    // With 10 tracks available, should pick track >= 1
-    const results = new Set();
-    for (let i = 0; i < 20; i++) {
-      const r = window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-      results.add(r.trackIndex);
+  test("default settings fill ten lanes in order before waiting", () => {
+    jest.spyOn(Date, "now").mockReturnValue(1000);
+    for (let i = 0; i < 10; i++) {
+      const slot = reserve();
+      expect(slot).toMatchObject({ trackIndex: i, delay: 0 });
+      expect(slot.top).toBeGreaterThanOrEqual(0);
+      expect(slot.top).toBeLessThanOrEqual(1080 - DANMU_H);
     }
-    // Track 0 should not appear
-    expect(results.has(0)).toBe(false);
+    expect(reserve().delay).toBeGreaterThan(0);
   });
 
-  test("adds an entry to danmuTracks after each call", () => {
-    const beforeCount = store.get("tracks").length;
-    window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-    expect(store.get("tracks").length).toBe(beforeCount + 1);
+  test("an occupied slow lane is skipped until the earlier message expires", () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(1000);
+    expect(reserve(1).trackIndex).toBe(0);
+    for (let i = 0; i < 20; i++) expect(reserve().trackIndex).not.toBe(0);
+    clock.mockReturnValue(22000);
+    expect(reserve()).toMatchObject({ trackIndex: 0, delay: 0 });
   });
 
-  // -----------------------------------------------------------------------
-  // 3. Expired tracks are cleaned up in-place
-  // -----------------------------------------------------------------------
-  test("removes expired tracks before evaluating", () => {
-    // Push an already-expired track
-    const tracks = store.get("tracks");
-    tracks.push({
-      trackIndex: 0,
-      startTime: Date.now() - 5000,
-      endTime: Date.now() - 1,   // already expired
-      duration: 4000,
-      width: DANMU_W,
-    });
-    store.set("tracks", tracks);
-
-    window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-
-    // The expired track should have been removed; only the new one remains
-    const expired = store.get("tracks").filter((t) => t.endTime < Date.now());
-    expect(expired).toHaveLength(0);
+  test("when full, the first safe opening wins", () => {
+    window.updateDanmuTrackSettings(2, true);
+    expect(reserve(1).trackIndex).toBe(0);
+    expect(reserve(10).trackIndex).toBe(1);
+    const next = reserve(10);
+    expect(next.trackIndex).toBe(1);
+    expect(next.delay).toBeGreaterThan(0);
   });
 
-  // -----------------------------------------------------------------------
-  // 4. All tracks occupied → falls back to oldest track
-  // -----------------------------------------------------------------------
-  test("falls back to oldest track when all tracks are occupied", () => {
-    const maxTracks = store.get("trackSettings").maxTracks; // 10
-    const now = Date.now();
-
-    // Fill every track with an active entry
-    const tracks = store.get("tracks");
-    for (let i = 0; i < maxTracks; i++) {
-      tracks.push({
-        trackIndex: i,
-        startTime: now,
-        endTime: now + 15000 + i * 100, // staggered end times
-        duration: 15000,
-        width: DANMU_W,
-      });
-    }
-    store.set("tracks", tracks);
-
-    const result = window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-    // Should still return a valid position
-    expect(result).toHaveProperty("top");
-    expect(result).toHaveProperty("trackIndex");
-    expect(result.trackIndex).toBeGreaterThanOrEqual(0);
-    expect(result.trackIndex).toBeLessThan(maxTracks);
-  });
-
-  // -----------------------------------------------------------------------
-  // 5. Collision detection disabled → random track selection
-  // -----------------------------------------------------------------------
-  test("returns random tracks when collision detection is disabled", () => {
-    window.updateDanmuTrackSettings(10, false); // disable collision detection
-
-    const selected = new Set();
-    for (let i = 0; i < 50; i++) {
-      const { trackIndex } = window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-      selected.add(trackIndex);
-    }
-    // With random selection and 50 attempts across 10 tracks, expect variety
-    expect(selected.size).toBeGreaterThan(3);
-
-    // tracks should NOT grow (random mode skips recording)
-    expect(store.get("tracks").length).toBe(0);
-  });
-
-  // -----------------------------------------------------------------------
-  // 6. maxTracks = 0 → unlimited (auto-calculated)
-  // -----------------------------------------------------------------------
-  test("unlimited tracks mode calculates track count from screen height", () => {
-    window.updateDanmuTrackSettings(0, true); // unlimited tracks
-    const result = window.findAvailableTrack(displayArea, DANMU_H, DANMU_W, SPEED);
-    expect(result).toHaveProperty("top");
-    expect(result.top).toBeGreaterThanOrEqual(0);
-  });
-
-  // -----------------------------------------------------------------------
-  // 7. Partial display area (top 50%, height 50%)
-  // -----------------------------------------------------------------------
-  test("restricts danmu to the configured display area", () => {
-    const partialArea = { top: 50, height: 50 }; // bottom half
-    const result = window.findAvailableTrack(partialArea, DANMU_H, DANMU_W, SPEED);
-
-    const screenH = 1080;
-    const areaTopPx = (50 / 100) * screenH;       // 540
-    const areaBottomPx = areaTopPx + (50 / 100) * screenH; // 1080
-
-    expect(result.top).toBeGreaterThanOrEqual(areaTopPx);
-    expect(result.top).toBeLessThanOrEqual(areaBottomPx);
-  });
-});
-
-describe("updateDanmuTrackSettings", () => {
-  beforeEach(() => setup());
-
-  test("updates maxTracks and collisionDetection", () => {
+  test("disabled collision checks randomize within the cap without reserving", () => {
     window.updateDanmuTrackSettings(5, false);
-    expect(store.get("trackSettings").maxTracks).toBe(5);
-    expect(store.get("trackSettings").collisionDetection).toBe(false);
+    jest.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.999);
+    expect(reserve()).toMatchObject({ trackIndex: 0, delay: 0 });
+    expect(reserve()).toMatchObject({ trackIndex: 4, delay: 0 });
+    window.updateDanmuTrackSettings(5, true);
+    expect(reserve()).toMatchObject({ trackIndex: 0, delay: 0 });
   });
 
-  test("maxTracks = 0 means unlimited", () => {
+  test("automatic capacity follows the available screen height", () => {
     window.updateDanmuTrackSettings(0, true);
-    expect(store.get("trackSettings").maxTracks).toBe(0);
+    const capacity = Math.floor(1080 / DANMU_H);
+    for (let i = 0; i < capacity; i++) expect(reserve().trackIndex).toBe(i);
+    expect(reserve().delay).toBeGreaterThan(0);
+  });
+
+  test("restricts danmu to the configured display area", () => {
+    const slot = window.findAvailableTrack({ top: 50, height: 50 }, DANMU_H, DANMU_W, SPEED);
+    expect(slot.top).toBeGreaterThanOrEqual(540);
+    expect(slot.top + DANMU_H).toBeLessThanOrEqual(1080);
   });
 });
-
-// ===========================================================================
-// showdanmu rendering tests
-// ===========================================================================
 
 describe("showdanmu", () => {
-  // Mock Element.prototype.animate since jsdom does not support Web Animations API
-  const mockAnimation = {
-    onfinish: null,
-    finished: Promise.resolve(),
-  };
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
   beforeEach(() => {
     // Fresh DOM with danmubody container
@@ -240,7 +122,6 @@ describe("showdanmu", () => {
     document.fonts = { load: jest.fn(() => Promise.resolve()) };
 
     initTrackManager();
-    store.set("tracks", []);
   });
 
   afterEach(() => {
@@ -249,12 +130,100 @@ describe("showdanmu", () => {
 
   test("creates a danmu h1 element with correct text", async () => {
     window.showdanmu("Hello World");
-    // Wait for the async applyFontAndAnimate
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     expect(h1).not.toBeNull();
     expect(h1.textContent).toBe("Hello World");
+  });
+
+  test("clearing cancels all animations and removes the wrapper", async () => {
+    const receipt = window.showdanmu("Clear me");
+    const wrapper = document.querySelector(".danmu-wrapper");
+    expect(wrapper.querySelector(".danmu").textContent).toBe("Clear me");
+    const cancel = jest.fn();
+    wrapper.getAnimations = jest.fn(() => [{ cancel }]);
+
+    clearDanmu();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(wrapper.isConnected).toBe(false);
+
+    expect(await receipt).toBe(false);
+  });
+
+  test.each(["scroll", "rise", "top_fixed", "bottom_fixed", "float"])(
+    "queued %s stays hidden until entry and clear releases its reservation", async layout => {
+      window.updateDanmuTrackSettings(1, true);
+      const show = () => window.showdanmu("hello", 100, "#fff", 32, 5, undefined, undefined, undefined, null, layout);
+      show();
+      show();
+      await nextFrame();
+      const calls = Element.prototype.animate.mock.calls;
+      expect(calls[0][1].delay).toBe(0);
+      const [, options] = calls[1];
+      expect(options.delay).toBeGreaterThan(0);
+      expect(options.fill).toBe(layout.endsWith("_fixed") ? "forwards" : "both");
+      expect(document.querySelectorAll(".danmu-wrapper")[1].style.visibility).toBe("hidden");
+      // jsdom has no native cancel event. Simulate clear cancelling the delay.
+      Element.prototype.animate.mock.results[1].value.oncancel();
+      clearDanmu();
+      show();
+      await nextFrame();
+      expect(calls[2][1].delay).toBe(0);
+    }
+  );
+
+  test("measures the whole burst before starting animations in arrival order", async () => {
+    const events = [];
+    const bounds = jest.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      events.push("read " + this.textContent);
+      return { width: 200, height: 40 };
+    });
+    Element.prototype.animate.mockImplementation(function () {
+      events.push("start " + this.textContent);
+      return {};
+    });
+    try {
+      for (const text of ["A", "B", "C"]) window.showdanmu(text);
+      expect(events).toEqual([]);
+      await nextFrame();
+      expect(events).toEqual(["read A", "read B", "read C", "start A", "start B", "start C"]);
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
+  test("clearing before the frame cancels queued work without reserving a lane", async () => {
+    window.updateDanmuTrackSettings(1, true);
+    const first = window.showdanmu("cancelled");
+    clearDanmu();
+    window.showdanmu("new");
+    await nextFrame();
+    expect(await first).toBe(false);
+    expect(Element.prototype.animate).toHaveBeenCalledTimes(1);
+    expect(Element.prototype.animate.mock.calls[0][1].delay).toBe(0);
+  });
+
+  test("the timer drains a suspended frame once", async () => {
+    const raf = jest.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    try {
+      window.showdanmu("A");
+      window.showdanmu("B");
+      expect(raf).toHaveBeenCalledTimes(1);
+      await new Promise(resolve => setTimeout(resolve, 80));
+      expect(Element.prototype.animate).toHaveBeenCalledTimes(2);
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  test("a pending font cannot put a cleared message back on screen", async () => {
+    const font = { name: "LateFont", type: "uploaded", url: "/fonts/late.woff2" };
+    const receipt = window.showdanmu("Late", 100, "#fff", 48, 5, font);
+    expect(document.fonts.load).toHaveBeenCalled();
+    clearDanmu();
+    expect(await receipt).toBe(false);
+    expect(document.querySelector(".danmu-wrapper")).toBeNull();
   });
 
   test("opacity is correctly calculated as fraction", () => {
@@ -268,7 +237,7 @@ describe("showdanmu", () => {
 
   test("applies correct color to text danmu", async () => {
     window.showdanmu("Colored", 100, "#ff0000");
-    await new Promise((r) => setTimeout(r, 10));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     // jsdom normalizes hex to rgb
@@ -277,7 +246,7 @@ describe("showdanmu", () => {
 
   test("applies correct font size", async () => {
     window.showdanmu("Sized", 100, "#ffffff", 72);
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     expect(h1.style.fontSize).toBe("72px");
@@ -291,7 +260,7 @@ describe("showdanmu", () => {
       textShadow: false,
       shadowBlur: 4,
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     expect(h1.style.paintOrder).toBe("stroke fill");
@@ -305,7 +274,7 @@ describe("showdanmu", () => {
       textShadow: true,
       shadowBlur: 8,
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     expect(h1.style.textShadow).toContain("rgba(0, 0, 0");
@@ -317,7 +286,7 @@ describe("showdanmu", () => {
       url: null,
       type: "default",
     });
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     expect(h1).not.toBeNull();
@@ -326,7 +295,7 @@ describe("showdanmu", () => {
 
   test("sets data-stroke attribute for text danmu", async () => {
     window.showdanmu("Stroked Text");
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     expect(h1.getAttribute("data-stroke")).toBe("Stroked Text");
@@ -359,7 +328,7 @@ describe("showdanmu", () => {
 
   test("creates img element only when the server marks it as an image", async () => {
     showImage("https://example.com/image.png", true);
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const img = document.querySelector("img.danmu");
     expect(img).not.toBeNull();
@@ -371,7 +340,7 @@ describe("showdanmu", () => {
 
   test("image-looking text without the isImage flag stays text", async () => {
     window.showdanmu("https://example.com/image.png");
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     expect(document.querySelector("img.danmu")).toBeNull();
     const h1 = document.querySelector("h1.danmu");
@@ -381,23 +350,25 @@ describe("showdanmu", () => {
 
   test("a truthy non-boolean isImage does not create an image", async () => {
     showImage("https://example.com/image.png", "true");
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
     expect(document.querySelector("img.danmu")).toBeNull();
   });
 
   test("shows error for flagged image URL without valid protocol", async () => {
     showImage("ftp://example.com/image.png", true);
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     expect(document.querySelector("img.danmu")).toBeNull();
     const h1 = document.querySelector("h1.danmu");
     expect(h1).not.toBeNull();
     expect(h1.textContent).toContain("Invalid image URL");
+    Element.prototype.animate._lastAnim.onfinish();
+    expect(h1.isConnected).toBe(false);
   });
 
   test("handles invalid speed by defaulting", async () => {
     window.showdanmu("BadSpeed", 100, "#ffffff", 50, "notanumber");
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     // Should not throw, danmu should still be created
     const h1 = document.querySelector("h1.danmu");
@@ -416,7 +387,7 @@ describe("showdanmu", () => {
       undefined,
       { animation: "de-spin 1s linear infinite", animationComposition: "add" }
     );
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     const h1 = document.querySelector("h1.danmu");
     expect(h1.style.animation).toBe("de-spin 1s linear infinite");
@@ -425,7 +396,7 @@ describe("showdanmu", () => {
 
   test("calls wrapper.animate with translateX keyframes", async () => {
     window.showdanmu("Animated");
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
 
     expect(Element.prototype.animate).toHaveBeenCalled();
     const call = Element.prototype.animate.mock.calls[0];
@@ -440,19 +411,30 @@ describe("showdanmu", () => {
   test("speed 1 gives longest duration, speed 10 gives shortest", async () => {
     // Speed 1: duration = 20000 - 0 = 20000
     window.showdanmu("Slow", 100, "#ffffff", 50, 1);
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
     const slowDuration = Element.prototype.animate.mock.calls[0][1].duration;
 
     Element.prototype.animate.mockClear();
-    store.set("tracks", []);
+    clearDanmu();
 
     // Speed 10: duration = 20000 - 18000 = 2000
     window.showdanmu("Fast", 100, "#ffffff", 50, 10);
-    await new Promise((r) => setTimeout(r, 0));
+    await nextFrame();
     const fastDuration = Element.prototype.animate.mock.calls[0][1].duration;
 
     expect(slowDuration).toBeGreaterThan(fastDuration);
     expect(slowDuration).toBe(20000);
     expect(fastDuration).toBe(2000);
   });
+});
+
+test("the live count follows inserts and clears without a timer", () => {
+  setup();
+  const before = window.__danmuActiveCount;
+  const item = document.createElement("h1");
+  item.className = "danmu";
+  document.body.appendChild(item);
+  expect(window.__danmuActiveCount).toBe(before + 1);
+  item.remove();
+  expect(window.__danmuActiveCount).toBe(before);
 });

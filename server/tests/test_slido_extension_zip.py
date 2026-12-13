@@ -46,6 +46,21 @@ def test_build_is_reproducible():
     assert builder.build() == builder.build()
 
 
+def test_popup_tokens_keep_aliases_media_and_accessibility_rules(tmp_path):
+    (tmp_path / "popup.css").write_text("body { color: var(--ink); }")
+    (tmp_path / "tokens.css").write_text(
+        ":root {\n  --ink: var(--base);\n  --base: black;\n"
+        "  --focus: blue;\n  --unused: red;\n}\n"
+        "@media (max-width: 400px) { :root {\n  --base: white;\n} }\n"
+        ":focus-visible { outline-color: var(--focus); }"
+    )
+    css = _builder()._popup_tokens(tmp_path).decode()
+    assert "--ink: var(--base)" in css
+    assert "--base: white" in css and "--base: black" in css
+    assert ":focus-visible" in css and "--focus: blue" in css
+    assert "--unused" not in css
+
+
 def test_zip_contains_only_the_extension_files():
     builder = _builder()
     _, data = builder.build()

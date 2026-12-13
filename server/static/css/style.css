@@ -437,7 +437,6 @@ button:disabled,
 }
 .admin-poll-status-dot.is-active {
   background: var(--hud-lime);
-  animation: pulse 2s infinite;
 }
 .admin-poll-status-dot.is-ended { background: var(--hud-amber); }
 .admin-poll-status-question {
@@ -569,7 +568,7 @@ button:disabled,
 }
 
 @media (max-width: 960px) {
-  .admin-vt-grid { grid-template-columns: 1fr; }
+  .admin-vt-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .admin-vt-controls {
@@ -585,7 +584,14 @@ button:disabled,
   border-radius: var(--radius-md-sm);
 }
 
+.admin-vt-note {
+  font: inherit;
+  font-size: var(--text-footnote);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
 .admin-vt-card-head {
+  flex-wrap: wrap;
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
@@ -598,13 +604,7 @@ button:disabled,
   color: var(--admin-text);
 }
 
-.admin-vt-card-head .kicker {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 2px;
-  color: var(--admin-text-dim);
-  text-transform: uppercase;
-}
+
 
 .admin-vt-presets {
   display: grid;
@@ -715,12 +715,7 @@ button:disabled,
 }
 
 .admin-vt-color-row .label { font-size: var(--text-footnote); font-weight: 500; color: var(--admin-text); }
-.admin-vt-color-row .kicker {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 1.5px;
-  color: var(--admin-text-dim);
-}
+
 
 .admin-vt-color-row .grade {
   margin-left: auto;
@@ -869,12 +864,7 @@ button:disabled,
   gap: var(--space-2);
 }
 
-.admin-vt-preview-head .kicker {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 2px;
-  color: var(--admin-text-dim);
-}
+
 
 .admin-vt-device {
   margin-left: auto;
@@ -1147,6 +1137,17 @@ button:disabled,
 .admin-ratelimit-vfeed-ip { color: var(--admin-text); }
 
 @media (max-width: 760px) {
+  .admin-ratelimit-usage {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+  }
+  .admin-ratelimit-usage .admin-ratelimit-bar-text {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
   .admin-ratelimit-row-body { grid-template-columns: 1fr 1fr; }
 }
 
@@ -2037,7 +2038,6 @@ button:disabled,
   border-radius: 50%;
   background: var(--hud-amber);
   box-shadow: 0 0 6px var(--hud-amber), 0 0 12px color-mix(in srgb, var(--hud-amber) 33%, transparent);
-  animation: hud-pulse 2s ease-in-out infinite;
 }
 
 .admin-dash-main {
@@ -2141,13 +2141,12 @@ button:disabled,
   border: 1px solid var(--admin-line);
   background: transparent;
   color: var(--admin-text);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 0.12em;
+  font-family: var(--font-ui);
+  font-size: var(--text-footnote);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-height: 32px;
   cursor: pointer;
   transition: border-color var(--motion-fast), color var(--motion-fast);
@@ -2289,20 +2288,13 @@ button:disabled,
  * Used across every admin section (settings, moderation, assets, advanced).
  * ────────────────────────────────────────────────────────────────────────── */
 /* .admin-v3-card 容器已於 2026-07-30 退役（最後三個消費者換裝
- * admin-ui-card）。-kicker 標籤系列仍在服役，保留於下方。 */
+ * admin-ui-card）。 */
 
-.admin-v3-card-kicker {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  margin-bottom: var(--space-1);
-  display: block;
-}
-
-.admin-v3-card-kicker.is-accent {
-  color: var(--color-ink-accent);
+.admin-fonts-panel-title {
+  margin: 0;
+  font-size: var(--text-subhead);
+  font-weight: 600;
+  color: var(--color-text-strong);
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -2400,10 +2392,6 @@ button:disabled,
 .admin-filter-toggle-dot.is-on  { background: var(--color-ink-success); }
 
 .admin-filter-toggle-dot.is-off { background: var(--color-ink-warning); }
-
-/* `@keyframes hud-pulse` 的定義在下方（hud.css 併入時帶進來的那份，帶
- * transform: scale）。這裡原本還有一份只做 opacity 的同名 keyframes，
- * 後者勝出所以它從來沒生效過——2026-09-08 刪除，零行為變化。 */
 
 .hud-pill {
   display: inline-block;
@@ -2885,7 +2873,7 @@ button:disabled,
 
 .hud-page-grid-2 {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: var(--space-5);
 }
 .hud-page-grid-2-wide {
@@ -2907,7 +2895,7 @@ button:disabled,
 @media (max-width: 1100px) {
   .hud-page-grid-2,
   .hud-page-grid-2-wide {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .hud-stats-strip {
     grid-template-columns: repeat(2, 1fr);
@@ -3219,24 +3207,12 @@ summary:focus-visible {
 
 .connection-dot--connecting {
   background-color: var(--color-warning);
-  animation: pulse-dot 1.5s ease-in-out infinite;
 }
 
 .connection-dot--disconnected {
   background-color: var(--color-error);
 }
 
-@keyframes pulse-dot {
-
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.4;
-  }
-}
 
 /* --- Button Loading Spinner --- */
 .btn-spinner {
@@ -3671,19 +3647,31 @@ summary:focus-visible {
 .admin-ext-page { display: flex; flex-direction: column; gap: var(--space-3); }
 
 .admin-ext-grid {
-  display: grid;
-  /* min()：手機上容器比 360px 窄（375 寬時 343px），不讓卡片把頁面撐出去 */
-  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
-  gap: var(--space-3);
-}
-
-.admin-ext-card {
-  display: flex; flex-direction: column; gap: var(--space-3);
-  padding: var(--space-4); border-radius: var(--radius-md-sm);
+  container-type: inline-size;
   background: var(--admin-panel, var(--color-bg-base));
   border: 1px solid var(--hud-line);
+  border-radius: var(--radius-md-sm);
 }
-
+.admin-ext-card {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2); padding: var(--space-3);
+}
+.admin-ext-card + .admin-ext-card { border-top: 1px solid var(--hud-line); }
+.admin-ext-card.is-soon { gap: var(--space-1); }
+.admin-ext-card.is-ready > :is(.admin-ext-head, .admin-ext-desc, .admin-ext-live-status) {
+  grid-column: 1 / -1;
+}
+@container (min-width: 660px) {
+  .admin-ext-card.is-ready {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--space-4); column-gap: var(--space-4);
+  }
+  .admin-ext-card.is-soon {
+    grid-template-columns: minmax(16rem, 35%) minmax(0, 1fr);
+    align-items: center; gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+  }
+}
 .admin-ext-head {
   display: flex; align-items: center; gap: var(--space-2);
 }
@@ -3694,17 +3682,11 @@ summary:focus-visible {
   transition: background var(--motion-normal), box-shadow var(--motion-normal);
 }
 .admin-ext-status-dot.is-live {
-  background: var(--color-success-light);
-  box-shadow: 0 0 8px var(--color-success-light), 0 0 16px color-mix(in srgb, var(--color-success-light) 40%, transparent);
-  animation: hud-pulse 2s ease-in-out infinite;
-}
-.admin-ext-icon {
-  font-size: var(--text-title2);
-  width: 28px; height: 28px;
-  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--color-ink-success);
 }
 .admin-ext-title {
-  flex: 1; min-width: 0;
+  flex: 1; min-width: 0; display: flex; align-items: baseline;
+  flex-wrap: wrap; column-gap: var(--space-2);
 }
 .admin-ext-title .name {
   font-size: var(--text-subhead); font-weight: 600; color: var(--color-text-strong);
@@ -3742,25 +3724,24 @@ summary:focus-visible {
 .admin-ext-live-status.is-error { color: var(--color-ink-danger); }
 
 .admin-ext-install {
-  padding: var(--space-2);
-  background: var(--color-bg-elevated, var(--color-bg-deep));
-  border: 1px solid var(--hud-line);
-  border-radius: var(--radius-sm);
+  border-top: 1px solid var(--hud-line);
+  overflow-wrap: anywhere;
 }
 .admin-ext-install-steps {
-  margin: var(--space-2) 0 0 var(--space-4);
+  margin: 0;
   padding: 0;
   font-size: var(--text-footnote); color: var(--color-text-strong);
   line-height: 1.7;
 }
-.admin-ext-install-steps li { margin-bottom: var(--space-1); }
 .admin-ext-step-link {
+  display: inline-flex; align-items: center; min-height: 44px;
   color: var(--color-ink-accent); text-decoration: none;
   font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 0.04em;
 }
 .admin-ext-step-link:hover { text-decoration: underline; }
 /* 擴充功能 popup 要填的 Server URL：直接給出本站網址，可選取複製 */
 .admin-ext-step-code {
+  display: block; margin-top: var(--space-1);
   font-family: var(--font-mono); font-size: var(--text-caption);
   color: var(--color-ink-accent);
   user-select: all;
@@ -3768,23 +3749,25 @@ summary:focus-visible {
 }
 
 .admin-ext-token {
-  padding: var(--space-3);
-  background: var(--color-bg-deep);
-  border: 1px solid var(--hud-cyan-line);
-  border-radius: var(--radius-sm);
+  border-top: 1px solid var(--hud-line);
 }
+.admin-ext-token-heading,
 .admin-ext-token-row {
-  display: flex; gap: var(--space-1); align-items: center; margin-top: var(--space-2);
+  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
+}
+.admin-ext-token-heading {
+  font-size: var(--text-footnote); font-weight: 600;
+  color: var(--color-text-strong);
 }
 .admin-ext-token-code {
-  flex: 1; min-width: 0;
+  flex: 1 0 100%; min-width: 0; box-sizing: border-box;
   padding: var(--space-2) var(--space-2); border-radius: var(--radius-xs);
   background: var(--color-bg-base);
   border: 1px solid var(--hud-line);
   color: var(--color-text-muted);
   font-family: var(--font-mono); font-size: var(--text-caption);
   letter-spacing: 0.02em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: normal; overflow-wrap: anywhere;
 }
 .admin-ext-token-code.is-plain {
   color: var(--color-ink-accent);
@@ -3794,7 +3777,7 @@ summary:focus-visible {
 }
 .admin-ext-token-hint {
   margin-top: var(--space-2);
-  font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 0.04em;
+  font-size: var(--text-footnote);
   color: var(--color-text-muted); line-height: 1.6;
 }
 
@@ -3897,6 +3880,10 @@ summary:focus-visible {
 .admin-ext-token-row > .admin-ui-action {
   flex: 0 0 auto;
   white-space: nowrap;
+  justify-content: center;
+}
+.admin-ext-token-row > .admin-ui-action {
+  flex-grow: 1; min-width: 44px; min-height: 44px;
 }
 
 .admin-ft-token-stats {
@@ -4033,9 +4020,8 @@ summary:focus-visible {
 
 .admin-ext-token-deeplink {
   margin-left: auto;
-  font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 0.06em;
+  display: inline-flex; align-items: center; min-height: 44px;
   color: var(--color-ink-accent); text-decoration: none;
-  float: right;
 }
 .admin-ext-token-deeplink:hover { text-decoration: underline; }
 
@@ -4336,7 +4322,7 @@ summary:focus-visible {
   align-items: start;
 }
 @media (max-width: 768px) {
-  .admin-about-grid { grid-template-columns: 1fr; }
+  .admin-about-grid { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 }
 
 .admin-about-version-card {
@@ -4345,12 +4331,6 @@ summary:focus-visible {
   border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
   border-radius: var(--radius-md);
   padding: var(--space-5);
-}
-.admin-about-version-glow {
-  position: absolute; right: -40px; top: -40px;
-  width: 240px; height: 240px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--color-primary) 18%, transparent), transparent 70%);
-  pointer-events: none;
 }
 .admin-about-version-head { display: flex; align-items: flex-start; gap: var(--space-4); position: relative; z-index: 1; }
 .admin-about-version-icon {
@@ -4362,7 +4342,7 @@ summary:focus-visible {
   color: var(--color-ink-accent);
   font-size: var(--text-large);
 }
-.admin-about-version-meta { flex: 1; }
+.admin-about-version-meta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .admin-about-version-name {
   font-size: var(--text-title1); font-weight: 700;
   color: var(--color-text-strong);
@@ -4424,6 +4404,7 @@ summary:focus-visible {
   display: flex; flex-direction: column;
 }
 .admin-about-changelog-head {
+  flex-wrap: wrap;
   display: flex; align-items: center; gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
@@ -4439,6 +4420,7 @@ summary:focus-visible {
 .admin-about-cl-entry { margin-bottom: var(--space-4); }
 .admin-about-cl-entry:last-of-type { margin-bottom: 0; }
 .admin-about-cl-head {
+  flex-wrap: wrap;
   display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2);
 }
 .admin-about-cl-head .ver {
@@ -5314,7 +5296,6 @@ body.is-help-open .admin-dash-grid {
 .admin-rcb__dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: currentColor;
-  animation: hud-pulse 1.2s ease-in-out infinite;
   flex-shrink: 0;
 }
 .admin-rcb__dot--static { animation: none; }
@@ -5508,7 +5489,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 .overlay-silent__pill-dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: rgba(255, 77, 79, 0.53);
-  animation: hud-pulse 1.5s ease-in-out infinite;
 }
 .overlay-silent__center {
   position: absolute; top: 50%; left: 50%;
@@ -5531,7 +5511,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 .overlay-silent__core {
   width: 12px; height: 12px; border-radius: 50%;
   background: rgba(255, 77, 79, 0.40);
-  animation: hud-pulse 1.5s ease-in-out infinite;
 }
 .overlay-silent__title {
   font-size: var(--text-footnote); font-weight: 600; margin-top: var(--space-5);
@@ -5604,7 +5583,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   border-color: var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 3%, transparent);
   box-shadow: 0 0 32px color-mix(in srgb, var(--color-primary) 19%, transparent);
-  animation: dropzone-drop-pulse 1s ease-in-out infinite;
 }
 .admin-em-v4__upzone.is-dropping .admin-em-v4__upicon {
   position: relative;
@@ -5625,10 +5603,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   color: var(--color-ink-accent);
 }
 
-@keyframes dropzone-drop-pulse {
-  0%, 100% { box-shadow: 0 0 32px rgba(56, 189, 248, 0.19); }
-  50%      { box-shadow: 0 0 48px rgba(56, 189, 248, 0.33); }
-}
 @keyframes dropzone-spin {
   to { transform: rotate(360deg); }
 }
@@ -5647,7 +5621,7 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   color: var(--color-text-strong);
   font-family: var(--font-sans);
   display: flex; align-items: center; justify-content: center;
-  position: relative; overflow: hidden;
+  position: relative;
 }
 .admin-err__center {
   position: relative; z-index: 1; text-align: center;
@@ -5692,7 +5666,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 .admin-offline-banner__dot {
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--color-warning);
-  animation: hud-pulse 1.5s ease-in-out infinite;
 }
 .admin-offline-banner__title {
   font-size: var(--text-footnote); font-weight: 600;
@@ -6025,7 +5998,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 }
 .admin-mq__dot {
   width: 6px; height: 6px; border-radius: 50%;
-  animation: hud-pulse 1.4s ease-in-out infinite;
 }
 .admin-mq__dot--amber  { background: var(--color-warning); }
 .admin-mq__counter {
@@ -6201,7 +6173,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 .admin-mq-card__countdown-dot {
   width: 4px; height: 4px; border-radius: 50%;
   background: var(--color-warning);
-  animation: hud-pulse 1s ease-in-out infinite;
 }
 
 .admin-mq-card__actions {
@@ -7384,6 +7355,7 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 }
 
 .admin-aud-table-wrap {
+  min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border, var(--hud-line));
   border-radius: var(--radius-md);
@@ -7815,7 +7787,9 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 .admin-wh-card-foot .counter.fail { color: var(--color-ink-warning); }
 .admin-wh-card-foot .counter.fail-zero { color: var(--color-text-muted); }
 
+.admin-wh-log-scroll { overflow-x: auto; }
 .admin-wh-log-row {
+  min-width: 36rem;
   display: grid;
   grid-template-columns: 70px 60px 70px 1.4fr 1.6fr 60px;
   gap: var(--space-2);
@@ -7962,9 +7936,6 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
   color: var(--color-text-strong);
 }
 #sec-live-feed.is-idle-collapsed .admin-lf-v4__card { display: none; }
-#sec-live-feed.is-idle-collapsed .admin-ui-page-note::after {
-  content: " 開場後這裡會展開為即時面板。";
-}
 
 .admin-session-banner-idle {
   display: flex;
@@ -7986,6 +7957,22 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
   gap: var(--space-2);
   align-items: center;
 }
+.admin-session-open-row > .admin-ui-input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  font-size: var(--text-subhead);
+}
+.admin-session-open-row > .admin-ui-action.is-primary {
+  min-height: 44px;
+  justify-content: center;
+  padding-inline: var(--space-4);
+  font: 600 var(--text-footnote) var(--font-ui);
+  background: var(--color-primary-hover);
+  color: var(--color-ink-on-accent);
+  border-color: transparent;
+}
+.admin-session-open-row > .admin-ui-action.is-primary:not(:disabled):hover { filter: brightness(1.06); }
 .admin-session-banner-idle-hint {
   font-size: var(--text-caption);
   color: var(--color-text-muted);
@@ -8071,6 +8058,9 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 }
 
 .admin-tabs-btn {
+  min-height: 36px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
   background: transparent;
   border: 0;
   border-radius: var(--radius-sm);
@@ -8090,6 +8080,10 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
   transition: color var(--motion-fast) ease, background var(--motion-fast) ease;
 }
 
+.admin-tabs-btn:focus-visible {
+  outline: 2px solid var(--color-ink-accent);
+  outline-offset: -2px;
+}
 .admin-tabs-btn:hover {
   color: var(--color-text-bright);
   background: var(--hud-cyan-soft);
@@ -8122,7 +8116,7 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 
 @media (max-width: 640px) {
   [data-admin-tabs-host] { padding: var(--space-3) var(--space-3) 0; }
-  .admin-tabs-btn { padding: var(--space-1) var(--space-2); }
+  .admin-tabs-btn { padding: var(--space-2) var(--space-3); }
 }
 
 /* ── System · API Tokens (design brief 2026-05-19 batch1) ─────────────── */
@@ -9154,7 +9148,6 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
   height: 4px;
   border-radius: 50%;
   background: var(--hud-amber);
-  animation: hud-pulse 2s infinite;
 }
 .admin-modbans-unban {
   padding: var(--space-1) var(--space-2);
@@ -9828,13 +9821,14 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 }
 
 .admin-plugins-table {
+  overflow-x: auto;
   display: flex;
   flex-direction: column;
 }
 
 .admin-plugins-row {
   display: grid;
-  grid-template-columns: 24px 1fr 80px 130px 60px 64px;
+  grid-template-columns: 24px minmax(9rem, 1fr) 80px 130px 60px 64px;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   align-items: center;
@@ -9879,7 +9873,6 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 .admin-plugins-dot.is-running {
   background: var(--hud-lime);
   box-shadow: 0 0 6px var(--hud-lime), 0 0 12px color-mix(in srgb, var(--color-success-light) 40%, transparent);
-  animation: hud-pulse 2s ease-in-out infinite;
 }
 
 .admin-plugins-dot.is-paused {
@@ -9985,7 +9978,6 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
   border-radius: 50%;
   background: var(--hud-lime);
   box-shadow: 0 0 4px var(--hud-lime);
-  animation: hud-pulse 2s ease-in-out infinite;
 }
 
 .admin-plugins-console-title {
@@ -11343,10 +11335,14 @@ body.admin-pu-open { overflow: hidden; }
  * 與 `HTTP 500 · INTERNAL SERVER ERROR` 副標移除——那三樣加起來把
  * 「我現在該做什麼」擠到了畫面第四順位。
  * ═══════════════════════════════════════════════════════════════════════ */
+@media (prefers-color-scheme: light) {
+  html:has(body.admin-err) { color-scheme: light; }
+}
 .admin-err {
-  background: var(--admin-bg);
+  background: var(--color-bg-deep);
   color: var(--color-text-primary);
   flex-direction: column;
+  box-sizing: border-box;
   padding: var(--space-8) var(--space-6);
   text-align: center;
 }
@@ -11366,7 +11362,6 @@ body.admin-pu-open { overflow: hidden; }
   width: 64px;
   height: 64px;
   border-radius: var(--radius-lg);
-  opacity: 0.5;
 }
 
 .admin-err__title {
@@ -11386,7 +11381,9 @@ body.admin-pu-open { overflow: hidden; }
 }
 
 .admin-err__actions {
-  margin-top: var(--space-7);
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: var(--space-6);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -11398,7 +11395,7 @@ body.admin-pu-open { overflow: hidden; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--space-5);
   border-radius: var(--radius-lg);
   border: 1px solid var(--admin-line);
@@ -11409,6 +11406,7 @@ body.admin-pu-open { overflow: hidden; }
   cursor: pointer;
 }
 
+.admin-err__btn:focus-visible { outline: 2px solid var(--color-ink-accent); outline-offset: 4px; }
 .admin-err__btn.is-primary {
   border-color: transparent;
   background: var(--color-accent);
@@ -11420,10 +11418,9 @@ body.admin-pu-open { overflow: hidden; }
 
 /* 頁腳小字：狀態碼、時間戳、trace ref */
 .admin-err__foot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: var(--space-5);
+  margin-top: var(--space-6);
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: var(--text-caption);
   color: var(--color-text-secondary);
@@ -12393,17 +12390,6 @@ body.is-light .admin-login-wordmark.is-on-light,
 .admin-replay-bar__spacer { flex: 1 1 auto; }
 
 
-@keyframes hud-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.55;
-    transform: scale(0.9);
-  }
-}
 
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -13410,7 +13396,8 @@ body.is-light .admin-login-wordmark.is-on-light,
   flex-shrink: 0;
 }
 
-.admin-em-v4__upcopy { flex: 1; }
+.admin-em-v4__upcopy { flex: 1; min-width: 0; }
+.admin-em-v4__upform input { min-width: 0; max-width: 100%; }
 
 .admin-em-v4__uptitle {
   font-family: var(--hud-font-mono);
@@ -13550,7 +13537,7 @@ body.is-light .admin-login-wordmark.is-on-light,
   opacity: 0; transition: opacity var(--motion-fast);
 }
 
-.admin-em-v4__tile:hover .admin-em-v4__tile-actions { opacity: 1; }
+.admin-em-v4__tile:is(:hover, :focus-within) .admin-em-v4__tile-actions { opacity: 1; }
 
 .admin-em-v4__tile-actions button {
   padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); cursor: pointer;
@@ -15020,6 +15007,10 @@ body.is-light .admin-login-wordmark.is-on-light,
 .admin-dsp2-fold > summary::-webkit-details-marker { display: none; }
 .admin-dsp2-fold > summary::after {
   content: "›";
+  flex: 0 0 1em;
+  margin-inline: var(--space-2);
+  text-align: center;
+  line-height: 1;
   color: var(--color-text-secondary);
   transition: transform var(--motion-fast) ease;
 }
@@ -15648,6 +15639,42 @@ body.is-light .admin-login-wordmark.is-on-light,
  * Activated when sec-polls[data-poll-view="live"]; replaces Builder grid.
  * ────────────────────────────────────────────────────────────────────────── */
 .admin-polls-live { display: block; }
+#sec-polls #pollStatusDisplay[hidden] { display: none; }
+.admin-polls-results-main,
+.admin-polls-results-rail,
+.admin-polls-live-rail { min-width: 0; }
+.admin-polls-live-question .text,
+.admin-polls-live-foot .meta,
+.admin-polls-results-head .text,
+.admin-polls-results-winner .lbl { overflow-wrap: anywhere; }
+.admin-polls-live-time .mmss,
+.admin-polls-results-bar .pct { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  #sec-polls :is(.admin-polls-results-tabs button, .admin-polls-live-btn,
+                 .admin-polls-results-btn, .admin-polls-live-toggle) { min-height: 44px; }
+  #sec-polls .admin-polls-results-winner {
+    padding: var(--space-3);
+    gap: var(--space-3);
+  }
+  #sec-polls .admin-polls-results-winner .badge {
+    width: 44px;
+    height: 44px;
+    font-size: var(--text-title2);
+    box-shadow: none;
+  }
+  /* The info line already carries the percentage to one decimal place. */
+  #sec-polls .admin-polls-results-winner .pct { display: none; }
+  #sec-polls :is(.admin-polls-live-question .text, .admin-polls-results-head .text) {
+    font-size: var(--text-title2);
+  }
+  #sec-polls :is(.admin-polls-live-bars, .admin-polls-live-question, .admin-polls-live-foot) {
+    padding-inline: var(--space-3);
+  }
+  #sec-polls .admin-polls-live-foot .sep { display: none; }
+  #sec-polls .admin-polls-live-foot .actions { width: 100%; }
+  #sec-polls .admin-polls-live-foot .actions button { flex: 1; }
+}
 
 .admin-polls-live-grid {
   display: grid;
@@ -15730,7 +15757,7 @@ body.is-light .admin-login-wordmark.is-on-light,
   margin-left: auto;
 }
 
-.admin-polls-live-time .kicker {
+.admin-polls-live-time .poll-caption {
   font-family: var(--font-mono);
   font-size: var(--text-caption);
   letter-spacing: 1.5px;
@@ -15754,14 +15781,6 @@ body.is-light .admin-login-wordmark.is-on-light,
 
 .admin-polls-live-question {
   padding: var(--space-5) 28px var(--space-1);
-}
-
-.admin-polls-live-question .kicker {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 1.5px;
-  color: var(--admin-text-dim);
-  margin-bottom: var(--space-2);
 }
 
 .admin-polls-live-question .text {
@@ -16044,6 +16063,7 @@ body.is-light .admin-login-wordmark.is-on-light,
 }
 
 .admin-polls-live-toggle {
+  text-align: left;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -16173,6 +16193,7 @@ body.is-light .admin-login-wordmark.is-on-light,
 }
 
 .admin-polls-results-head .meta {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -16229,7 +16250,7 @@ body.is-light .admin-login-wordmark.is-on-light,
 
 .admin-polls-results-winner .info { flex: 1; min-width: 0; }
 
-.admin-polls-results-winner .kicker {
+.admin-polls-results-winner .poll-caption {
   font-family: var(--font-mono);
   font-size: var(--text-caption);
   letter-spacing: 1.5px;
@@ -16399,20 +16420,6 @@ body.is-light .admin-login-wordmark.is-on-light,
   padding-bottom: var(--space-1);
 }
 
-.admin-polls-results-meter {
-  height: 6px;
-  margin-top: var(--space-2);
-  background: var(--admin-raised);
-  border: 1px solid var(--admin-line);
-  border-radius: var(--radius-xs);
-  overflow: hidden;
-}
-
-.admin-polls-results-meter .fill {
-  height: 100%;
-  background: var(--color-primary);
-}
-
 .admin-polls-results-meta-row {
   margin-top: var(--space-1);
   display: flex;
@@ -16448,30 +16455,6 @@ body.is-light .admin-login-wordmark.is-on-light,
 .admin-polls-results-timeline .v {
   color: var(--admin-text);
   letter-spacing: 0.5px;
-}
-
-
-.admin-polls-results-spark {
-  margin-top: var(--space-3);
-  height: 48px;
-  background: var(--admin-raised);
-  border: 1px solid var(--admin-line);
-  border-radius: var(--radius-xs);
-  display: flex;
-  align-items: flex-end;
-  padding: var(--space-1);
-  gap: 2px;
-  overflow: hidden;
-}
-
-.admin-polls-results-spark .bar {
-  flex: 1;
-  background: color-mix(in srgb, var(--color-primary) 35%, transparent);
-  border-radius: 1px;
-}
-
-.admin-polls-results-spark .bar:first-child {
-  background: var(--color-primary);
 }
 
 
@@ -16530,13 +16513,7 @@ body.is-light .admin-login-wordmark.is-on-light,
   flex: 0 0 auto;
 }
 
-.admin-bc-v4__statedot[data-state="live"] { background: var(--color-success); animation: bc-v4-pulse 1.4s ease-in-out infinite; }
-
-@keyframes bc-v4-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-bc-v4__statedot { animation: none; }
-}
+.admin-bc-v4__statedot[data-state="live"] { background: var(--color-success); }
 
 /* 主動作：既有的 primary 階層，只放大尺寸 */
 .admin-ui-action.admin-bc-v4__big {
@@ -16691,13 +16668,7 @@ body.is-light .admin-login-wordmark.is-on-light,
   font-size: var(--text-footnote); font-weight: 600; color: var(--admin-text);
 }
 
-.admin-viewer-theme-legend-head .kicker {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 1px;
-  color: var(--admin-text-dim);
-  text-transform: uppercase;
-}
+
 
 .admin-viewer-theme-legend-rows {
   display: grid;
@@ -16763,34 +16734,6 @@ body.is-light .admin-login-wordmark.is-on-light,
 }
 
 
-.admin-cmdk-row {
-  display: grid;
-  grid-template-columns: 28px 1fr auto;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-2) var(--space-4);
-}
-
-.admin-cmdk-icon {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
-  border-radius: 5px;
-  color: var(--admin-text-dim);
-  font-size: var(--text-footnote);
-}
-
-.admin-cmdk-row.is-active .admin-cmdk-icon {
-  color: var(--color-ink-accent);
-  background: var(--hud-cyan-soft);
-  border-color: color-mix(in srgb, var(--color-primary) 36%, transparent);
-}
-
-
 .admin-cmdk-sub {
   font-family: var(--font-mono);
   font-size: var(--text-caption);
@@ -16801,25 +16744,6 @@ body.is-light .admin-login-wordmark.is-on-light,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.admin-cmdk-shortcut {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 1px;
-  color: var(--admin-text-dim);
-  border: 1px solid var(--admin-line);
-  border-radius: var(--radius-xs);
-  padding: 2px var(--space-2);
-  min-width: 36px;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.admin-cmdk-shortcut:empty {
-  border-color: transparent;
-  background: transparent;
-}
-
 
 /* ──────────────────────────────────────────────────────────────────────────
  * 2026-04-25 · Admin · Rate Limits sizing-suggest banner
@@ -16937,11 +16861,81 @@ body.is-light .admin-login-wordmark.is-on-light,
 
 /* 搜尋鈕只留圖示：⌘K 提示文字對用過一次的人是永久噪音（設計稿 03） */
 .admin-dash-search.is-icon-only {
-  width: 32px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   justify-content: center;
   border: none;
   cursor: pointer;
+}
+.admin-dash-search.is-icon-only:hover,
+.admin-dash-search.is-icon-only:focus-visible {
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+}
+
+@media (max-width: 640px) {
+  .admin-dash-topbar { gap: var(--space-2); padding: var(--space-3); }
+  .admin-notif { top: calc(var(--space-8) * 2 + var(--space-4)); }
+  .admin-notif__head { padding-block: var(--space-1); }
+  .admin-notif__readall, .admin-notif__action, .admin-help__close,
+  .admin-lf-v4__chip, .admin-lf-v4__pausebtn, .admin-lf-v4__search {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .admin-lf-v4__search { font-size: var(--text-subhead); }
+  .admin-dash-topbar-actions { display: contents; }
+  .admin-dash-topbar-title { flex: 1 1 auto; }
+  .admin-dash-topbar-action:not(:empty) { order: 1; flex-basis: 100%; }
+  .admin-dash-topbar-note { order: 2; }
+  .admin-dash-search.is-icon-only,
+  .admin-dash-topbar .admin-theme-toggle {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    flex-shrink: 0;
+  }
+  .admin-dash-broadcast { min-height: 44px; }
+  #admin-session-banner.is-hero .admin-session-banner-idle,
+  .admin-cockpit-card { padding: var(--space-4); }
+  .admin-session-live-info { flex-basis: 60%; }
+  .admin-session-live-actions,
+  .admin-cockpit-overlay-actions,
+  .admin-cockpit-stats-actions {
+    gap: var(--space-2);
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .admin-cockpit-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: var(--space-2);
+    align-items: start;
+  }
+  .admin-cockpit-stat { display: grid; grid-template-rows: subgrid; grid-row: span 2; row-gap: var(--space-1); }
+  .admin-cockpit-stat-label { white-space: normal; }
+  .admin-cockpit-stats-actions { grid-column: 1 / -1; }
+}
+
+@media (max-width: 399px) {
+  .admin-dash-topbar { column-gap: var(--space-1); }
+}
+
+@media (max-width: 479px) {
+  .admin-cockpit-stats:lang(en) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-session-open-row:lang(en),
+  .admin-session-open-row:lang(ja) { flex-direction: column; align-items: stretch; }
+  .admin-session-open-row:is(:lang(en), :lang(ja)) > .admin-ui-input { flex: none; }
+}
+
+@media (max-width: 359px) {
+  .admin-dash-topbar { padding-inline: var(--space-2); }
+  .admin-dash-topbar-title h1 { font-size: var(--text-subhead); overflow-wrap: anywhere; }
+  .admin-dash-broadcast { max-width: 100%; }
+  .admin-dash-broadcast .dot { flex-shrink: 0; }
+  .admin-cockpit-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-session-open-row { flex-direction: column; align-items: stretch; }
+  .admin-session-open-row > .admin-ui-input { flex: none; }
 }
 
 
@@ -16974,38 +16968,28 @@ body.is-light .admin-login-wordmark.is-on-light,
 .admin-cmdk-group:first-child { padding-top: var(--space-2); }
 
 
+/* 分組標題已指出項目類型。每列保留名稱、來源與鍵盤提示。 */
 .admin-cmdk-row {
-  gap: var(--space-3);
+  min-height: 44px;
   font-size: var(--text-subhead);
 }
-
-
-.admin-cmdk-row .admin-cmdk-label {
-  flex: 0 1 auto;
-  font-weight: 400;
-}
-
-
-/* 輔助資訊（來源頁 / 數量）靠右，主標與它之間留白由 margin-left:auto 撐開 */
+.admin-cmdk-row .admin-cmdk-label { min-width: 0; }
 .admin-cmdk-row .admin-cmdk-sub {
-  margin-left: auto;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 40%;
+  margin-top: 0;
+  font: inherit;
   font-size: var(--text-footnote);
-  color: var(--admin-text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 45%;
+  letter-spacing: normal;
 }
-
-
 .admin-cmdk-shortcut {
-  flex: 0 0 auto;
-  width: 16px;
+  flex: 0 0 var(--space-4);
   text-align: right;
   color: var(--color-ink-accent);
 }
-
+@media (pointer: coarse) {
+  .admin-cmdk-shortcut { display: none; }
+}
 
 .admin-cmdk-empty {
   list-style: none;
@@ -17090,7 +17074,6 @@ body.is-light .admin-login-wordmark.is-on-light,
   font-family: var(--font-ui);
 }
 .admin-color-palette-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); margin-bottom: calc(var(--space-6) + var(--space-1)); }
-.admin-color-palette-eyebrow { display: block; margin-bottom: var(--space-2); font-size: 11px; font-weight: 650; letter-spacing: .12em; color: var(--color-ink-accent); }
 .admin-color-palette-title { margin: 0; font-size: clamp(20px, 2vw, 26px); line-height: 1.3; letter-spacing: -.03em; font-weight: 650; }
 .admin-color-palette-note { display: block; margin: var(--space-2) 0 0; color: var(--admin-text-dim); font-size: var(--text-footnote); line-height: 1.7; }
 .admin-color-palette-count { display: flex; align-items: baseline; gap: var(--space-2); flex: 0 0 auto; padding: var(--space-2) var(--space-4); border: 1px solid var(--admin-line); border-radius: 12px; color: var(--admin-text-dim); font-size: var(--text-caption); background: var(--admin-raised); }
@@ -17343,4 +17326,93 @@ body.is-light .admin-login-wordmark.is-on-light,
   }
   #sec-blacklist .filter-delete-btn,
   #sec-blacklist .admin-block-row__toggle { min-width: var(--control-h); }
+}
+
+#fontsTable .hud-table-head, #fontsTable [data-font] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 90px 80px 96px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  #fontsTable .hud-table-head { display: none; }
+  #fontsTable [data-font] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+  #fontsTable [data-font] > :first-child { grid-column: 1 / -1; }
+  #fontsTable [data-font] > :last-child { grid-column: 2; grid-row: 3; }
+  #fontsTable [data-font] > .hud-pill { grid-column: 1 / -1; }
+  #fontsTable [data-font] .truncate { white-space: normal; }
+}
+
+/* 手機上的表格只在資料列內水平捲動，搜尋與操作欄留在畫面內。 */
+.admin-plugins-row:not(.admin-plugins-empty) { min-width: 38rem; }
+.admin-plugins-console-head, .hud-effect-card-actions { flex-wrap: wrap; }
+.admin-ow-card-meta { flex-wrap: wrap; gap: var(--space-2); }
+.admin-ow-railcard, .admin-ow-url, .admin-aud-toolbar > * { min-width: 0; }
+.admin-aud-toolbar > :is(input, select) { max-width: 100%; }
+.admin-plugins-console-line .plg, .admin-ow-card-note { overflow-wrap: anywhere; }
+.admin-ob-foot { flex-wrap: wrap; }
+.admin-ob-skip, .admin-ob-next { min-height: 44px; height: auto; }
+.admin-ob-title, .admin-ob-body, .admin-setup-ready-title { overflow-wrap: anywhere; }
+.admin-setup-ready-value, .admin-vc-limit-row__value { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .admin-tabs-strip { flex-wrap: wrap; width: 100%; }
+  .admin-tabs-strip .admin-tabs-btn { flex: 1 0 auto; max-width: 100%; padding-inline: var(--space-2); white-space: normal; overflow-wrap: anywhere; }
+  .admin-tabs-btn-label { line-height: 1.3; }
+  .admin-soh-seg button, .admin-sessions-export-btn, .admin-vt-card select,
+  .admin-viewer-theme-legend-row, .admin-poll-page-v5 select, #fontsTable button,
+  .admin-em-v4__upform > *, .admin-em-v4__search, .admin-em-v4__tile-actions button,
+  .admin-mq__bulk, .admin-stickers-pack, .admin-stickers-pack-row, .admin-ui-danger-btn,
+  .admin-ui-seg > .seg-item, .admin-poll-opt-add, .admin-about-actions .admin-ui-action,
+  .admin-vt-device button, .admin-wcag-sugg-chip, .histv2-chip, .histv2-toggle,
+  .admin-dash-main :is(input.admin-ui-input, select.admin-ui-select, select.admin-ui-input),
+  .admin-tabs-btn, .admin-empty__btn, .admin-ui-action,
+  .admin-ui-chip, .admin-ui-seg > button, .admin-poll-add-btn,
+  .admin-setup-close, .admin-setup-ready-go, .hud-effect-card-actions button,
+  .admin-widget-step, .admin-widget-toolbar-action, .admin-about-version-card button {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .admin-em-v4__grid { grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); }
+  .admin-em-v4__tile-actions { position: static; background: transparent; opacity: 1; flex-wrap: wrap; padding: var(--space-2) 0 0; }
+  .admin-em-v4__upform input[type="file"] { flex-basis: 100%; }
+  .admin-em-v4__upform input::file-selector-button { min-height: 44px; }
+  .admin-vt-mode { flex-wrap: wrap; }
+  .admin-vt-mode[data-vt-lang-force] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-vt-mode [data-vt-lang-btn="auto"] { grid-column: 1 / -1; }
+  .admin-vt-note { overflow-wrap: anywhere; }
+  .admin-vt-preview-stage .composer input { min-width: 0; }
+  .admin-vt-mode button { min-width: 0; overflow-wrap: anywhere; }
+  .admin-vt-card input, .admin-vt-card select { min-width: 0; max-width: 100%; }
+  .admin-poll-deeplink { display: inline-flex; align-items: center; min-height: 44px; }
+  .admin-setup-stepbar { padding: var(--space-3) var(--space-4); }
+  /* 步驟名稱已在內容標題，步驟列保留可朗讀的順序。 */
+  .admin-setup-step .lbl { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .admin-setup-step-sep { min-width: 0; margin-inline: var(--space-2); }
+  .admin-setup-step.is-active { flex-shrink: 1; min-width: 0; }
+  .admin-setup-step .bullet { flex-shrink: 0; }
+  .admin-setup-overlay { padding: var(--space-3); }
+  .admin-setup-modal { max-height: calc(100dvh - 24px); }
+  .admin-setup-head, .admin-setup-foot { padding: var(--space-2) var(--space-4); }
+  .admin-setup-content { padding: var(--space-4); }
+  .admin-setup-ready-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-3);
+  }
+  .admin-setup-ready-mark { grid-row: span 2; align-self: start; }
+  .admin-setup-ready-go { grid-column: 2; margin-left: 0; justify-self: start; }
+  .admin-setup-foot { flex-wrap: wrap; gap: var(--space-1); }
+  .admin-setup-foot-meta { display: none; }
+  .admin-setup-foot-action { white-space: normal; }
+  .admin-setup-close { flex-shrink: 0; }
+  .admin-vc-limit-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
+  .admin-vc-limit-row__hint { grid-column: 1 / -1; max-width: none; overflow-wrap: anywhere; }
+  .admin-vt-preview-head, .admin-ow-urlrow { flex-wrap: wrap; }
+  .admin-plugins-console-line { grid-template-columns: auto auto minmax(0, 1fr); }
+  .admin-plugins-console-line .msg { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
 }

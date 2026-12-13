@@ -26,6 +26,7 @@ describe("Slido card", () => {
     }));
     loadScript("admin-extensions.js");
     document.dispatchEvent(new Event("DOMContentLoaded"));
+    document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "system", leaf: "integrations" } }));
     await jest.advanceTimersByTimeAsync(0);
   });
 
@@ -54,10 +55,10 @@ describe("Slido card", () => {
     const view = window.AdminExtensions.slidoStatusView;
     // skipped = late_skipped: unknown questions seen after the start and
     // skipped as history (not the baseline backlog, which is `skipped`).
-    const report = { state: "watching", error: "", sent: 3, held: 2, blocked: 1, skipped: 200, late_skipped: 4 };
+    const report = { state: "watching", error: "", sent: 3, queued: 5, held: 2, blocked: 1, skipped: 200, late_skipped: 4 };
     expect(view({ report, stale: false })).toEqual({
       tone: "is-live",
-      text: 'extSlidoStatusWatching{"sent":3,"held":2,"blocked":1,"skipped":4}',
+      text: 'extSlidoStatusWatching{"sent":3,"queued":5,"held":2,"blocked":1,"skipped":4}',
     });
     expect(view({ report, stale: true }).text).toBe("extSlidoStatusNone");
     expect(view(null).text).toBe("extSlidoStatusNone");
@@ -89,7 +90,7 @@ describe("Slido card", () => {
     expect(line().classList.contains("is-error")).toBe(true);
 
     await poll({ report: { state: "watching", error: "", sent: 5, held: 0, blocked: 0 }, stale: false });
-    expect(line().textContent).toBe('extSlidoStatusWatching{"sent":5,"held":0,"blocked":0,"skipped":0}');
+    expect(line().textContent).toBe('extSlidoStatusWatching{"sent":5,"queued":0,"held":0,"blocked":0,"skipped":0}');
     expect(line().classList.contains("is-live")).toBe(true);
     expect(line().classList.contains("is-error")).toBe(false);
   });

@@ -156,7 +156,9 @@
     else if (hash !== "setup" && _state.open) _close({ silent: true });
   }
 
+  let previousFocus;
   function _open() {
+    if (!_state.open) previousFocus = document.activeElement;
     _state.open = true;
     _state.step = 0;
     _deriveServerSnapshot();
@@ -168,6 +170,7 @@
     _fetchThemes();
     _fetchReadiness();
     _renderStep();
+    document.querySelector(".admin-setup-close")?.focus({ preventScroll: true });
   }
 
   function _close(options) {
@@ -176,6 +179,8 @@
     document.body.dataset.setupWizardOpen = "";
     const root = document.getElementById(ROOT_ID);
     if (root) root.remove();
+    if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    previousFocus = null;
     if (!silent && window.location.hash === "#/setup") {
       try { history.replaceState(null, "", "#/dashboard"); } catch (_) {}
       window.dispatchEvent(new HashChangeEvent("hashchange"));
@@ -191,9 +196,9 @@
               <div class="admin-setup-brand-name">Danmu Fire</div>
               <!-- 「SETUP WIZARD · v5 YELLOW」是內部版本代號，對第一次
                    打開這個產品的人沒有任何意義（設計稿 14）。 -->
-              <div class="admin-setup-brand-sub">${ServerI18n.t("setupWizardTitle")}</div>
+              <div class="admin-setup-brand-sub" id="setup-wiz-title">${ServerI18n.t("setupWizardTitle")}</div>
             </div>
-            <button type="button" class="admin-setup-close" data-setup-action="close" aria-label="Close wizard">${window.AdminUtils.closeIcon}</button>
+            <button type="button" class="admin-setup-close" data-setup-action="close" aria-label="${escapeHtml(ServerI18n.t("close"))}">${window.AdminUtils.closeIcon}</button>
           </header>
 
           <div class="admin-setup-stepbar" data-setup-stepbar>
@@ -228,6 +233,8 @@
     root.querySelectorAll(".admin-setup-step").forEach(function (el, index) {
       el.classList.toggle("is-done", index < _state.step);
       el.classList.toggle("is-active", index === _state.step);
+      if (index === _state.step) el.setAttribute("aria-current", "step");
+      else el.removeAttribute("aria-current");
     });
     root.querySelectorAll(".admin-setup-step-sep").forEach(function (el, index) {
       el.classList.toggle("is-done", index < _state.step);
@@ -252,11 +259,14 @@
     const content = root.querySelector("[data-setup-content]");
     if (!content) return;
     const stepId = STEPS[_state.step].id;
+    const restoreThemeFocus = content.contains(document.activeElement) && document.activeElement.matches("[data-setup-theme]");
     if (stepId === "server") content.innerHTML = _renderServerStep();
     else if (stepId === "moderation") content.innerHTML = _renderModerationStep();
     else if (stepId === "theme") content.innerHTML = _renderThemeStep();
     else content.innerHTML = _renderDoneStep();
     _bindStep(stepId);
+    if (restoreThemeFocus) content.querySelector("[data-setup-theme].is-selected")?.focus({ preventScroll: true });
+    if (stepId === "done") content.querySelector("[data-setup-complete-cta]")?.focus();
   }
 
   function _renderServerStep() {
@@ -404,7 +414,7 @@
             const selected = (_state.selectedTheme || _state.activeTheme) === themeId;
             const swatch = (theme.colors || []).slice(0, 4);
             return `
-              <button type="button" class="admin-setup-theme-card${selected ? " is-selected" : ""}" data-setup-theme="${escapeHtml(themeId)}">
+              <button type="button" class="admin-setup-theme-card${selected ? " is-selected" : ""}" aria-pressed="${selected}" data-setup-theme="${escapeHtml(themeId)}">
                 ${selected ? '<span class="admin-setup-theme-check">✓</span>' : ""}
                 <div class="admin-setup-theme-swatch">
                   ${swatch.map(function (color, index) {
@@ -453,6 +463,22 @@
   function _bindShell() {
     const root = document.getElementById(ROOT_ID);
     if (!root) return;
+    root.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        _close();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls = [...root.querySelectorAll("button:enabled, a[href], input:enabled, select:enabled")]
+        .filter(el => el.getClientRects().length && el.tabIndex >= 0);
+      const first = controls[0], last = controls[controls.length - 1];
+      if ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    });
     root.addEventListener("click", function (event) {
       if (event.target === root) {
         _close();

@@ -31,12 +31,11 @@
     events: [],
     filterActor: "all",
     filterSeverity: "all",
-    refreshTimer: 0,
   };
 
   function buildSection() {
     return `
-      <div id="${PAGE_ID}" class="admin-audit-page hud-page-stack lg:col-span-2">
+      <div id="${PAGE_ID}" style="display:none" class="admin-audit-page hud-page-stack lg:col-span-2">
         <div class="admin-ui-page-head">
           <h2 class="admin-ui-page-title">${ServerI18n.t("auditPageTitle")}</h2>
           <p class="admin-ui-page-note">${ServerI18n.t("auditPageNote")}</p>
@@ -288,41 +287,21 @@
     });
   }
 
-  function _syncVisibility() {
-    const route = document.querySelector(".admin-dash-grid")?.dataset?.activeLeaf || "dashboard";
-    const onPage = route === "audit";
-    if (onPage) {
-      _fetch();
-      if (!_state.refreshTimer) _state.refreshTimer = setInterval(_fetch, 30000);
-    } else if (_state.refreshTimer) {
-      clearInterval(_state.refreshTimer);
-      _state.refreshTimer = 0;
-    }
-  }
-
   function init() {
     const grid = document.getElementById("settings-grid");
     if (!grid || document.getElementById(PAGE_ID)) return;
     grid.insertAdjacentHTML("beforeend", buildSection());
     _bind();
-    _fetch();
-    _syncVisibility();
-    window.addEventListener("hashchange", _syncVisibility);
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    if (!(window.DANMU_CONFIG && window.DANMU_CONFIG.session && window.DANMU_CONFIG.session.logged_in)) return;
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        init();
-      }
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!window.DANMU_CONFIG?.session?.logged_in) return;
+    document.addEventListener("admin-panel-rendered", init);
+    init();
+    window.AdminUtils.pollWhileVisible({
+      el: () => document.getElementById(PAGE_ID),
+      intervalMs: 30000,
+      tick: _fetch,
     });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true,
-      subtree: true,
-    });
-    if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-      init();
-    }
   });
 })();

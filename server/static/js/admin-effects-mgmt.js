@@ -709,16 +709,10 @@
         : "";
 
       card.innerHTML = `
-        <div class="hud-effect-card-head">
-          <span class="admin-v3-card-kicker" style="margin:0;color:var(--color-text-muted)">${escapeHtml(ServerI18n.t("fxCat" + cat.charAt(0) + cat.slice(1).toLowerCase()) || cat)}</span>
-          <!-- v8（設計稿 07 · R5）：檔名不再印在卡面。「.dme」是實作細節，
-               依規格只在匯入時出現；檔名仍留在 card.title 的 tooltip 裡，
-               需要對照檔案的人查得到。 -->
-        </div>
         <div class="hud-effect-card-preview effect-card-preview ${previewClass}"><span class="effect-demo-text" style="${demoStyle}">ABC</span></div>
         <div>
           <div class="hud-effect-card-name">${escapeHtml(label)}</div>
-          <div class="hud-effect-card-meta">${escapeHtml(author)} \u00b7 ${escapeHtml(eff.name)}</div>
+          <div class="hud-effect-card-meta">${escapeHtml(ServerI18n.t("fxCat" + cat.charAt(0) + cat.slice(1).toLowerCase()) || cat)} · ${escapeHtml(author)} \u00b7 ${escapeHtml(eff.name)}</div>
         </div>
         <div class="hud-effect-card-actions">
           <span class="hud-effect-chip is-on" data-role="on">ON</span>

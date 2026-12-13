@@ -20,6 +20,7 @@
 
   var LIGHT_THRESHOLD = 0.6;
   var forced = null; // null = 自動；true/false = admin 鎖定
+  var lastLight = false;
 
   function apply(isLight) {
     if (!document.body) return;
@@ -27,17 +28,17 @@
   }
 
   function onLuminance(value) {
-    if (forced !== null) return;
     var v = Number(value);
     if (!isFinite(v)) return;
-    apply(v > LIGHT_THRESHOLD);
+    lastLight = v > LIGHT_THRESHOLD;
+    if (forced === null) apply(lastLight);
   }
 
   function setForced(mode) {
     // "always" 總是描邊 · "never" 從不描邊 · "auto" 交回自動
     if (mode === "always") { forced = true; apply(true); }
     else if (mode === "never") { forced = false; apply(false); }
-    else { forced = null; }
+    else { forced = null; apply(lastLight); }
   }
 
   function init() {

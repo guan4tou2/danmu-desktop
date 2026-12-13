@@ -132,7 +132,8 @@ def test_status_endpoint_requires_login(client):
     assert res.status_code == 401
 
 
-def test_status_endpoint_returns_state(client):
+def test_status_endpoint_returns_state(client, monkeypatch):
+    monkeypatch.setattr("server.routes.admin.broadcast.get_ws_client_count", lambda: 3)
     _login_csrf(client)
     res = client.get("/admin/broadcast/status")
     assert res.status_code == 200
@@ -141,6 +142,7 @@ def test_status_endpoint_returns_state(client):
     assert "started_at" in body
     assert "total_messages" in body
     assert "queue_size" in body
+    assert body["overlay_count"] == 3
 
 
 # ─── /admin/broadcast/toggle ───────────────────────────────────────────────

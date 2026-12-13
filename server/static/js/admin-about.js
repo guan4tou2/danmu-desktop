@@ -117,7 +117,7 @@
 
   function buildSection() {
     return `
-      <div id="${PAGE_ID}" class="admin-about-page hud-page-stack lg:col-span-2">
+      <div id="${PAGE_ID}" style="display:none" class="admin-about-page hud-page-stack lg:col-span-2">
         <div class="admin-ui-page-head">
           <h2 class="admin-ui-page-title">${ServerI18n.t("aboutPageTitle")}</h2>
           <p class="admin-ui-page-note">${ServerI18n.t("aboutPageNote")}</p>
@@ -125,7 +125,6 @@
 
         <div class="admin-about-grid">
           <article class="admin-about-version-card" data-about-version style="grid-column:1 / -1">
-            <div class="admin-about-version-glow" aria-hidden="true"></div>
             <div class="admin-about-version-head">
               <div class="admin-about-version-icon">▲</div>
               <div class="admin-about-version-meta">
@@ -389,24 +388,16 @@
         }
       });
     }
-
-    _fetchMetrics();
-    // Refresh uptime every 30s while page is mounted.
-    setInterval(_fetchMetrics, 30000);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    if (!(window.DANMU_CONFIG && window.DANMU_CONFIG.session && window.DANMU_CONFIG.session.logged_in)) return;
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        init();
-      }
+    if (!window.DANMU_CONFIG?.session?.logged_in) return;
+    document.addEventListener("admin-panel-rendered", init);
+    init();
+    window.AdminUtils.pollWhileVisible({
+      el: () => document.getElementById(PAGE_ID),
+      intervalMs: 30000,
+      tick: _fetchMetrics,
     });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-      init();
-    }
   });
 })();

@@ -101,7 +101,7 @@
 - [ ] **對齊需求**：逐條對照原始要求，沒有漏項也沒有多做沒被要求的。
 - [ ] **融入既有風格**：新程式碼的命名、註解密度、慣用法**跟周圍程式碼一致**（讀起來像同一個人寫的）。
 - [ ] **註解只寫「為什麼」不寫「做什麼」**：只在程式碼本身無法表達的約束處加註解，不要旁白「這行做 X」。
-- [ ] **沒有破壞既有測試**：跑相關子集，或跑全套確認沒有回歸。⚠️ danmu 全套要用 `cd server && PYTHONPATH=.. uv run python -m pytest tests/ --ignore=tests/test_browser_isolated.py -q`——browser 測試模組在全套執行時是**故意跳過**的（另用隔離方式跑），直接 `pytest` 可能誤判成回歸。
+- [ ] **沒有破壞既有測試**。依[貢獻指南](../../CONTRIBUTING.md)跑相關子集。伺服器 Python 全套用 `make test`，其中 `tests/test_browser_isolated.py` 會另開程序跑瀏覽器模組。略過這個檔案時請標明驗證範圍。
 - [ ] **獨立驗證過**：見第 2 節，fresh agent read-back / 測試 / 第二意見。
 
 **強制的驗證分工**（見 [10-model-dispatch.md](10-model-dispatch.md#6-驗證不自驗硬規則)）：

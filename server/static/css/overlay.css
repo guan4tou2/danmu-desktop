@@ -50,23 +50,8 @@
 }
 
 
-.overlay-connecting-pulse {
-  position: relative;
-  z-index: 1;
-  font-size: var(--text-title2);
-  color: var(--color-ink-accent);
-  animation: overlay-connecting-pulse 1.4s ease-in-out infinite;
-}
-
-
-@keyframes overlay-connecting-pulse {
-  0%, 100% { opacity: 0.25; transform: scale(0.92); }
-  50% { opacity: 1; transform: scale(1.08); }
-}
-
-
 @media (prefers-reduced-motion: reduce) {
-  .overlay-connecting-pulse { animation: none; opacity: 0.8; }
+  .overlay-connecting { transition: none; }
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -174,7 +159,7 @@ body {
   background: var(--color-primary);
   box-shadow: 0 0 6px var(--color-primary);
 }
-#overlay-idle[data-state="scanning"] .overlay-idle-topbar-dot { background: #f0abfc; box-shadow: 0 0 8px #f0abfc; animation: overlay-idle-pulse 1.2s infinite; }
+#overlay-idle[data-state="scanning"] .overlay-idle-topbar-dot { background: var(--color-primary-light); }
 #overlay-idle[data-state="paired"]   .overlay-idle-topbar-dot { background: var(--color-success-light); box-shadow: 0 0 8px var(--color-success-light); }
 #overlay-idle[data-state="failed"]   .overlay-idle-topbar-dot { background: #fb7185; box-shadow: 0 0 8px #fb7185; }
 
@@ -244,14 +229,12 @@ body {
 }
 
 #overlay-idle[data-state="scanning"] .overlay-idle-chip {
-  border-color: #f0abfc;
-  background: rgba(240, 171, 252, 0.12);
-  color: #f0abfc;
+  border-color: var(--color-primary-light);
+  background: var(--hud-cyan-soft);
+  color: var(--color-primary-light);
 }
 #overlay-idle[data-state="scanning"] .overlay-idle-chip-dot {
-  background: #f0abfc;
-  box-shadow: 0 0 6px #f0abfc;
-  animation: overlay-idle-pulse 1.2s infinite;
+  background: var(--color-primary-light);
 }
 
 #overlay-idle[data-state="paired"] .overlay-idle-chip {
@@ -342,9 +325,7 @@ body {
 }
 #overlay-idle[data-state="scanning"] .overlay-idle-qr-overlay {
   display: flex;
-  border: 2px solid #f0abfc;
-  box-shadow: 0 0 30px #f0abfc;
-  animation: overlay-idle-scan-pulse 1.2s infinite;
+  border: 2px solid var(--color-primary-light);
 }
 #overlay-idle[data-state="paired"] .overlay-idle-qr-overlay {
   display: flex;
@@ -361,19 +342,13 @@ body {
   content: "✓";
   color: var(--color-success-light);
   font-size: 72px;
-  text-shadow: 0 0 20px var(--color-success-light);
 }
 #overlay-idle[data-state="failed"] .overlay-idle-qr-icon::before {
   content: "⚠";
   color: #fb7185;
   font-size: 60px;
-  text-shadow: 0 0 20px #fb7185;
 }
 
-@keyframes overlay-idle-scan-pulse {
-  0%, 100% { box-shadow: 0 0 30px #f0abfc; opacity: 1; }
-  50%      { box-shadow: 0 0 50px #f0abfc; opacity: 0.7; }
-}
 
 /* Note line — "或輸入 6 碼連線碼: 84-29-17" */
 .overlay-idle-note {
@@ -427,10 +402,6 @@ body {
   letter-spacing: 1px;
 }
 
-@keyframes overlay-idle-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50%      { opacity: 0.6; transform: scale(0.9); }
-}
 
 /* ─── Poll overlay variants (P3 Group B, 2026-04-27) ───────────────── */
 .poll-overlay-root {
@@ -472,15 +443,6 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   width: 8px; height: 8px;
   border-radius: 50%;
   background: var(--color-error-light);
-  animation: pollovr-pulse 1.4s infinite;
-}
-@keyframes pollovr-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-error-light) 55%, transparent); }
-  50%      { box-shadow: 0 0 0 6px transparent; }
-}
-.poll-overlay-topbar .kicker {
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
-  letter-spacing: 2px; color: var(--color-error-light); font-weight: 600;
 }
 .poll-overlay-topbar .qnum {
   font-family: var(--font-mono, monospace); font-size: var(--text-caption);
@@ -493,24 +455,12 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   transform: translate(-50%, -50%);
   width: 76%; max-width: 880px;
   padding: var(--space-8);
-  background: rgba(8, 14, 26, 0.86);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  /* OBS composites the page over the scene after browser rendering.
+     Keep the vote panel opaque so bright slides cannot wash out the totals. */
+  background: var(--hud-bg0);
   border: 1px solid var(--glow-primary);
   border-radius: var(--radius-lg);
   box-shadow: 0 0 40px color-mix(in srgb, var(--color-primary) 15%, transparent), inset 0 0 30px color-mix(in srgb, var(--color-primary) 6%, transparent);
-}
-.poll-overlay-meta {
-  display: flex; align-items: center; gap: var(--space-2);
-  margin-bottom: var(--space-3);
-}
-.poll-overlay-meta .qq {
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
-  letter-spacing: 2px; color: var(--color-accent-light);
-}
-.poll-overlay-meta .counts {
-  margin-left: auto;
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
-  letter-spacing: 1px; color: color-mix(in srgb, var(--color-white) 55%, transparent);
 }
 .poll-overlay-question {
   margin: 0 0 var(--space-6);
@@ -548,10 +498,10 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   min-width: 60px; text-align: right;
 }
 .poll-overlay-row-head .votes {
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
+  font-family: var(--font-mono, monospace); font-size: var(--text-subhead);
   letter-spacing: 0.4px;
-  color: color-mix(in srgb, var(--color-white) 45%, transparent);
-  min-width: 50px; text-align: right;
+  color: var(--color-text-bright);
+  font-variant-numeric: tabular-nums; min-width: 7ch; text-align: right;
 }
 .poll-overlay-row-bar {
   height: 14px;
@@ -589,18 +539,14 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   border-radius: var(--radius-xs);
   transition: width 500ms linear;
 }
-.poll-overlay-foot .qr {
-  display: flex; align-items: center; gap: var(--space-2);
+.poll-overlay-foot .poll-total,
+.poll-overlay-foot .time,
+.poll-overlay-winner .winner-stats {
+  font-variant-numeric: tabular-nums;
 }
-.poll-overlay-foot .qr .badge {
-  width: 32px; height: 32px;
-  background: var(--color-white); color: var(--qr-ink);
-  border-radius: var(--radius-sm);
-  display: flex; align-items: center; justify-content: center;
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption); font-weight: 700;
-}
-.poll-overlay-foot .qr .hint {
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
+.poll-overlay-foot .hint {
+  margin-left: auto;
+  font-family: var(--font-mono, monospace); font-size: var(--text-subhead);
   color: var(--color-accent-light); letter-spacing: 0.5px;
 }
 .poll-overlay-empty {
@@ -608,21 +554,6 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   text-align: center;
   color: color-mix(in srgb, var(--color-white) 50%, transparent);
   font-size: var(--text-footnote);
-}
-
-/* Same bright-stage reasoning as .poll-overlay-topbar-pill: a 0.65 scrim under
- * 0.7 ink measured 4.36:1 on pure white, i.e. under the 4.5 body-text bar for
- * 10px type. 0.78 / 0.85 takes that to 8.73:1 on white with no perceptible
- * change to the dark case (9.53 → 14.12 on a slate-950 stage). */
-.poll-overlay-ticker {
-  position: absolute; bottom: 14px; left: 14px;
-  padding: var(--space-1) var(--space-3);
-  background: rgba(0, 0, 0, 0.78);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
-  color: color-mix(in srgb, var(--color-white) 85%, transparent);
-  letter-spacing: 0.5px;
 }
 
 /* Celebration state */
@@ -674,11 +605,6 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   transform: translateX(-50%);
   text-align: center;
 }
-.poll-overlay-celebration-top .kicker {
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
-  letter-spacing: 4px;
-  margin-bottom: var(--space-1);
-}
 .poll-overlay-celebration-top .question {
   font-size: var(--text-subhead);
   color: color-mix(in srgb, var(--color-white) 65%, transparent);
@@ -690,17 +616,12 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   transform: translate(-50%, -50%);
   text-align: center;
 }
-.poll-overlay-winner .winner-kicker {
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
-  letter-spacing: 3px;
-  color: var(--color-warning);
-  margin-bottom: var(--space-3);
-}
 .poll-overlay-winner .winner-circle {
   width: 220px; height: 220px;
   margin: 0 auto;
   border-radius: 50%;
-  border: 3px solid;
+  border: 3px solid var(--poll-winner);
+  background: color-mix(in srgb, var(--poll-winner) 10%, transparent);
   display: flex; align-items: center; justify-content: center;
   animation: pollovr-pop 700ms cubic-bezier(0.22, 1.2, 0.36, 1);
 }
@@ -728,17 +649,17 @@ body[data-overlay-poll] .poll-overlay-root { pointer-events: none; }
   font-size: 32px; font-weight: 600; letter-spacing: 1px;
 }
 .poll-overlay-winner .winner-stats .votes {
-  font-family: var(--font-mono, monospace); font-size: var(--text-footnote);
+  font-family: var(--font-mono, monospace); font-size: var(--text-subhead);
   letter-spacing: 0.5px;
-  color: color-mix(in srgb, var(--color-white) 55%, transparent);
+  color: var(--color-text-bright);
 }
 
 .poll-overlay-celebration-foot {
   position: absolute; bottom: 40px; left: 50%;
   transform: translateX(-50%);
-  font-family: var(--font-mono, monospace); font-size: var(--text-caption);
+  font-family: var(--font-mono, monospace); font-size: var(--text-subhead);
   letter-spacing: 0.5px;
-  color: color-mix(in srgb, var(--color-white) 55%, transparent);
+  color: var(--color-text-bright);
 }
 
 /* ── 淺底描邊（設計稿 16 · OS2）───────────────────────────────────────
@@ -753,7 +674,14 @@ body.is-light-stage h1.danmu {
 }
 
 /* 深色彈幕在淺底上改加白光暈——深描邊只會讓它更看不見 */
-body.is-light-stage h1.danmu.is-dark-ink {
-  -webkit-text-stroke: 0;
-  text-shadow: var(--stage-dark-ink-glow);
+body.is-light-stage .danmu-wrapper > span {
+  text-shadow: -1px 0 var(--stage-stroke-ink), 1px 0 var(--stage-stroke-ink),
+    0 -1px var(--stage-stroke-ink), 0 1px var(--stage-stroke-ink);
+}
+
+/* Override inline outline/shadow only for dark ink on a light stage. */
+body.is-light-stage h1.danmu.is-dark-ink,
+body.is-light-stage .danmu-wrapper > span.is-dark-ink {
+  -webkit-text-stroke: 0 !important;
+  text-shadow: var(--stage-dark-ink-glow) !important;
 }

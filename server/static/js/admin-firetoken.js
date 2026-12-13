@@ -427,18 +427,7 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    if (!window.DANMU_CONFIG || !window.DANMU_CONFIG.session || !window.DANMU_CONFIG.session.logged_in) return;
-    const observer = new MutationObserver(() => {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-      init();
-    }
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "system" && detail.leaf === "firetoken") init();
   });
 })();

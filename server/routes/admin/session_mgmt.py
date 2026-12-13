@@ -76,8 +76,14 @@ def session_close():
     Archives session, sets broadcast to standby, pushes session_ended to
     all viewer WS connections. Returns the archived session record.
     """
+    payload = request.get_json(silent=True) or {}
+    if not isinstance(payload, dict):
+        return _json_response({"error": "Invalid request"}, 400)
     try:
-        archived = session_service.close_session()
+        archived = session_service.close_session(
+            expected_id=payload.get("expected_id"),
+            viewer_end_behavior=payload.get("viewer_end_behavior"),
+        )
     except ValueError as exc:
         return _json_response({"error": str(exc)}, 409)
 

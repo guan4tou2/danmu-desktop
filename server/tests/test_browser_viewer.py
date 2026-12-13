@@ -212,6 +212,57 @@ def _go_offline(page):
     _mock_display(page, 0)
 
 
+@pytest.mark.parametrize("lang", ["zh", "en", "ja", "ko"])
+def test_narrow_viewer_status_shortcuts_and_nickname_input(viewer_page, lang):
+    page, live_url = viewer_page
+    _mock_display(page, 1)
+    page.set_viewport_size({"width": 320, "height": 568})
+    page.goto(f"{live_url}/?lang={lang}")
+    page.wait_for_selector('#overlayStatus[data-connected="true"]')
+    assert page.locator("#overlayLabel").is_visible()
+    assert page.locator(".viewer-quickbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert page.locator("#emojiToggle").bounding_box()["height"] >= 44
+    assert page.locator("#viewerStyleRow").evaluate(
+        "el => el.getBoundingClientRect().bottom <="
+        " document.querySelector('.viewer-sendbar').getBoundingClientRect().top"
+    )
+    name = page.locator("[data-nameask-input]")
+    name.fill("測試")
+    name.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    assert name.is_visible()
+    name.press("Enter")
+    assert page.locator("#danmuText").evaluate("el => document.activeElement === el")
+    assert page.locator("#nicknameInput").input_value() == "測試"
+    assert page.locator("#sendbarPill").evaluate("el => getComputedStyle(el).outlineWidth == '2px'")
+
+
+def test_mobile_retry_replaces_failed_status_and_preserves_message(viewer_page):
+    page, live_url = viewer_page
+    _mock_display(page, 1)
+    page.set_viewport_size({"width": 375, "height": 812})
+    pending = []
+    page.route("**/fire", lambda route: pending.append(route))
+    page.goto(f"{live_url}/")
+    draft, send = page.locator("#danmuText"), page.locator("#btnSend")
+    draft.fill("再試一次")
+    with page.expect_request("**/fire"):
+        send.click()
+    assert send.get_attribute("aria-busy") == "true"
+    assert page.locator("#btnSendIcon").is_hidden()
+    assert page.locator("#btnSendSpinner").is_visible()
+    pending[0].fulfill(status=503, json={"error": "暫時無法送出"})
+    page.locator("#sendStatusBanner.is-blocked").wait_for()
+    assert draft.input_value() == "再試一次"
+    with page.expect_request("**/fire"):
+        send.click()
+    assert page.locator("#sendStatusBanner").is_hidden()
+    pending[1].fulfill(status=200, json={"status": "sent"})
+    page.locator("#sendStatusBanner.is-sent").wait_for()
+    assert page.get_by_text("已送出", exact=True).count() == 1
+    assert page.get_by_text("暫時無法送出").count() == 0
+    assert send.get_attribute("aria-busy") == "false"
+
+
 @pytest.mark.parametrize("status", ["sent", "queued", "queued_for_review"])
 def test_pending_fire_preserves_next_draft(viewer_page, status):
     page, live_url = viewer_page
@@ -241,6 +292,9 @@ def test_pending_fire_preserves_next_draft(viewer_page, status):
     if status == "sent":
         assert page.locator("#sendStatusBanner").text_content() == "已送出"
         assert page.locator(".viewer-sent-text").text_content() == "第一則"
+    elif status == "queued":
+        assert page.locator(".viewer-sendbar-meta__hint").text_content() == "等待顯示"
+        assert "畫面已滿" in page.locator("#sendStatusBanner").text_content()
 
 
 def test_queued_for_review_gives_feedback_and_clears_input(viewer_page):
@@ -417,6 +471,14 @@ def test_poll_vote_marks_option_voted_without_counts(viewer_page, admin_http):
     assert voted_mark.count() == 1
     mark_text = voted_mark.text_content()
     assert "已投出" in mark_text or "Voted" in mark_text
+
+    # A rejected duplicate vote must not move the confirmation to another choice.
+    with page.expect_response("**/poll/vote") as duplicate:
+        page.locator('[data-vpoll-key="B"]').click()
+    assert duplicate.value.json()["accepted"] is False
+    page.wait_for_selector('[data-vpoll-key="B"]:enabled')
+    assert voted_option.count() == 1
+    assert page.locator('[data-vpoll-key="B"].is-voted').count() == 0
 
     # Product rule: never render vote counts / percentages anywhere on the
     # viewer poll pane.

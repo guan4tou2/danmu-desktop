@@ -76,7 +76,7 @@
 - **為什麼傷**：這個 repo 有幾個「靜默陷阱」，弱模型不知道就會半修：
   - **版本號要改兩處**：`danmu-desktop/package.json` **和** `server/config.py:APP_VERSION`，發版時要一起改成同一值。（2026-07-06 已對齊為 5.3.1；日後若發現不一致先問使用者以哪個為準，別自己猜。）
   - **webpack `__dirname` 執行期 = `dist/`**，路徑要寫成 `"../index.html"`。
-  - `renderer.bundle.js` **同時**被 `index.html`（主視窗）與 `child.html`（overlay）載入——改 renderer 要想到兩邊。
+  - 主視窗 `index.html` 載入 `renderer.bundle.js`，投影視窗 `child.html` 載入 `child.bundle.js`。共用排版變動後，依[開發指南](../DEVELOPMENT.md)重建 Electron，再驗證兩種投影端。
   - `server/routes/admin/` 是**套件**（一個 domain 一檔），不是單一 `admin.py`。
 - **修法**：
   1. 改任何檔前先 `Read`（也是 harness 硬性要求）。

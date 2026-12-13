@@ -2,9 +2,13 @@
 const { sanitizeLog } = require("../shared/utils");
 
 function saveSettings(host, port, displayIndex, syncMultiDisplay, wsToken = "") {
+  const spanDisplays = document.getElementById("span-displays")?.checked;
+  const selected = document.getElementById("screen-select")?.selectedOptions[0];
+  const displayId = selected?.dataset.displayId;
   localStorage.setItem(
     "danmu-settings",
-    JSON.stringify({ host, port, displayIndex, syncMultiDisplay, wsToken })
+    JSON.stringify({ host, port, displayIndex, syncMultiDisplay, wsToken, spanDisplays,
+      displayId: displayId === undefined ? undefined : Number(displayId) })
   );
 }
 

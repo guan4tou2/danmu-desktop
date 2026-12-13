@@ -33,16 +33,13 @@
     });
   };
 
-  let _state = {
-    poll: null,
-    refreshTimer: 0,
-  };
+  let poll = null;
 
   // ── render ───────────────────────────────────────────────────────
 
   function buildSection() {
     return `
-      <div id="${PAGE_ID}" class="admin-pdd-page hud-page-stack lg:col-span-2">
+      <div id="${PAGE_ID}" style="display:none" class="admin-pdd-page hud-page-stack lg:col-span-2">
         <div class="admin-ui-page-head">
           <h2 class="admin-ui-page-title" data-pdd-title>${ServerI18n.t("adminRouteTitle_poll-deepdive")}</h2>
           <!-- 返回連結在卡片頁首（‹ 投票，設計稿 08 · P1）——這裡再放一個
@@ -217,11 +214,11 @@
   function _refresh() {
     const grid = document.querySelector("[data-pdd-grid]");
     if (!grid) return;
-    if (!_state.poll || !_state.poll.poll_id) {
+    if (!poll || !poll.poll_id) {
       _renderEmptyInto(grid);
       return;
     }
-    grid.innerHTML = _renderPoll(_state.poll);
+    grid.innerHTML = _renderPoll(poll);
   }
 
   // ── data ─────────────────────────────────────────────────────────
@@ -231,19 +228,19 @@
       const r = await fetch("/admin/poll/status", { credentials: "same-origin" });
       if (!r.ok) return;
       const data = await r.json();
-      _state.poll = data;
+      poll = data;
       _refresh();
     } catch (_) { /* silent */ }
   }
 
   function _exportCsv() {
-    if (!_state.poll || !Array.isArray(_state.poll.options)) {
+    if (!poll || !Array.isArray(poll.options)) {
       window.showToast && window.showToast(ServerI18n.t("pollDeepdiveToastNoData"), false);
       return;
     }
     const rows = [["option_label", "votes", "percentage"]];
-    const total = _state.poll.options.reduce(function (s, o) { return s + (Number(o.votes != null ? o.votes : o.count) || 0); }, 0);
-    _state.poll.options.forEach(function (o, i) {
+    const total = poll.options.reduce(function (s, o) { return s + (Number(o.votes != null ? o.votes : o.count) || 0); }, 0);
+    poll.options.forEach(function (o, i) {
       const votes = Number(o.votes != null ? o.votes : o.count) || 0;
       const pct = total > 0 ? (votes / total * 100).toFixed(2) : "0.00";
       rows.push([o.label || ("option_" + (i + 1)), votes, pct]);
@@ -255,7 +252,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "poll-" + (_state.poll.poll_id || "current") + ".csv";
+    a.download = "poll-" + (poll.poll_id || "current") + ".csv";
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
     window.showToast && window.showToast(ServerI18n.t("pollDeepdiveToastCsvExported"), true);
@@ -274,19 +271,6 @@
       window.showToast && window.showToast(ServerI18n.t("pollDeepdivePushFailed"), false);
     }
   }
-  function _syncVisibility() {
-    const route = document.querySelector(".admin-dash-grid")?.dataset?.activeLeaf || "dashboard";
-    const onPage = route === "poll-deepdive";
-    if (onPage) {
-      _fetchPoll();
-      if (!_state.refreshTimer) _state.refreshTimer = setInterval(_fetchPoll, 5000);
-    } else if (_state.refreshTimer) {
-      clearInterval(_state.refreshTimer);
-      _state.refreshTimer = 0;
-    }
-  }
-
-  // ── init ─────────────────────────────────────────────────────────
 
   function init() {
     const grid = document.getElementById("settings-grid");
@@ -301,26 +285,16 @@
         else if (btn.dataset.pddAction === "push") _pushToScreen();
       });
     }
-    // Always do an initial fetch so the route is ready when the user
-    // navigates to it later (avoids race where _syncVisibility runs before
-    // admin.js applyRoute sets data-active-route).
-    _fetchPoll();
-    _syncVisibility();
-    window.addEventListener("hashchange", _syncVisibility);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    if (!(window.DANMU_CONFIG && window.DANMU_CONFIG.session && window.DANMU_CONFIG.session.logged_in)) return;
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        init();
-      }
+    if (!window.DANMU_CONFIG?.session?.logged_in) return;
+    document.addEventListener("admin-panel-rendered", init);
+    init();
+    window.AdminUtils.pollWhileVisible({
+      el: () => document.getElementById(PAGE_ID),
+      intervalMs: 5000,
+      tick: _fetchPoll,
     });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-      init();
-    }
   });
 })();

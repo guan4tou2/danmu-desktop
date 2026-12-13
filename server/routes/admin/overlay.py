@@ -16,7 +16,7 @@ Sister of ``/admin/konami/trigger`` — same broadcast plumbing.
 
 from flask import current_app, request
 
-from ...services import audit_log, messaging
+from ...services import audit_log, messaging, stage
 from ...services.security import rate_limit
 from . import _json_response, admin_bp, require_csrf, require_login, sanitize_log_string
 
@@ -25,6 +25,7 @@ from . import _json_response, admin_bp, require_csrf, require_login, sanitize_lo
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@stage.guarded
 def overlay_clear():
     """Wipe every danmu currently visible on overlay clients.
 
@@ -34,6 +35,7 @@ def overlay_clear():
     notification = {"type": "clear"}
     try:
         messaging.forward_to_ws_server(notification, bypass_broadcast_gate=True)
+        stage.cleared()
         current_app.logger.info("[overlay] clear broadcast")
         try:
             audit_log.append("broadcast", "overlay_cleared", actor="admin")
@@ -68,6 +70,7 @@ def overlay_clear():
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@stage.serialized
 def overlay_recall():
     """Remove a single danmu from every overlay client.
 
@@ -93,6 +96,7 @@ def overlay_recall():
                 "[overlay] recall not delivered: %s", sanitize_log_string(str(result))
             )
             return _json_response({"error": "broadcast_failed"}, 500)
+        stage.recall(message_id)
         current_app.logger.info("[overlay] recall %s", sanitize_log_string(message_id))
         try:
             audit_log.append("broadcast", "overlay_recalled", actor="admin")

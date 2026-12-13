@@ -1,4 +1,4 @@
-"""Server side of the Slido bridge (slido-extension v0.3.0).
+"""Server side of the Slido bridge (slido-extension v0.3.x).
 
 The extension's own parsing / pacing / "only new questions" rules are
 pinned offline in ``tests-js/slido-extension-core.test.js``. This file
@@ -657,6 +657,14 @@ def test_status_report_carries_late_skipped_and_tracking_full():
     assert full["error"] == "tracking_full"
     with pytest.raises(ValueError):
         slido_status.record({**GOOD_REPORT, "late_skipped": "7"})
+
+
+def test_status_distinguishes_queued_from_sent_and_supports_older_extensions():
+    assert slido_status.record(GOOD_REPORT)["queued"] == 0
+    report = slido_status.record({**GOOD_REPORT, "queued": 3})
+    assert (report["queued"], report["sent"]) == (3, 4)
+    with pytest.raises(ValueError):
+        slido_status.record({**GOOD_REPORT, "queued": True})
 
 
 def test_status_counters_are_clamped_and_version_trimmed():

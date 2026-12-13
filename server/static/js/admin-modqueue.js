@@ -233,6 +233,7 @@
       const j = await r.json();
       if (![j.pending, j.approved, j.rejected].every(Array.isArray)) throw new Error("Invalid queue");
       if (seq < appliedSequence) return;
+      _state.version = j.control_version;
       _state.pending = j.pending;
       _state.approved = j.approved;
       _state.rejected = j.rejected;
@@ -264,6 +265,10 @@
         window.showToast?.(msg, true);
         _fetch();
       } else {
+        if (r.status === 409) {
+          window.showToast?.(ServerI18n.t("stageChanged"), false);
+          return _fetch();
+        }
         const j = await r.json().catch(() => ({}));
         window.showToast && window.showToast(ServerI18n.t("modqueueToastActionFailed", { msg: j.error || "" }), false);
       }
@@ -363,6 +368,7 @@
       }
       const b = e.target.closest("[data-mq-bulk]");
       if (b) {
+        const expected_version = _state.version ?? null;
         const kind = b.dataset.mqBulk;
         const approving = kind === "approve-low";
         const ok = await window.HudConfirm?.open({
@@ -378,7 +384,7 @@
         if (!ok || _state.readFailed) return;
         const action = kind.startsWith("approve") ? "approve" : "reject";
         const severity = kind.endsWith("low") ? "low" : "high";
-        _act(null, "bulk", { action, severity });
+        _act(null, "bulk", { action, severity, expected_version });
       }
     });
   }

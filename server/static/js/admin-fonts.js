@@ -40,7 +40,7 @@
           <!-- Left: font table -->
           <div class="hud-page-stack" style="gap:0">
             <div class="hud-table" id="fontsTable">
-              <div class="hud-table-head" style="grid-template-columns: 2fr 1.2fr 1fr 90px 80px 96px;">
+              <div class="hud-table-head">
                 <span>${ServerI18n.t("fontsColFamily")}</span>
                 <span>${ServerI18n.t("fontsColFoundry")}</span>
                 <span>${ServerI18n.t("fontsColWeight")}</span>
@@ -82,7 +82,7 @@
           <div class="hud-page-stack" style="gap:16px">
             <div class="hud-inspector" style="min-height:auto">
               <div class="hud-inspector-head">
-                <span class="admin-v3-card-kicker" style="margin:0"><span id="fontsPreviewFamily">Noto Sans TC</span></span>
+                <h3 class="admin-fonts-panel-title" id="fontsPreviewFamily">Noto Sans TC</h3>
               </div>
               <div style="padding:16px;display:flex;flex-direction:column;gap:8px">
                 <div id="fontsPreviewHeadline" style="font-size:34px;font-weight:700;line-height:1.2;color:var(--color-text-strong)">${ServerI18n.t("fontsPreviewHeadline")}</div>
@@ -106,7 +106,7 @@
                    「LOCAL」。沒有 CDN，那張卡是在宣傳不存在的東西。 -->
             <div class="hud-inspector" style="min-height:auto">
               <div class="hud-inspector-head">
-                <span class="admin-v3-card-kicker" style="margin:0">${ServerI18n.t("fontsSecSubsetting")}</span>
+                <h3 class="admin-fonts-panel-title">${ServerI18n.t("fontsSecSubsetting")}</h3>
               </div>
               <div style="padding:16px">
                 <div style="font-size:13px;line-height:1.7;color:var(--color-text-strong)">${ServerI18n.t("fontsSubsetHowto")}</div>
@@ -185,7 +185,7 @@
     }
 
     return (
-      `<div class="hud-table-row" style="grid-template-columns: 2fr 1.2fr 1fr 90px 80px 96px;" data-font="${escapeHtml(font.name)}">` +
+      `<div class="hud-table-row" data-font="${escapeHtml(font.name)}">` +
         `<div class="min-w-0">` +
           `<div style="font-size:16px;color:var(--color-text-strong);${sampleStyle}" class="truncate">${escapeHtml(font.name)}</div>` +
           `<div style="font-size:11px;color:var(--color-text-muted);margin-top:2px;font-family:var(--font-mono)">${ServerI18n.t("fontsRowSample")}</div>` +
@@ -652,10 +652,10 @@
   }
 
   function init() {
-    var settingsGrid = document.getElementById("settings-grid");
-    if (!settingsGrid) return;
+    var assetsGrid = document.getElementById("assets-grid");
+    if (!assetsGrid || document.getElementById("sec-fonts")) return;
 
-    settingsGrid.insertAdjacentHTML("beforeend", buildSection());
+    assetsGrid.insertAdjacentHTML("beforeend", buildSection());
 
     var fileInput = document.getElementById("adminFontFileInput");
     if (fileInput) fileInput.addEventListener("change", handleUpload);
@@ -694,19 +694,7 @@
       .finally(fetchAndRenderFonts);
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    if (!window.DANMU_CONFIG || !window.DANMU_CONFIG.session || !window.DANMU_CONFIG.session.logged_in) return;
-    var observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById("sec-fonts")) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true,
-      subtree: true,
-    });
-    if (document.getElementById("settings-grid") && !document.getElementById("sec-fonts")) {
-      init();
-    }
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "assets") init();
   });
 })();

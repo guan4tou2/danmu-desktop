@@ -305,6 +305,15 @@ describe("merging a section header into the top bar settles", () => {
     expect(await countRouteApplied(quietWindow)).toBe(0);
   });
 
+  test("updating message rows and clocks does not reapply the route", async () => {
+    await bootWithHeader();
+    const inner = document.querySelector("#sec-extensions-overview > div:last-child");
+    expect(await countRouteApplied(async () => {
+      inner.innerHTML = "<time>00:01</time><ul><li>next message</li></ul>";
+      await settle(); await settle();
+    })).toBe(0);
+  });
+
   test("the borrowed action keeps its listener", async () => {
     boot("#/system/integrations");
     await settle();

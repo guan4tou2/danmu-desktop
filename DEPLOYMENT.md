@@ -1,5 +1,7 @@
 # Deployment Guide
 
+For an event-day check after deployment, follow the [operator quick start](docs/wiki/Quick-Start.md) and [projection checklist](docs/wiki/Display.md). For a local source checkout, use the [development setup](CONTRIBUTING.md).
+
 ## Quick Start
 
 The fastest and safest path is the interactive wizard. It picks defaults
@@ -589,8 +591,6 @@ ingress. Both must allow inbound.
   ```
 - **Cloud security list / NSG**: add TCP ingress for the web/HTTPS port from `0.0.0.0/0`
   via your cloud provider's console, CLI, or terraform.
-  - OCI example (one-shot, run in Cloud Shell):
-    see wiki → Installation → "Oracle Cloud: open ports via CLI"
 
 Symptom: external `curl https://YOUR_IP/health` times out (not refused). If
 cloud ingress is the cause, even a `dev laptop → VPS` test fails.

@@ -1,4 +1,4 @@
-const { confirmRendered, waitForFont } = require("../renderer-modules/render-confirmation");
+const { confirmRendered, waitForFont } = require("../../server/static/js/overlay-render-confirmation");
 
 let element;
 let animation;
@@ -25,6 +25,17 @@ test("only confirms after two visible animated observations", async () => {
   await Promise.resolve();
   expect(resolved).toBe(false);
   jest.advanceTimersByTime(50);
+  await expect(result).resolves.toBe(true);
+});
+
+test("queued messages skip layout reads and receipts until their entrance", async () => {
+  animation.effect = { getTiming: () => ({ delay: 800 }) };
+  const bounds = jest.spyOn(element, "getBoundingClientRect");
+  const result = confirmRendered(element, animation);
+  jest.advanceTimersByTime(600);
+  expect(bounds).not.toHaveBeenCalled();
+  animation.currentTime = 900;
+  jest.advanceTimersByTime(100);
   await expect(result).resolves.toBe(true);
 });
 

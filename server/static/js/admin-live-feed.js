@@ -602,19 +602,7 @@
   //     所以不完全停）
   //   · 回到控制台或分頁回到前景 → 立刻補抓一次；用游標抓，不會漏也不會重複
   const _OFFSCREEN_POLL_INTERVAL_MS = 15000;
-  let _onScreen = true; // 路由事件來之前先當作看得見
-  let _lastPollAt = 0;
-
-  function _pollDue() {
-    if (document.hidden) return false;
-    if (_onScreen) return true;
-    return Date.now() - _lastPollAt >= _OFFSCREEN_POLL_INTERVAL_MS;
-  }
-
-  function _pollIfDue() {
-    if (_pollDue()) _pollOnce();
-  }
-
+  let _onScreen = null;
   // 同時最多一個請求在飛：慢網路下第二個 tick 會用同一個游標再要一次，
   // 兩份回應都帶同一批訊息，列表就會重複插入。
   let _pollInFlight = false;
@@ -622,7 +610,6 @@
   async function _pollOnce() {
     if (_pollInFlight) return;
     _pollInFlight = true;
-    _lastPollAt = Date.now();
     try {
       const r = await fetch(
         "/admin/live-feed/recent?since=" + encodeURIComponent(_pollerSince),
@@ -652,25 +639,32 @@
     }
   }
 
-  // 待審數量：審核佇列有自己的資料來源（/admin/modqueue/list），訊息流不會有。
-  // 頻率比訊息流低——數字只是提醒，真正處理在審核頁；頁面隱藏時不打，
-  // 訊息流不在畫面上時也不打（這個數字就印在訊息流的標題列上）。
-  const _PENDING_INTERVAL_MS = 5000;
+  // 手機導覽與訊息流共用待審數量。只有手機導覽可見時沿用 8 秒間隔。
+  function mobileNavVisible() {
+    const nav = document.getElementById("admin-mobile-nav-root");
+    return nav && getComputedStyle(nav).display !== "none";
+  }
+
   let _pendingTimer = null;
   let _pendingInFlight = false;
 
   async function _pollPending() {
-    if (_pendingInFlight || document.hidden || !_onScreen) return;
+    if (_pendingInFlight || document.hidden || !(_onScreen || mobileNavVisible())) return;
     _pendingInFlight = true;
     try {
       const r = await fetch("/admin/modqueue/list", { credentials: "same-origin" });
       if (!r.ok) return;
       const j = await r.json();
       const n = Array.isArray(j.pending) ? j.pending.length : 0;
+      const badge = document.querySelector("[data-mn-badge='pending']");
+      if (badge) {
+        if (badge.textContent !== String(n)) badge.textContent = String(n);
+        badge.toggleAttribute("hidden", n === 0);
+      }
       const root = document.getElementById(SECTION_ID);
       if (!root) return;
       const cnt = root.querySelector("[data-cnt-q]");
-      if (cnt) cnt.textContent = String(n);
+      if (cnt && cnt.textContent !== String(n)) cnt.textContent = String(n);
       const link = root.querySelector("[data-lf-pending-link]");
       if (link) link.classList.toggle("has-pending", n > 0);
     } catch (_) {
@@ -683,38 +677,37 @@
   function _bindPoller() {
     if (_pollerBound) return;
     _pollerBound = true;
-    // Initial fetch surfaces the current buffer head before polling kicks in
-    _pollOnce();
-    _pollerTimer = setInterval(_pollIfDue, _POLL_INTERVAL_MS);
-    _pollPending();
-    _pendingTimer = setInterval(_pollPending, _PENDING_INTERVAL_MS);
-    // admin-route-applied 在版面同步時也會發（每秒可能來一次），所以只在
-    // 「從別頁回到控制台」的那一次補抓。
-    document.addEventListener("admin-route-applied", (e) => {
-      const route = e && e.detail && e.detail.route;
-      const onScreen = route === "live" || route === "dashboard";
-      const returned = onScreen && !_onScreen;
-      _onScreen = onScreen;
-      if (returned) {
-        _pollOnce();
-        _pollPending();
-      }
-    });
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) return;
-      _pollIfDue();
+    function stop() {
+      clearInterval(_pollerTimer);
+      clearInterval(_pendingTimer);
+    }
+    function syncPending() {
+      clearInterval(_pendingTimer);
+      if (document.hidden || !(_onScreen || mobileNavVisible())) return;
       _pollPending();
+      _pendingTimer = setInterval(_pollPending, _onScreen ? 5000 : 8000);
+    }
+    function sync(initial = false) {
+      stop();
+      if (document.hidden) return;
+      if (_onScreen || initial) _pollOnce();
+      _pollerTimer = setInterval(_pollOnce, _onScreen ? _POLL_INTERVAL_MS : _OFFSCREEN_POLL_INTERVAL_MS);
+      syncPending();
+    }
+    function setOnScreen(visible) {
+      if (_onScreen === visible) return;
+      const initial = _onScreen === null;
+      _onScreen = visible;
+      sync(initial);
+    }
+    document.addEventListener("admin-route-applied", ({ detail }) => {
+      setOnScreen(detail.route === "live" || detail.route === "dashboard");
     });
-    window.addEventListener("beforeunload", () => {
-      if (_pendingTimer) {
-        clearInterval(_pendingTimer);
-        _pendingTimer = null;
-      }
-      if (_pollerTimer) {
-        clearInterval(_pollerTimer);
-        _pollerTimer = null;
-      }
-    });
+    // 面板掛載後路由會在同一個 task 套用，獨立使用訊息流時則預設可見。
+    queueMicrotask(() => { if (_onScreen === null) setOnScreen(true); });
+    document.addEventListener("visibilitychange", () => sync());
+    window.matchMedia?.("(max-width: 768px)")?.addEventListener?.("change", syncPending);
+    window.addEventListener("beforeunload", stop);
   }
 
   function init() {

@@ -3,7 +3,7 @@
  *
  * Mirrors:
  *   - admin-batch4.jsx OverlayPollLive — full-bleed centered panel with
- *     question, A/B/C/D bars, leading chip, countdown, QR placeholder
+ *     question, A/B/C/D bars, leading chips and optional countdown
  *   - admin-batch4.jsx OverlayResultCelebration — winner reveal with
  *     sweeping radial light, falling confetti, big winner letter
  *
@@ -59,14 +59,8 @@
   function _renderActive(data) {
     const options = Array.isArray(data.options) ? data.options : [];
     const total = options.reduce(function (s, o) { return s + (Number(o.count) || 0); }, 0);
-    const maxCount = Math.max(1, options.reduce(function (m, o) {
-      const c = Number(o.count) || 0; return c > m ? c : m;
-    }, 0));
-    const leading = options.reduce(function (best, o) {
-      const c = Number(o.count) || 0;
-      if (!best || c > best.count) return o;
-      return best;
-    }, null);
+    const maxCount = Math.max(0, ...options.map(o => Number(o.count) || 0));
+    const timed = Number(data.time_limit_seconds) > 0 && Number(data.started_at) > 0;
     const qNum = Number(data.current_index) >= 0 ? (Number(data.current_index) + 1) : 1;
     const qTotal = Number(data.question_count) || 1;
 
@@ -74,7 +68,7 @@
       const c = COLORS[i % COLORS.length];
       const count = Number(o.count) || 0;
       const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-      const isLeading = leading && o.key === leading.key && count > 0;
+      const isLeading = count === maxCount && count > 0;
       return `
         <div class="poll-overlay-row">
           <div class="poll-overlay-row-head">
@@ -100,10 +94,6 @@
         </div>
 
         <div class="poll-overlay-panel">
-          <div class="poll-overlay-meta">
-            <span class="qq">第 ${String(qNum).padStart(2, "0")} 題</span>
-            <span class="counts">${total} 票</span>
-          </div>
           <h2 class="poll-overlay-question">${_esc(data.question || "")}</h2>
 
           <div class="poll-overlay-rows">
@@ -111,17 +101,11 @@
           </div>
 
           <div class="poll-overlay-foot" data-poll-foot>
-            <div class="time" data-poll-time></div>
-            <div class="time-bar" data-poll-time-bar><div class="fill" data-poll-time-fill></div></div>
-            <div class="qr" data-poll-qr>
-              <span class="badge">QR</span>
-              <span class="hint">於手機投票</span>
-            </div>
+            ${timed ? `<div class="time" data-poll-time></div>
+              <div class="time-bar" data-poll-time-bar><div class="fill" data-poll-time-fill></div></div>` : ""}
+            <span class="poll-total">共 ${total} 票</span>
+            <span class="hint">請用手機投票</span>
           </div>
-        </div>
-
-        <div class="poll-overlay-ticker">
-          ● ${total} 已投票${data.time_limit_seconds ? "" : ""}
         </div>
       </div>`;
   }
@@ -132,13 +116,8 @@
     const timeEl = document.querySelector("[data-poll-time]");
     const fillEl = document.querySelector("[data-poll-time-fill]");
     if (!timeEl || !fillEl) return;
-    if (!limit || !startedAt) {
-      timeEl.textContent = "—";
-      fillEl.style.width = "0%";
-      return;
-    }
     function tick() {
-      const remaining = Math.max(0, (startedAt + limit) - (Date.now() / 1000));
+      const remaining = Math.min(limit, Math.max(0, Math.ceil(startedAt + limit - Date.now() / 1000)));
       const m = Math.floor(remaining / 60);
       const s = Math.floor(remaining % 60);
       timeEl.textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
@@ -149,8 +128,8 @@
         _countdownTimer = 0;
       }
     }
-    tick();
     _countdownTimer = setInterval(tick, 500);
+    tick();
   }
 
   // ── ended / celebration ──────────────────────────────────────────
@@ -158,13 +137,22 @@
   function _renderCelebration(data) {
     const options = Array.isArray(data.options) ? data.options : [];
     const total = options.reduce(function (s, o) { return s + (Number(o.count) || 0); }, 0);
-    let winner = null;
-    options.forEach(function (o) {
-      const c = Number(o.count) || 0;
-      if (!winner || c > winner.count) winner = { key: o.key, label: o.text || o.label || "", count: c };
-    });
-    if (!winner) winner = { key: "—", label: "—", count: 0 };
-    const winnerPct = total > 0 ? Math.round((winner.count / total) * 100) : 0;
+    const highest = Math.max(0, ...options.map(o => Number(o.count) || 0));
+    const leaders = options.filter(o => Number(o.count) === highest);
+    if (!highest || leaders.length > 1) {
+      const result = highest ? `並列最高票 · 各 ${highest} 票` : "本題無人投票";
+      const keys = highest ? leaders.map(o => _esc(o.key)).join("、") : "";
+      return `<div class="poll-overlay poll-overlay--celebration">
+        <div class="poll-overlay-celebration-top"><div class="question">${_esc(data.question || "")}</div></div>
+        <div class="poll-overlay-winner">
+          <div class="winner-label">${keys}</div>
+          <div class="winner-stats">${result}</div>
+        </div>
+        <div class="poll-overlay-celebration-foot">投票結果 · 共 ${total} 票</div>
+      </div>`;
+    }
+    const winner = leaders[0];
+    const winnerPct = Math.round((highest / total) * 100);
     const winnerColor = "var(--poll-winner)";
 
     const confettiHtml = (function () {
@@ -189,24 +177,22 @@
         <div class="poll-overlay-confetti">${confettiHtml}</div>
 
         <div class="poll-overlay-celebration-top">
-          <div class="kicker" style="color:${winnerColor}">投票結果</div>
           <div class="question">${_esc(data.question || "")}</div>
         </div>
 
         <div class="poll-overlay-winner">
-          <div class="winner-kicker">最高票</div>
-          <div class="winner-circle" style="border-color:${winnerColor};box-shadow:0 0 60px ${winnerColor}66, inset 0 0 40px ${winnerColor}22;background:radial-gradient(circle, ${winnerColor}33 0%, ${winnerColor}11 60%, transparent 100%);">
+          <div class="winner-circle">
             <span class="winner-letter" style="color:${winnerColor}">${_esc(winner.key)}</span>
           </div>
-          <div class="winner-label">${_esc(winner.label)}</div>
+          <div class="winner-label">${_esc(winner.text || winner.label || "")}</div>
           <div class="winner-stats">
             <span class="pct" style="color:${winnerColor}">${winnerPct}%</span>
-            <span class="votes">${winner.count} / ${total} 票</span>
+            <span class="votes">最高票 · ${highest} / ${total} 票</span>
           </div>
         </div>
 
         <div class="poll-overlay-celebration-foot">
-          ${total} 人參與投票
+          投票結果 · 共 ${total} 票
         </div>
       </div>`;
   }
@@ -217,7 +203,7 @@
     if (!data) return;
     _clearTimers();
     const root = _ensureRoot();
-    if (data.state === "idle") {
+    if (data.state === "idle" || data.current_index === -1) {
       _hide();
       return;
     }
@@ -229,9 +215,16 @@
       return;
     }
     // active (default)
-    root.innerHTML = _renderActive(data);
+    // PollService sends the time limit inside the current question.
+    const question = data.questions?.[data.current_index];
+    const active = {
+      ...data,
+      time_limit_seconds: question ? question.time_limit_seconds : data.time_limit_seconds,
+      started_at: data.question_started_at ?? data.started_at,
+    };
+    root.innerHTML = _renderActive(active);
     document.body.dataset.overlayPoll = "active";
-    _wireCountdown(data);
+    _wireCountdown(active);
   }
 
   window.OverlayPoll = {

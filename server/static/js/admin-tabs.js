@@ -221,6 +221,7 @@
       btn.className = "admin-tabs-btn" + (tab.slug === activeTab ? " is-active" : "");
       btn.dataset.nav = nav;
       btn.dataset.tab = tab.slug;
+      btn.tabIndex = tab.slug === activeTab ? 0 : -1;
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", tab.slug === activeTab ? "true" : "false");
 
@@ -249,6 +250,20 @@
       strip.appendChild(btn);
     });
 
+    strip.addEventListener("keydown", (event) => {
+      const tabs = Array.from(strip.querySelectorAll('[role="tab"]'));
+      const i = tabs.indexOf(event.target);
+      if (i < 0) return;
+      const next = {
+        ArrowLeft: (i + tabs.length - 1) % tabs.length,
+        ArrowRight: (i + 1) % tabs.length,
+        Home: 0,
+        End: tabs.length - 1,
+      }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      tabs[next].click();
+    });
     return strip;
   }
 

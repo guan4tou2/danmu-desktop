@@ -8,7 +8,7 @@
  * 所以前端也只有一顆「暫停顯示 ↔ 繼續顯示」。
  *
  * 「顯示開／暫停」與「有幾個顯示端連著」是兩件事：前者看 broadcast mode，
- * 後者看 /overlay_status。兩者一起寫在同一行狀態裡（statusText），控制台的
+ * 後者看 overlay_count。兩者一起寫在同一行狀態裡（statusText），控制台的
  * 顯示層卡用同一個函式，兩頁永遠說同一句話。
  *
  * 場中動作 `setDisplay` / `toggleDisplay` / `clearScreen` 也掛在
@@ -29,63 +29,73 @@
   const TOGGLE_URL = "/admin/broadcast/toggle";
 
   // Local cache of last server state — updated via poll every 5 s.
-  let _serverState = { mode: "live" };
+  let _serverState = { mode: null };
+  let _modeRevision = 0;
   // Session state (broadcast/status embeds the session field)
   let _sessionState = null;
-  let _overlayCount = 0;
-  let _countKnown = false; // 還沒問過 /overlay_status 時不要拿 0 當真
+  let updateStage, events;
+  let _overlayCount; // undefined 還沒查過，null 代表查不到
 
-  // 兩件事分開問：顯示開或暫停（mode）與連了幾個顯示端（count）是兩支
-  // API。快速鍵切換只需要 mode——連線數那支卡住時不能拖住暫停。
-  async function fetchMode() {
+  // 新版一次取得播放模式、場次與連線數。舊版缺連線數時另查，不阻塞快速鍵。
+  async function fetchStatus() {
+    const rev = ++_modeRevision;
     try {
       const r = await fetch(STATUS_URL, { credentials: "same-origin" });
       if (!r.ok) return false;
       const data = await r.json();
-      if (data && (data.mode === "live" || data.mode === "standby")) {
-        _sessionState = data.session || null;
-        _serverState = data;
-        return true;
+      if (rev !== _modeRevision || !["live", "standby"].includes(data.mode)) return false;
+      _sessionState = data.session || null;
+      _serverState = data;
+      updateStage?.(data);
+      if (Number.isInteger(data.overlay_count) && data.overlay_count >= 0) {
+        _overlayCount = data.overlay_count;
+      } else {
+        fetchLegacyCount(rev);
       }
-    } catch (_) {}
-    return false;
+      publish();
+      renderTick();
+      return true;
+    } catch (_) { return false; }
   }
 
-  async function fetchCount() {
+  async function fetchLegacyCount(rev) {
+    let count = null;
     try {
       const r = await fetch("/overlay_status", { credentials: "same-origin" });
       if (r.ok) {
-        _overlayCount = (await r.json()).overlay_count || 0;
-        _countKnown = true;
+        const n = (await r.json()).overlay_count;
+        if (Number.isInteger(n) && n >= 0) count = n;
       }
     } catch (_) {}
-  }
-
-  async function fetchStatus() {
-    await Promise.all([fetchMode(), fetchCount()]);
+    if (rev !== _modeRevision) return;
+    _overlayCount = count;
     publish();
+    renderTick();
   }
 
   // 顯示狀態只有這一個來源：每次得知新狀態就廣播出去，控制台的顯示層卡
   // 不論當下看不看得見都照著更新，切回 #/live 時不必等輪詢。
   function publish() {
     document.dispatchEvent(new CustomEvent("admin-overlay-state", {
-      detail: { live: _serverState.mode === "live", count: _countKnown ? _overlayCount : undefined },
+      detail: { session:_sessionState, live: _serverState.mode == null ? null : _serverState.mode === "live", count: _overlayCount },
     }));
   }
 
-  async function postToggle(nextMode) {
+  async function postToggle(nextMode, extra) {
     try {
       const r = await window.csrfFetch(TOGGLE_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: nextMode }),
+        body: JSON.stringify({ mode: nextMode, ...extra }),
       });
       if (!r.ok) {
+        if (r.status === 409) { window.showToast?.(ServerI18n.t("stageChanged"), false); return false; }
         const body = await r.json().catch(() => ({}));
         throw new Error(body && body.error ? body.error : `HTTP ${r.status}`);
       }
-      _serverState = await r.json();
+      _serverState = { ..._serverState, ...await r.json(), stopped:false };
+      updateStage?.(_serverState);
+      _modeRevision += 1;
       publish();
       return true;
     } catch (e) {
@@ -97,11 +107,14 @@
 
   // ---- 本頁與控制台共用 -------------------------------------------------
 
-  // 「顯示中 · 已連接 2 個顯示端」：顯示開關與連線數各說各的，0 台時照樣
-  // 看得到 0，而不是把它說成「未開啟」。
+  // 開關開啟不代表已經有螢幕連線。連線數未知時也不能說是零台。
   function statusText(live, count) {
-    return ServerI18n.t(live ? "uiDisplayOn" : "uiDisplayOff")
-      + " · " + ServerI18n.t("setupWizardReadyDisplayOk", { n: count });
+    const mode = live == null ? "uiDisplayUnknown" : !live ? "uiDisplayOff"
+      : count > 0 ? "uiDisplayOn" : "uiDisplayEnabled";
+    const devices = count == null ? ServerI18n.t("uiDisplayCountUnknown")
+      : count === 0 ? ServerI18n.t("uiDisplayNoClients")
+      : ServerI18n.t("setupWizardReadyDisplayOk", { n: count });
+    return ServerI18n.t(mode) + " · " + devices;
   }
 
   // 主動作的字樣只有這一處決定。
@@ -111,7 +124,30 @@
 
   // 暫停是可逆的（訊息排隊、繼續時播出），所以不彈確認。
   async function setDisplay(live) {
-    const ok = await postToggle(live ? "live" : "standby");
+    const expected = live ? "standby" : "live";
+    if (!await fetchStatus() || _serverState.mode !== expected || _serverState.stage?.rehearsing) {
+      window.showToast?.(ServerI18n.t("stageFailed"), false);
+      return false;
+    }
+    const extra = { expected, expected_version: _serverState.control_version };
+    const wasStopped = !!_serverState.stopped;
+    const waiting = _serverState.queue_size + (_serverState.stage?.pending?.count || 0);
+    if (live && (waiting || _serverState.stopped)) {
+      const choice = document.createElement("select");
+      choice.className = "admin-ui-select";
+      choice.setAttribute("aria-label",ServerI18n.t("stageWaiting"));
+      choice.add(new Option(ServerI18n.t("stageKeep")+" · "+waiting,"play"));
+      choice.add(new Option(ServerI18n.t("stageDiscard"),"discard"));
+      if (!await window.HudConfirm?.open({
+        titleText:ServerI18n.t("stageResume"), body:waiting ? choice : ServerI18n.t("stageStopped"),
+        confirmLabel:ServerI18n.t("stageResume"),
+      })) return false;
+      extra.discard = choice.value === "discard";
+      // A regular pause confirmation must never release an emergency stop.
+      extra.resume = wasStopped;
+    }
+    const ok = await postToggle(live ? "live" : "standby",extra);
+    if (!ok) await fetchStatus();
     if (ok && window.showToast) {
       window.showToast(ServerI18n.t(live ? "broadcastToastResumed" : "broadcastToastPaused"), true);
     }
@@ -121,14 +157,21 @@
 
   // 不知道目前狀態的入口（快速鍵）：先問一次後端，再走同一條路。
   async function toggleDisplay() {
-    await fetchMode();
-    fetchCount().then(publish);
+    if (!await fetchStatus()) {
+      window.showToast?.(ServerI18n.t("uiDisplayUnknown"), false);
+      return false;
+    }
     return setDisplay(_serverState.mode !== "live");
   }
 
   // 清空不可復原：danger 確認框，預設焦點在「取消」。永遠可按——
   // 「先暫停再清空」是緊急流程，停用只會讓主持人不知道為什麼按不下去。
   async function clearScreen() {
+    if (!_serverState.control_version && !await fetchStatus()) {
+      window.showToast?.(ServerI18n.t("stageFailed"), false);
+      return;
+    }
+    const expected_version = _serverState.control_version ?? null;
     const ok = await window.HudConfirm?.open({
       icon: "⌫",
       title: ServerI18n.t("broadcastClearModalTitle"),
@@ -139,7 +182,15 @@
     });
     if (!ok) return;
     try {
-      const r = await window.csrfFetch("/admin/overlay/clear", { method: "POST" });
+      const r = await window.csrfFetch("/admin/overlay/clear", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({expected_version}),
+      });
+      if (r.status === 409) {
+        window.showToast?.(ServerI18n.t("stageChanged"), false);
+        await fetchStatus();
+        return;
+      }
       if (r.ok) window.showToast && showToast(ServerI18n.t("broadcastToastCleared"), true);
       else window.showToast && showToast(ServerI18n.t("broadcastToastClearFailedHttp", { status: r.status }), false);
     } catch (_) {
@@ -154,7 +205,7 @@
   function pageTemplate() {
     const t = (k) => ServerI18n.t(k);
     return `
-      <div id="${PAGE_ID}" class="admin-broadcast-page hud-page-stack lg:col-span-2" data-bc-state="standby">
+      <div id="${PAGE_ID}" class="admin-broadcast-page hud-page-stack lg:col-span-2" data-bc-state="unknown">
         <div class="admin-bc-v4__body">
           <div class="admin-bc-v5__status-row" role="status" aria-live="polite">
             <span class="admin-bc-v4__statedot" data-bc-statedot></span>
@@ -163,12 +214,13 @@
 
           <!-- 這頁唯一的主動作。清空畫面不可復原，隔著分隔線放在下面。 -->
           <button type="button" class="admin-ui-action is-primary admin-bc-v4__big" data-bc-big
-                  data-i18n="${toggleKey(false)}">${t(toggleKey(false))}</button>
+                  disabled data-i18n="loading">${t("loading")}</button>
           <div class="admin-bc-v4__secondary">
             <button type="button" class="admin-ui-action is-danger" data-bc-clear
                     data-i18n="broadcastClearScreenBtn">${t("broadcastClearScreenBtn")}</button>
           </div>
 
+          ${window.AdminStage?.template() || ""}
           <div class="admin-bc-v5__session-ctx" data-bc-session-ctx hidden>
             <div class="admin-bc-v5__session-row">
               <span class="admin-bc-v5__session-id" data-bc-session-id>—</span>
@@ -182,15 +234,26 @@
   }
 
   let _statusTimer = 0;
-  let _tickTimer = 0;
+  let _polling = false;
+  async function pollStatus() {
+    if (_polling) return;
+    _polling = true;
+    try {
+      if (!await fetchStatus() && _serverState.mode == null) {
+        _overlayCount = null;
+        renderTick();
+      }
+    } finally {
+      _polling = false;
+    }
+  }
 
-  // 每秒重畫一次（不是只在輪詢後）：切換語言不重新載入時，狀態列與主按鈕
-  // 一秒內就換成新語言。
+  // 語言切換會重新套用路由，由 syncVisibility 同步更新動態文字。
   function renderTick() {
     const page = document.getElementById(PAGE_ID);
     if (!page) return;
-    const isLive = _serverState.mode === "live";
-    const state = isLive ? "live" : "standby";
+    const isLive = _serverState.mode == null ? null : _serverState.mode === "live";
+    const state = isLive && _overlayCount > 0 ? "live" : isLive === false ? "standby" : "unavailable";
     const setText = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
 
     page.dataset.bcState = state;
@@ -204,7 +267,10 @@
 
     const big = page.querySelector("[data-bc-big]");
     if (big) {
-      big.dataset.i18n = toggleKey(isLive);
+      big.disabled = isLive == null || !!_serverState.stage?.rehearsing;
+      big.dataset.i18n = big.disabled ? (_overlayCount === undefined ? "loading" : "uiDisplayRetrying") : toggleKey(isLive);
+      if (_serverState.stage?.rehearsing) big.dataset.i18n = "stageRehearsal";
+      if (_serverState.stopped) big.dataset.i18n = "stageResume";
       setText(big, ServerI18n.t(big.dataset.i18n));
     }
 
@@ -219,33 +285,31 @@
   function bind() {
     const page = document.getElementById(PAGE_ID);
     if (!page) return;
+    updateStage = window.AdminStage?.bind(page.querySelector("#stage-tools"),fetchStatus);
     page.querySelector("[data-bc-big]")?.addEventListener("click", () => setDisplay(_serverState.mode !== "live"));
     page.querySelector("[data-bc-clear]")?.addEventListener("click", clearScreen);
   }
 
-  function startTimers() {
-    if (_statusTimer) return;
-    fetchStatus().then(renderTick);
-    renderTick();
-    _statusTimer = setInterval(() => { fetchStatus().then(renderTick); }, 5000);
-    _tickTimer = setInterval(renderTick, 1000);
-  }
-
-  function stopTimers() {
-    if (_statusTimer) { clearInterval(_statusTimer); _statusTimer = 0; }
-    if (_tickTimer) { clearInterval(_tickTimer); _tickTimer = 0; }
-  }
-
   function syncVisibility() {
-    const shell = document.querySelector(".admin-dash-grid");
     const page = document.getElementById(PAGE_ID);
-    if (!shell || !page) return;
-    const route = shell.dataset.activeLeaf || "dashboard";
-    // `overlay` is the canonical slug, `broadcast` kept for old bookmarks.
+    const route = document.querySelector(".admin-dash-grid")?.dataset.activeLeaf;
     const visible = route === "overlay" || route === "broadcast";
-    page.style.display = visible ? "" : "none";
-    if (visible) startTimers();
-    else stopTimers();
+    if (!document.hidden && page && (visible || route === "live")) {
+      if (!events && window.EventSource) {
+        events = new EventSource("/admin/broadcast/events");
+        events.onmessage = pollStatus;
+      }
+    } else if (events) { events.close(); events = null; }
+    if (page) page.style.display = visible ? "" : "none";
+    if ((!visible && route !== "live") || !page || document.hidden) {
+      clearInterval(_statusTimer);
+      _statusTimer = 0;
+      return;
+    }
+    renderTick();
+    if (_statusTimer) return;
+    pollStatus();
+    _statusTimer = setInterval(pollStatus, 5000);
   }
 
   function inject() {
@@ -259,18 +323,9 @@
 
   function boot() {
     if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    const observer = new MutationObserver(() => {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        inject();
-      }
-      syncVisibility();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("hashchange", syncVisibility);
-    document.addEventListener("admin-panel-rendered", () => {
-      inject();
-      syncVisibility();
-    });
+    document.addEventListener("admin-panel-rendered", inject);
+    document.addEventListener("admin-route-applied", syncVisibility);
+    document.addEventListener("visibilitychange", syncVisibility);
     inject();
   }
 
