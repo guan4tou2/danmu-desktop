@@ -144,16 +144,11 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP 與 /ws 都由這裡提供
 1. 下載[最新版本](https://github.com/guan4tou2/danmu-desktop/releases)。
    發布為可攜式桌面套件：Windows portable x64 `.exe`、macOS arm64 `.zip`、
    Linux AppImage 或 `.deb`。
-2. 僅 macOS——解除隔離：
-   ```bash
-   sudo xattr -r -d com.apple.quarantine 'Danmu Desktop.app'
-   ```
+2. 核對下載檔案的 SHA-256 與 GitHub 顯示的摘要。版本附有 `SHA256SUMS` 時也可以用它比對。若系統提示無法確認發行者，請先停止安裝並核對版本說明。
 3. 啟動應用程式，輸入設定精靈印出的伺服器主機與 HTTPS 連接埠。
 
-Mac 更新：下載新的 arm64 ZIP、結束應用程式，用解壓後的版本取代舊的。設定
-保留在使用者設定檔裡。這些是 ad-hoc 簽署的套件，提供的是下載而不是自動
-安裝。Windows 維持 portable-only 時不發布更新 metadata；macOS 的更新 metadata
-指向 ZIP 套件。
+更新 Mac 版時，請先結束應用程式，再用解壓後的版本取代舊版。使用者設定會保留。
+v5.15.0 的 Mac 版採 ad-hoc 簽署、未經公證，Windows 版未簽署。新版發布檢查只適用於後續建置。Windows 維持可攜版，不發布更新 metadata。
 
 ### 投影前先試送
 
@@ -243,10 +238,10 @@ make lint-css                                # CSS token 檢查（CI 也會跑�
 
 ### CI 與發行
 
-- `.github/workflows/test.yml`——Python 測試與覆蓋率、`pip-audit`、JS 測試、生成檔檢查，以及 CSS token 檢查（`scripts/check-css-tokens.mjs`，新增寫死的色碼會失敗）。
-- `.github/workflows/docker-build.yml`——每個 PR／push 建置並測試伺服器映像檔。設定 `DOCKERHUB_USERNAME` 與 `DOCKERHUB_TOKEN` 後，push 到 `main` 會另外發布 `DOCKERHUB_USERNAME/danmu-server:latest` 與 commit SHA 標籤。
-- `.github/workflows/build.yml`——版本號變動時為 Windows、macOS、Linux 建置 Electron 應用程式並發布 GitHub Release。會發布 macOS ZIP 的更新 metadata；Windows 維持可攜式，不發布。
-- `.github/workflows/osv-scanner.yml`——push、pull request 與排程時做 OSV 掃描。
+- [Tests](.github/workflows/test.yml) 執行 Python、JavaScript、Electron 和建置檢查。桌面版發布與伺服器映像推送都要求同一個提交通過這些檢查、`pip-audit` 和完整 OSV 檢查。
+- [Docker Build](.github/workflows/docker-build.yml) 驗證相關 PR，合併到 `main` 且檢查通過後推送伺服器映像。
+- [Build Electron App](.github/workflows/build.yml) 在公開前驗證 Windows 簽章、macOS 簽章與公證、更新清單及草稿附件的雜湊。
+- [Dependabot](.github/dependabot.yml) 每週檢查兩個 npm 專案、uv、Actions 與 Docker。詳見[發布檢查清單](docs/DEVELOPMENT.md#release)。
 
 ## 安全注意事項
 

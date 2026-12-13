@@ -9,7 +9,7 @@ updates:
         patterns:
           - "*"
 
-  - package-ecosystem: "pip"
+  - package-ecosystem: "uv"
     directory: "/server"
     schedule:
       interval: "weekly"
@@ -19,7 +19,9 @@ updates:
           - "*"
 
   - package-ecosystem: "npm"
-    directory: "/danmu-desktop"
+    directories:
+      - "/danmu-desktop"
+      - "/server"
     schedule:
       interval: "weekly"
     groups:

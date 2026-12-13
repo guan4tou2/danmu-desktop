@@ -22,7 +22,7 @@ dependencies = [
     "zope-event",
     "zope-interface",
     "bcrypt>=5.0.0",
-    "flask-cors>=6.0.2",
+    "flask-cors>=6.0.5",
     "marshmallow>=4.3.0",
     "pyyaml>=6.0.3",
     "requests>=2.33.1",

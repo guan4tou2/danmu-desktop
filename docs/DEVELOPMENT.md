@@ -102,4 +102,28 @@
 3. 一次送 20 則，再於獨立環境提高容量測 100 則。記下送達總數、同時可見峰值、相交數和等候時間，分開比較。
 4. 在等待進場時清空，再關閉投影。確認節點和動畫被移除、舊訊息沒有突然重現。量記憶體時標明取樣時點及涵蓋的程序，見[本機量測](perf/2026-12-13-display.md)。
 
+<a id="release"></a>
+## 正式發布與相依套件維護
+
+[Tests](../.github/workflows/test.yml) 是發布入口。合併到 `main` 後，桌面版號變更才觸發 GitHub Release，伺服器、共用檔或映像設定變更才推送 Docker。兩者都要等同一個提交的測試、格式、封裝、Python 正式依賴與全量 OSV 檢查通過。PR 的 OSV 差異檢查只比對新增項目。推送映像不會更動 VPS。
+
+### 簽章設定
+
+在 GitHub 儲存庫的 Settings → Secrets and variables → Actions 設定下列 repository secrets。只透過受管的憑證流程提供，請勿寫入版本庫、討論串或建置紀錄。
+
+| 平台 | 名稱 | 用途 |
+| --- | --- | --- |
+| Windows | `WIN_CSC_LINK`、`WIN_CSC_KEY_PASSWORD` | electron-builder 支援的程式碼簽署憑證與密碼。可攜 EXE 必須有有效的 Authenticode 簽章和時間戳。 |
+| macOS | `MAC_CSC_LINK`、`MAC_CSC_KEY_PASSWORD` | Developer ID Application 憑證與密碼。 |
+| Apple 公證 | `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID` | 公證帳號、App 專用密碼和團隊識別碼。 |
+
+[正式版設定](../danmu-desktop/electron-builder.release.cjs) 要求有效簽章。macOS 會從 ZIP 解壓，檢查簽章、公證票據與 Gatekeeper 評估結果。本機 `npm run pack` 保留開發用途的簽章。若組織使用硬體或雲端簽章服務，須先配置相容的簽署工具，切勿匯出受限制的私鑰。
+
+### 驗證與重試
+
+1. 每週檢視 [Dependabot](../.github/dependabot.yml) 的更新。兩個 npm 專案各用 `npm ci` 及 `npm run build`，伺服器端用 `uv sync --locked --group dev`。更新打包依賴後以 `npm run pack` 和 Electron 端對端測試確認成品可用。
+2. [完整性檢查](../scripts/release_integrity.py) 核對四個桌面套件、兩個更新清單和 SHA-512，產生 `SHA256SUMS`。上傳草稿後，比對 GitHub 回傳的七份附件與本機 SHA-256。核對失敗時保留草稿，請勿直接公開。
+3. 檢查失敗時先修正根因。若已有同名草稿，先核對來源與上傳狀態，再由維護者處理。重試未發行版可在 Actions → Tests → Run workflow 選 `main` 並勾選 `release`。已有標籤的版本請改用新版本號。
+4. 在發行頁核對標籤、提交與摘要。下載目錄含全部附件時，Linux 可用 `sha256sum -c SHA256SUMS`，macOS 可用 `shasum -a 256 -c SHA256SUMS`。雜湊驗證檔案一致性，發行者身分另由平台簽章驗證。
+
 [回文件索引](README.md)
