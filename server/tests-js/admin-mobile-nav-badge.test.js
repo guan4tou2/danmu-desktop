@@ -55,6 +55,23 @@ describe("mobile nav pending badge", () => {
     expect(document.querySelector("[data-mn-badge]").textContent).toBe("2");
   });
 
+  test("a pending badge opens the queue directly, including after a checkbox tap", async () => {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    document.body.append(input);
+    input.focus();
+    await wait(50);
+    expect(document.body.classList.contains("admin-mobile-nav--hidden")).toBe(false);
+    const tab = nav().querySelector('[data-mn-tab="moderation"]');
+    window.AdminLiveFeed.updatePending(1);
+    tab.click();
+    expect(location.hash).toBe("#/moderation/queue");
+    window.AdminLiveFeed.updatePending(0);
+    tab.click();
+    expect(location.hash).toBe("#/moderation");
+    input.remove();
+  });
+
   test("at desktop width the nav is not displayed, so nothing is fetched", async () => {
     nav().style.display = "none"; // 樣式表在桌面寬度下做的事
     await wait(60000);

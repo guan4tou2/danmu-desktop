@@ -176,7 +176,8 @@
       }
       _setOverflow(false);
       if (tab.dataset.mnRoute) {
-        location.hash = "#/" + tab.dataset.mnRoute;
+        const pending = tab.querySelector('[data-mn-badge="pending"]:not([hidden])');
+        location.hash = "#/" + (pending ? "moderation/queue" : tab.dataset.mnRoute);
       }
       return;
     }
@@ -187,16 +188,13 @@
     }
   }
 
-  // 2026-05-18: keyboard interplay — hide bottom nav when an input/textarea
-  // is focused on mobile. CSS handles modern browsers via :has(); this is
-  // the fallback for older WebKit (iOS <= 16). Toggles a body class that
-  // the CSS rule also matches.
+  // Only text entry needs the space above the software keyboard.
   function _bindKeyboardHide() {
-    if (window.matchMedia?.("(min-width: 769px)").matches) return;
     let raf = 0;
     function check() {
       const a = document.activeElement;
-      const isInput = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+      const isInput = a && !a.readOnly && (a.isContentEditable || a.tagName === "TEXTAREA" ||
+        (a.tagName === "INPUT" && /^(text|search|tel|email|url|password|number)$/.test(a.type)));
       document.body.classList.toggle("admin-mobile-nav--hidden", !!isInput);
     }
     document.addEventListener("focusin", () => {

@@ -207,19 +207,17 @@
     return `
       <div id="${PAGE_ID}" class="admin-broadcast-page hud-page-stack lg:col-span-2" data-bc-state="unknown">
         <div class="admin-bc-v4__body">
-          <div class="admin-bc-v5__status-row" role="status" aria-live="polite">
-            <span class="admin-bc-v4__statedot" data-bc-statedot></span>
-            <span class="admin-bc-v5__status-label" data-bc-statelabel>—</span>
+          <div class="stage-console">
+            <div class="stage-readout">
+              <div class="admin-bc-v5__status-row" role="status" aria-live="polite">
+                <span class="admin-bc-v4__statedot" data-bc-statedot></span>
+                <span class="admin-bc-v5__status-label" data-bc-statelabel>—</span>
+              </div>
+              <span data-pressure></span>
+            </div>
+            <button type="button" class="admin-ui-action is-primary admin-bc-v4__big" data-bc-big
+                    disabled data-i18n="loading">${t("loading")}</button>
           </div>
-
-          <!-- 這頁唯一的主動作。清空畫面不可復原，隔著分隔線放在下面。 -->
-          <button type="button" class="admin-ui-action is-primary admin-bc-v4__big" data-bc-big
-                  disabled data-i18n="loading">${t("loading")}</button>
-          <div class="admin-bc-v4__secondary">
-            <button type="button" class="admin-ui-action is-danger" data-bc-clear
-                    data-i18n="broadcastClearScreenBtn">${t("broadcastClearScreenBtn")}</button>
-          </div>
-
           ${window.AdminStage?.template() || ""}
           <div class="admin-bc-v5__session-ctx" data-bc-session-ctx hidden>
             <div class="admin-bc-v5__session-row">

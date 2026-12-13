@@ -1,55 +1,72 @@
 (function () {
-  const t = key => ServerI18n.t("stage" + key);
+  const t = key => ServerI18n.t(key);
   const btn = (action, label, danger = false) =>
-    `<button type="button" data-stage="${action}" class="admin-ui-action${danger ? " is-danger" : ""}">${t(label)}</button>`;
-  const section = (key, content) => `<details><summary>${t(key)}</summary>${content}</details>`;
+    `<button type="button" data-stage="${action}" class="admin-ui-action${danger ? " is-danger" : ""}">${t("stage" + label)}</button>`;
+  const section = (key, content) => `<details><summary><span>${t("stage" + key)}</span><small data-summary="${key}"></small></summary>${content}</details>`;
   function template() {
     return `<div class="stage-tools" id="stage-tools">
-      <div class="stage-line">${btn("discard","Discard")}${btn("stop","Stop",true)}</div>
-      <output data-pressure></output>
-      ${section("Rehearsal", `<p>${t("PracticeNote")}</p>
+      <div class="stage-line admin-bc-v4__secondary">
+        <button type="button" class="admin-ui-action" data-bc-clear data-i18n="broadcastClearScreenBtn">${ServerI18n.t("broadcastClearScreenBtn")}</button>
+        ${btn("discard","Discard")}${btn("stop","Stop",true)}
+      </div>
+      ${section("Rehearsal", `<p data-practice-note>${t("stagePracticeNote")}</p>
         <div class="stage-line">${btn("rehearse","Begin")}${btn("finish","Finish")}</div>
         <div data-samples hidden>
-          <input data-sample-text aria-label="${t("Sample")}" maxlength="120" value="${t("Sample")}">
+          <input data-sample-text aria-label="${t("stageSample")}" maxlength="120" value="${t("stageSample")}">
           <div class="stage-line">
-            <label>${t("Crowd")} <select data-count><option>1</option><option>10</option><option>30</option><option>50</option></select></label>
-            <label>${t("Size")} <input data-size type="number" min="16" max="120" value="48"></label>
-            <input type="color" aria-label="${t("Color")}" value="#ffffff" data-color>
-            <label><input data-effect type="checkbox"> ${t("Effect")}</label>
+            <label>${t("stageCrowd")} <select data-count><option>1</option><option>10</option><option>30</option><option>50</option></select></label>
+            <label>${t("stageSize")} <input data-size type="number" min="16" max="120" value="48"></label>
+            <input type="color" aria-label="${t("stageColor")}" value="#ffffff" data-color>
+            <label><input data-effect type="checkbox"> ${t("stageEffect")}</label>
             ${btn("sample","SendTest")}
           </div>
         </div>`)}
-      ${section("Announce", `<textarea data-notice maxlength="500" rows="2" aria-label="${t("Announce")}"></textarea>
+      ${section("Announce", `<p data-notice-note hidden></p><textarea data-notice maxlength="500" rows="2" aria-label="${t("stageAnnounce")}"></textarea>
         <div class="stage-line">
-          <select data-kind aria-label="${t("Mode")}"><option value="scroll">${t("Follow")}</option>
-            <option value="local">${t("Local")}</option><option value="top_fixed">${t("Fixed")}</option></select>
-          ${btn("notice","SendNow")}
+          <select data-kind aria-label="${t("stageMode")}"><option value="scroll">${t("stageFollow")}</option>
+            <option value="local">${t("stageLocal")}</option><option value="top_fixed">${t("stageFixed")}</option></select>
+          <span data-length>0 / 500</span>${btn("notice","SendNow")}
         </div>`)}
-      ${section("Board", `<label><input type="checkbox" data-stage="questions"> ${t("Collect")}</label>
-        <p>${t("BoardNote")}</p>
+      ${section("Board", `<label><input type="checkbox" data-stage="questions"> ${t("stageCollect")}</label>
+        <p>${t("stageBoardNote")}</p>
         <div data-questions hidden>
-          <select data-sort aria-label="${t("Sort")}"><option value="votes">${t("Likes")}</option><option value="recent">${t("Latest")}</option></select>
+          <div class="stage-line stage-filter">
+            <input type="search" data-find aria-label="${t("stageFind")}" placeholder="${t("stageFind")}">
+            <select data-sort aria-label="${t("stageSort")}"><option value="votes">${t("stageLikes")}</option><option value="recent">${t("stageLatest")}</option></select>
+            <label><input type="checkbox" data-unanswered> ${t("stageUnanswered")}</label>
+          </div>
           <div class="stage-list"></div>
         </div>`)}
-      ${section("Density", `<label><input type="checkbox" data-auto> ${t("Adaptive")}</label>
-        <p>${t("DensityNote")}</p>
-        <div class="stage-line"><label>${t("Expiry")} <input data-age type="number" min="5" max="60" value="60"></label>
+      ${section("Density", `<label><input type="checkbox" data-auto> ${t("stageAdaptive")}</label>
+        <p>${t("stageDensityNote")}</p>
+        <div class="stage-line"><label>${t("stageExpiry")} <input data-age type="number" min="5" max="60" value="60"></label>
         ${btn("density","Apply")}</div>`)}
     </div>`;
   }
   function bind(root, refresh) {
     const el = s => root.querySelector(s);
-    let last;
+    const notice = el("[data-notice]");
+    const submit = el('[data-stage="notice"]');
+    const pressure = root.closest(".admin-broadcast-page").querySelector("[data-pressure]");
+    let last, sending = false;
+    function updateNotice() {
+      el("[data-length]").textContent = notice.value.length + " / 500";
+      submit.disabled = sending || !last || last.stopped || last.stage.rehearsing || !notice.value.trim();
+    }
+    notice.addEventListener("input", updateNotice);
+    updateNotice();
     async function send(payload, path = "control") {
       try {
         const r = await window.csrfFetch("/admin/broadcast/" + path, {
           method: "POST", headers: {"Content-Type":"application/json"}, body:JSON.stringify(payload),
         });
-        if (r.status === 409) { window.showToast?.(t("Changed"), false); return refresh(); }
+        if (r.status === 409) { window.showToast?.(t("stageChanged"), false); return refresh(); }
         if (!r.ok) throw new Error();
-        if (path === "send" || payload.action === "density") window.showToast?.(t("Done"), true);
-        if (path === "send") el("[data-notice]").value = "";
-      } catch (_) { window.showToast?.(t("Failed"), false); }
+        if (path === "send") {
+          if (notice.value.trim() === payload.text) notice.value = "";
+          window.showToast?.(t("stageSent"), true);
+        } else if (payload.action === "density") window.showToast?.(t("stageDone"), true);
+      } catch (_) { window.showToast?.(t("stageFailed"), false); }
       await refresh();
     }
     async function act(id, operation, rows) {
@@ -58,38 +75,56 @@
       if (operation === "merge") {
         const select = document.createElement("select");
         select.className = "admin-ui-select";
-        select.setAttribute("aria-label",t("MergeInto"));
+        select.setAttribute("aria-label",t("stageMergeInto"));
         rows.filter(q=>q.id!==id).forEach(q=>select.add(new Option(q.text,q.id)));
-        if (!await window.HudConfirm.open({title:t("MergeInto"),body:select,confirmLabel:t("Merge")})) return;
+        if (!await window.HudConfirm.open({title:t("stageMergeInto"),body:select,confirmLabel:t("stageMerge")})) return;
         target = select.value;
       }
       return send({action:"question",id,operation,target,expected_version});
     }
     root.addEventListener("click", async event => {
       const b = event.target.closest("[data-stage]");
-      if (!b) return;
+      if (!b || !last) return;
       const action = b.dataset.stage;
       const expected_version = last?.control_version ?? null;
       if (action === "stop" || action === "discard") {
         if (!await window.HudConfirm.open({titleText:b.textContent, severity:"danger",
-          bodyText:t(action==="stop"?"StopNote":"DiscardNote"),confirmLabel:b.textContent})) return;
+          bodyText:t(action==="stop"?"stageStopNote":"stageDiscardNote"),confirmLabel:b.textContent})) return;
       }
       const payload = {action,expected_version};
       if (action === "notice") {
-        const text = el("[data-notice]").value.trim();
-        if (!text) return el("[data-notice]").focus();
+        const text = notice.value.trim();
+        if (!text || sending) return;
         const mode = el("[data-kind]").value;
-        return send({text, expected_version, layout:mode==="local"?"scroll":mode, localOnly:mode==="local"}, "send");
+        sending = true;
+        updateNotice();
+        try {
+          await send({text, expected_version, layout:mode==="local"?"scroll":mode, localOnly:mode==="local"}, "send");
+        } finally {
+          sending = false;
+          updateNotice();
+        }
+        return;
       }
       if (action === "sample") Object.assign(payload,{count:Number(el("[data-count]").value),
-        size:Number(el("[data-size]").value), text:el("[data-sample-text]").value || t("Sample"),
+        size:Number(el("[data-size]").value), text:el("[data-sample-text]").value || t("stageSample"),
         color:el("[data-color]").value, effect:el("[data-effect]").checked});
       if (action === "questions") payload.enabled = b.checked;
       if (action === "density") Object.assign(payload,{enabled:el("[data-auto]").checked, seconds:Number(el("[data-age]").value)});
       b.disabled = true;
       try { await send(payload); } finally { b.disabled = false; if(last) update(last); }
     });
-    el("[data-sort]").onchange = () => update(last);
+    function renderBoard() {
+      if (!last) return;
+      const s = last.stage;
+      window.StageBoard.render(el(".stage-list"), s.questions, {
+        act, order:el("[data-sort]").value, spotlight:s.spotlight,
+        find:el("[data-find]").value.trim().toLowerCase(), unanswered:el("[data-unanswered]").checked,
+      });
+    }
+    el("[data-sort]").onchange = renderBoard;
+    el("[data-find]").oninput = renderBoard;
+    el("[data-unanswered]").onchange = renderBoard;
     let density;
     function update(data) {
       if (!data?.stage) return;
@@ -97,13 +132,13 @@
       const s = data.stage;
       const p = s.pending;
       const waiting = data.queue_size + p.count;
-      el("[data-pressure]").textContent = [
-        data.stopped ? t("Stopped") : s.rehearsing ? t("Rehearsal") : "",
-        s.confirmed != null ? t("Confirmed")+" "+s.confirmed+" / "+data.overlay_count : "",
-        t("Waiting")+" "+waiting,
-        p.count > (p.expiring || 0) ? t("Estimate")+" "+p.seconds+" s" : "",
-        p.expiring ? t("Expiring")+" "+p.expiring : "",
-        t("Active")+" "+p.active+" / "+(p.cap||"∞")
+      pressure.textContent = [
+        data.stopped ? t("stageStopped") : s.rehearsing ? t("stageRehearsal") : "",
+        s.confirmed != null ? t("stageConfirmed")+" "+s.confirmed+" / "+data.overlay_count : "",
+        t("stageWaiting")+" "+waiting,
+        p.count > (p.expiring || 0) ? t("stageEstimate")+" "+p.seconds+" s" : "",
+        p.expiring ? t("stageExpiring")+" "+p.expiring : "",
+        t("stageActive")+" "+p.active+" / "+(p.cap||"∞")
       ].filter(Boolean).join(" · ");
       el('[data-stage="discard"]').disabled = !waiting;
       el('[data-stage="stop"]').disabled = !!data.stopped;
@@ -111,7 +146,17 @@
       el('[data-stage="rehearse"]').disabled = !!data.stopped || !data.overlay_count || data.session?.status==="live";
       el('[data-stage="finish"]').hidden = !s.rehearsing;
       el("[data-samples]").hidden = !s.rehearsing;
-      el('[data-stage="notice"]').disabled = !!data.stopped || s.rehearsing;
+      updateNotice();
+      const practice = data.stopped ? t("stageStopped") : data.session?.status === "live" ? t("stageLiveNote")
+        : !data.overlay_count ? ServerI18n.t("uiDisplayNoClients") : "";
+      el("[data-practice-note]").textContent = (!s.rehearsing && practice) || t("stagePracticeNote");
+      const note = data.stopped ? t("stageStopped") : s.rehearsing ? t("stageRehearsal")
+        : data.mode === "standby" ? t("stageStandbyNotice") : "";
+      el("[data-notice-note]").hidden = !note;
+      el("[data-notice-note]").textContent = note;
+      el('[data-summary="Board"]').textContent = s.questions_enabled ?
+        (s.spotlight ? t("stageOnAir") + " · " : "") + s.questions.length : ServerI18n.t("notifStateDisabled");
+      el('[data-summary="Density"]').textContent = s.adaptive ? s.max_age + " s" : ServerI18n.t("notifStateDisabled");
       el('[data-stage="questions"]').checked = s.questions_enabled;
       el("[data-questions]").hidden = !s.questions_enabled;
       if (density !== String(s.adaptive)+s.max_age) {
@@ -119,7 +164,7 @@
         el("[data-age]").value = s.max_age;
         density = String(s.adaptive)+s.max_age;
       }
-      window.StageBoard.render(el(".stage-list"),s.questions,{act,order:el("[data-sort]").value,spotlight:s.spotlight});
+      renderBoard();
     }
     return update;
   }

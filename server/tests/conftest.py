@@ -496,9 +496,9 @@ def wait_for_ws_count(minimum: int = 1, timeout: float = 2.0) -> bool:
 # ─── 共用 Flask /ws 伺服器 Session Fixture ───────────────────────────────────
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def ws_server_port(tmp_path_factory):
-    """啟動不需 token 的 Flask /ws 伺服器（整個 session 共用一個）."""
+    """每個系統測試模組共用伺服器，離開時停止消費訊息。"""
     from gevent.pywsgi import WSGIServer
 
     from server.services import ws_auth as ws_auth_mod
@@ -521,7 +521,7 @@ def ws_server_port(tmp_path_factory):
 
     port = find_free_port()
     ws_app = create_app(TestConfig)
-    start_ws_broadcast()
+    broadcaster = start_ws_broadcast()
     server = WSGIServer(("127.0.0.1", port), ws_app)
     thread = threading.Thread(
         target=server.serve_forever,
@@ -529,17 +529,18 @@ def ws_server_port(tmp_path_factory):
     )
     thread.start()
 
-    if not wait_for_port(port, timeout=5.0):
-        pytest.skip("WS server did not start in time; skipping system tests")
-
-    yield port
-
-    server.stop(timeout=2)
-    thread.join(timeout=2)
-    Config.WS_REQUIRE_TOKEN = original_require
-    Config.WS_AUTH_TOKEN = original_token
-    Config.WS_ALLOWED_ORIGINS = original_origins
-    ws_auth_mod._state.reset_for_tests(original_ws_auth_file)
+    try:
+        if not wait_for_port(port, timeout=5.0):
+            pytest.skip("WS server did not start in time; skipping system tests")
+        yield port
+    finally:
+        broadcaster.kill()
+        server.stop(timeout=2)
+        thread.join(timeout=2)
+        Config.WS_REQUIRE_TOKEN = original_require
+        Config.WS_AUTH_TOKEN = original_token
+        Config.WS_ALLOWED_ORIGINS = original_origins
+        ws_auth_mod._state.reset_for_tests(original_ws_auth_file)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -505,14 +505,6 @@ body[data-setup-wizard-open="1"] { overflow: hidden; }
   to   { transform: translateY(0); opacity: 1; }
 }
 
-@media (max-width: 768px) {
-body:has(input:focus, textarea:focus, [contenteditable=true]:focus) .admin-mobile-nav,
-  body.admin-mobile-nav--hidden .admin-mobile-nav {
-    transform: translateY(100%);
-    transition: transform var(--motion-normal) ease-out;
-  }
-}
-
 @media (max-width: 600px) {
 @keyframes hud-mobile-sheet-up {
     from { transform: translateY(100%); }

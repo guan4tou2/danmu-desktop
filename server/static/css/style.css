@@ -5833,10 +5833,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 
 /* ── Mobile shell breakpoint (<= 768px) ── */
 @media (max-width: 768px) {
-  /* 2026-05-18: hide bottom-nav while keyboard is up (any input or
-     textarea focused). :has() is well supported in mobile Safari/Chrome
-     2023+; older browsers fall back to the JS toggle below. */
-  body:has(input:focus, textarea:focus, [contenteditable=true]:focus) .admin-mobile-nav,
   body.admin-mobile-nav--hidden .admin-mobile-nav {
     transform: translateY(100%);
     transition: transform var(--motion-normal) ease-out;
@@ -6044,16 +6040,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   color: var(--color-ink-warning);
 }
 
-.admin-mq__hint {
-  padding: var(--space-1) var(--space-3); border-radius: var(--radius-md-sm);
-  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 0.3px;
-  color: var(--color-ink-accent);
-  display: flex; align-items: center; gap: var(--space-2);
-}
-
 .admin-mq__body {
   flex: 1; display: flex; gap: var(--space-3); min-height: 0;
 }
@@ -6088,12 +6074,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 .admin-mq__col-head--pending  .admin-mq__col-count { color: var(--color-ink-warning); border-color: color-mix(in srgb, var(--color-warning) 33%, transparent); background: color-mix(in srgb, var(--color-warning) 7%, transparent); }
 .admin-mq__col-head--approved .admin-mq__col-count { color: var(--color-ink-success); border-color: color-mix(in srgb, var(--color-success-bright) 33%, transparent); background: color-mix(in srgb, var(--color-success-bright) 7%, transparent); }
 .admin-mq__col-head--rejected .admin-mq__col-count { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 33%, transparent); background: color-mix(in srgb, var(--color-danger) 7%, transparent); }
-.admin-mq__col-badge {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  color: var(--color-ink-warning);
-}
 .admin-mq__col-cards {
   flex: 1; overflow: auto;
   display: flex; flex-direction: column; gap: var(--space-2);
@@ -6179,7 +6159,7 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   display: flex; gap: var(--space-1); margin-top: 2px;
 }
 .admin-mq-card__btn {
-  flex: 1;
+  flex: 1; min-height:44px;
   padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); cursor: pointer;
   font-family: var(--font-mono);
   font-size: var(--text-caption); letter-spacing: 0.5px; font-weight: 600;
@@ -6193,12 +6173,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   border: 1px solid color-mix(in srgb, var(--color-danger) 33%, transparent);
   background: color-mix(in srgb, var(--color-danger) 7%, transparent);
   color: var(--color-danger);
-}
-.admin-mq-card__btn--more {
-  flex: 0; padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border-soft);
-  background: transparent;
-  color: var(--color-text-muted);
 }
 .admin-mq-card__btn:hover:not(:disabled) { filter: brightness(1.15); }
 
@@ -6229,8 +6203,18 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 .admin-mq__health.is-stale { color: var(--color-ink-warning); }
 
 @media (max-width: 1100px) {
-  .admin-mq__body { flex-direction: column; }
-  .admin-mq__col { min-height: 240px; }
+  .admin-mq { min-height:0; }
+  .admin-mq__body { flex-direction:column; }
+  .admin-mq__body, .admin-mq__col, .admin-mq__col-cards { flex:none; overflow:visible; }
+  .admin-mq-card__actions { gap:var(--space-3); }
+  .admin-mq-card__btn, .admin-mq-card__body { font-size:var(--text-subhead); }
+  .admin-mq-card__rule { overflow-wrap:anywhere; min-width:0; }
+}
+@media (max-width:768px) {
+  .admin-mq__toolbar .admin-mq__spacer { display:none; }
+  .admin-mq__toolbar .admin-mq__bulk { flex:1 1 40%; }
+  .admin-mq__toolbar .admin-mq__autoreject { order:-1; flex-basis:100%; justify-content:center; }
+  .admin-mq__toolbar .admin-mq__chip { margin-right:auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-mq__dot,

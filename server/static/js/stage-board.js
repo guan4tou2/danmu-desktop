@@ -1,15 +1,19 @@
 // Shared by the operator and audience. Only public question fields arrive here.
 (function () {
-  const t = key => ServerI18n.t("stage" + key);
-  function render(root, rows, { act, order = "votes", spotlight, liked = new Set() }) {
+  const t = key => ServerI18n.t(key);
+  function render(root, rows, { act, order = "votes", spotlight, liked = new Set(), find = "", unanswered = false }) {
     const operator = spotlight !== undefined;
-    const key = JSON.stringify([rows, order, spotlight, [...liked], document.documentElement.lang]);
+    const key = JSON.stringify([rows, order, spotlight, [...liked], find, unanswered, document.documentElement.lang]);
     if (root._snapshot === key) return;
     const focus = root.contains(document.activeElement) && document.activeElement.dataset.control;
     root._snapshot = key;
     root.replaceChildren();
-    if (!rows.length) root.textContent = t("Empty");
-    const sorted = rows.slice().sort((a,b) =>
+    // Keep the live projection reachable even when the search no longer matches it.
+    const sorted = rows.filter(q => (operator && q.id === spotlight) ||
+      ((!unanswered || q.state !== "answered") && (!find || q.text.toLowerCase().includes(find))));
+    if (!sorted.length) root.textContent = rows.length ? ServerI18n.t("liveFeedNoMatches") : t("stageEmpty");
+    sorted.sort((a,b) =>
+      (operator && ((b.id === spotlight) - (a.id === spotlight))) ||
       b.pinned - a.pinned || (a.state === "answered") - (b.state === "answered") ||
       (order === "votes" ? b.votes - a.votes : 0) || b.created - a.created);
     for (const q of sorted) {
@@ -17,8 +21,9 @@
       const title = document.createElement("strong");
       title.textContent = q.text;
       const meta = document.createElement("small");
-      meta.textContent = [q.pinned && t("Pinned"), q.source === "slido" && "Slido",
-        q.state !== "open" && t(q.state), q.copies > 1 && "× " + q.copies].filter(Boolean).join(" · ");
+      if (operator && q.id === spotlight) row.className = "is-projected";
+      meta.textContent = [operator && q.id === spotlight && t("stageOnAir"), q.pinned && t("stagePinned"), q.source === "slido" && "Slido",
+        q.state !== "open" && t("stage" + q.state), q.copies > 1 && "× " + q.copies].filter(Boolean).join(" · ");
       row.append(title, meta);
       const bar = document.createElement("div");
       bar.className = "stage-line";
@@ -32,15 +37,15 @@
         bar.appendChild(btn);
       }
       if (operator) {
-        bar.append(t("Likes") + " " + q.votes);
-        button(t(q.pinned ? "Unpin" : "Pin"), "pin");
-        button(t(spotlight === q.id ? "Hide" : "Project"), "project");
-        if (q.state !== "answered") button(t("answered"), "answered");
-        if (q.state !== "later") button(t("later"), "later");
-        if (q.state !== "open") button(t("Reopen"), "open");
-        if (rows.length > 1) button(t("Merge"), "merge");
+        bar.append(t("stageLikes") + " " + q.votes);
+        button(t(q.pinned ? "stageUnpin" : "stagePin"), "pin");
+        button(t(spotlight === q.id ? "stageHide" : "stageProject"), "project");
+        if (q.state !== "answered") button(t("stageanswered"), "answered");
+        if (q.state !== "later") button(t("stagelater"), "later");
+        if (q.state !== "open") button(t("stageReopen"), "open");
+        if (rows.length > 1) button(t("stageMerge"), "merge");
       } else {
-        button(t(liked.has(q.id) ? "Liked" : "Like") + " · " + q.votes, "vote",
+        button(t(liked.has(q.id) ? "stageLiked" : "stageLike") + " · " + q.votes, "vote",
           liked.has(q.id) || q.state === "answered");
       }
       row.append(bar);

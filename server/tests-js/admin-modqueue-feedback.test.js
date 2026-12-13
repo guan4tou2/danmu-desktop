@@ -6,9 +6,10 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 test("moderators see actual batch counts and the last valid snapshot across failures", async () => {
   const pending = [{id: "m1", text: "first", severity: "low", created_at: Date.now() / 1000}];
   const snapshot = (items) => ({ok: true, json: async () => ({pending: items, approved: [], rejected: []})});
-  let poll;
+  let poll, tick;
   const timer = jest.spyOn(window, "setInterval").mockImplementation((fn, ms) => {
     if (ms === 4000) poll = fn;
+    if (ms === 1000) tick = fn;
     return ms;
   });
   try {
@@ -27,6 +28,11 @@ test("moderators see actual batch counts and the last valid snapshot across fail
     expect($("[data-mq-status]").textContent).toBe(zh.mqReadFailed);
     expect($("[data-mq-empty]").hidden).toBe(true);
     await poll();
+    const approve = $('[data-mq-action="approve"]');
+    approve.focus();
+    tick();
+    await poll();
+    expect(document.activeElement).toBe(approve);
     for (const [button, n, expected] of [["approve-low", 2, "已核准 2 則"], ["reject-high", 0, "已拒絕 0 則"]]) {
       window.csrfFetch.mockResolvedValueOnce({ok: true, json: async () => ({applied: n})});
       $('[data-mq-bulk="' + button + '"]').click();

@@ -648,25 +648,33 @@
   let _pendingTimer = null;
   let _pendingInFlight = false;
 
+  function queueVisible() {
+    return !!document.querySelector('.admin-dash-grid[data-active-leaf="queue"]');
+  }
+
+  function updatePending(n) {
+    const badge = document.querySelector("[data-mn-badge='pending']");
+    if (badge) {
+      if (badge.textContent !== String(n)) badge.textContent = String(n);
+      badge.toggleAttribute("hidden", n === 0);
+    }
+    const root = document.getElementById(SECTION_ID);
+    if (!root) return;
+    const cnt = root.querySelector("[data-cnt-q]");
+    if (cnt && cnt.textContent !== String(n)) cnt.textContent = String(n);
+    const link = root.querySelector("[data-lf-pending-link]");
+    if (link) link.classList.toggle("has-pending", n > 0);
+  }
+
   async function _pollPending() {
-    if (_pendingInFlight || document.hidden || !(_onScreen || mobileNavVisible())) return;
+    if (_pendingInFlight || queueVisible() || document.hidden || !(_onScreen || mobileNavVisible())) return;
     _pendingInFlight = true;
     try {
       const r = await fetch("/admin/modqueue/list", { credentials: "same-origin" });
       if (!r.ok) return;
       const j = await r.json();
       const n = Array.isArray(j.pending) ? j.pending.length : 0;
-      const badge = document.querySelector("[data-mn-badge='pending']");
-      if (badge) {
-        if (badge.textContent !== String(n)) badge.textContent = String(n);
-        badge.toggleAttribute("hidden", n === 0);
-      }
-      const root = document.getElementById(SECTION_ID);
-      if (!root) return;
-      const cnt = root.querySelector("[data-cnt-q]");
-      if (cnt && cnt.textContent !== String(n)) cnt.textContent = String(n);
-      const link = root.querySelector("[data-lf-pending-link]");
-      if (link) link.classList.toggle("has-pending", n > 0);
+      if (!queueVisible()) updatePending(n);
     } catch (_) {
       // 下一輪再試
     } finally {
@@ -906,6 +914,7 @@
   // Expose for admin-message-drawer.js to read same-fp messages, and for
   // admin-shortcuts.js to drive J / K / B / ⇧B / Space.
   window.AdminLiveFeed = {
+    updatePending,
     getEntries: function () { return entries.slice(); },
     isVisible: function () { return !!(listEl && listEl.offsetParent !== null); },
     isPaused: function () { return paused; },

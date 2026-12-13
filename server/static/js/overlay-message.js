@@ -124,10 +124,14 @@
       const node = walker.currentNode;
       const at = node.data.indexOf(token);
       if (at === -1) continue;
+      // Match services/emoji.py. A file:// window cannot use the server's relative path.
+      const embedded = desktop && /^data:image\/(png|gif|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(emoji.dataUrl);
+      const src = embedded ? `data:image/${embedded[1]};base64,${embedded[2]}`
+        : !desktop && /^\/static\/emojis\/[\w.-]+\.(png|gif|webp)$/i.test(emoji.url)
+          ? new URL(emoji.url, location.origin).href : httpUrl(emoji.url);
+      if (!src) return;
       const image = document.createElement("img");
-      // The file:// desktop window needs the embedded version of relative URLs.
-      const src = desktop ? emoji.dataUrl || emoji.url : httpUrl(emoji.url);
-      if (src) image.src = src;
+      image.src = src;
       image.alt = emoji.name;
       const px = Math.round(size * (desktop ? 0.9 : 0.8));
       image.style.cssText = `vertical-align:middle;width:${px}px;height:${px}px;margin:0 2px;`;

@@ -356,5 +356,6 @@ def start_ws_broadcast():
             "rejected. Flip the admin UI toggle or set WS_AUTH_TOKEN."
         )
     update_ws_client_count(0)
-    gevent.spawn(_forward_messages)
+    broadcaster = gevent.spawn(_forward_messages)
     logger.info("WebSocket broadcast greenlet started")
+    return broadcaster
