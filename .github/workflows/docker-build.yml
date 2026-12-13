@@ -1,16 +1,12 @@
 name: Docker Build
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "server/**"
-      - "shared/**"
-      - "docker-compose.yml"
-      - "server/Dockerfile"
-      - ".env.example"
-      - ".github/workflows/docker-build.yml"
+  workflow_call:
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
   pull_request:
     branches:
       - main
@@ -31,11 +27,11 @@ env:
 
 jobs:
   build:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     env:
       LOCAL_IMAGE: danmu-server:test
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      DOCKERHUB_USERNAME: ${{ github.event_name == 'push' && secrets.DOCKERHUB_USERNAME || '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -51,17 +47,17 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Docker Hub
-        if: ${{ github.event_name == 'push' && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' }}
+        if: ${{ github.event_name == 'push' && env.DOCKERHUB_USERNAME != '' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ env.DOCKERHUB_USERNAME }}
-          password: ${{ env.DOCKERHUB_TOKEN }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build image list
         id: images
         run: |
           IMAGES="ghcr.io/${{ github.repository_owner }}/danmu-server"
-          if [ -n "${{ env.DOCKERHUB_USERNAME }}" ] && [ -n "${{ env.DOCKERHUB_TOKEN }}" ]; then
+          if [ -n "${{ env.DOCKERHUB_USERNAME }}" ]; then
             IMAGES="$IMAGES
           ${{ env.DOCKERHUB_USERNAME }}/danmu-server"
           fi

@@ -146,17 +146,15 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP + /ws both run from here
 1. Download the [latest release](https://github.com/guan4tou2/danmu-desktop/releases).
    It is published as a portable desktop package: Windows portable x64 `.exe`,
    macOS arm64 `.zip`, Linux AppImage or `.deb`.
-2. macOS only — lift the quarantine:
-   ```bash
-   sudo xattr -r -d com.apple.quarantine 'Danmu Desktop.app'
-   ```
+2. Compare the file's SHA-256 with the digest shown on GitHub. For releases with
+   `SHA256SUMS`, you can also check the downloaded package against that manifest.
+   If the OS reports an untrusted publisher, stop and check the release notes.
 3. Launch the app and enter the server host and HTTPS port printed by the setup wizard.
 
-Mac updates: download the new arm64 ZIP, quit the app, and replace the
-previous app with the extracted copy. Settings stay in your user profile.
-These ad-hoc signed packages offer a download rather than automatic
-installation. Windows updater metadata is not published while the Windows
-channel stays portable-only; macOS update metadata targets the ZIP package.
+For Mac updates, quit the app and replace it with the extracted copy. Settings
+stay in your user profile. v5.15.0 used an ad-hoc Mac signature without
+notarization and shipped an unsigned Windows executable. The new release checks
+apply to future builds. Windows remains portable with no updater metadata.
 
 ### Check the projection
 
@@ -253,10 +251,10 @@ Coverage: `make coverage` (HTML report at `server/htmlcov/index.html`).
 
 ### CI and releases
 
-- `.github/workflows/test.yml` — Python tests with coverage, `pip-audit`, the JS tests, the generated-file checks, and the CSS token lint (`scripts/check-css-tokens.mjs`, fails on new hard-coded hex colours).
-- `.github/workflows/docker-build.yml` — builds and tests the server image on each PR/push. With the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets set, pushes to `main` also publish `DOCKERHUB_USERNAME/danmu-server:latest` and a commit-SHA tag.
-- `.github/workflows/build.yml` — builds the Electron app for Windows, macOS and Linux on a version bump and publishes a GitHub Release. macOS ZIP update metadata is published; Windows metadata is not, while Windows remains portable-only.
-- `.github/workflows/osv-scanner.yml` — OSV scanning on push, pull request and a schedule.
+- [Tests](.github/workflows/test.yml) runs Python, JavaScript, Electron and build checks. Desktop releases and server image pushes require the same commit to pass those checks, `pip-audit` and the full OSV job.
+- [Docker Build](.github/workflows/docker-build.yml) tests relevant PRs and publishes the server image after checks on `main`.
+- [Build Electron App](.github/workflows/build.yml) checks Windows signing, macOS signing and notarization, updater metadata and draft asset digests before publishing.
+- [Dependabot](.github/dependabot.yml) checks both npm projects, uv, Actions and Docker weekly. See the [release checklist](docs/DEVELOPMENT.md#release).
 
 ## Security notes
 

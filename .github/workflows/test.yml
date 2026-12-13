@@ -14,6 +14,11 @@ on:
   # Note: `paths` filters do not apply to manual runs, so this always runs the
   # full suite regardless of what changed.
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish an untagged desktop version after all checks (main only)
+        type: boolean
+        default: false
   push:
     branches:
       - main
@@ -23,6 +28,8 @@ on:
       - "shared/**"
       - "scripts/**"
       - ".github/workflows/**"
+      - "docker-compose.yml"
+      - ".env.example"
   pull_request:
     branches:
       - main
@@ -32,6 +39,8 @@ on:
       - "shared/**"
       - "scripts/**"
       - ".github/workflows/**"
+      - "docker-compose.yml"
+      - ".env.example"
 
 permissions:
   contents: read
@@ -259,21 +268,11 @@ jobs:
       - name: Install uv and pip-audit
         run: pip install uv pip-audit
 
-      - name: Install dependencies
+      - name: Check locked production dependencies
         working-directory: server
-        run: uv sync
-
-      - name: Run pip-audit
-        working-directory: server
-        # CVE-2026-3219 affects `pip` itself with no fix version available
-        # (https://github.com/pypa/pip/security/advisories). Build environment
-        # only — never reaches runtime — ignore until upstream ships a patch.
-        # PYSEC-2024-271 currently flags latest `flask-cors` 6.0.2 with no fix
-        # version. Keep the package pinned to the latest release and ignore
-        # this advisory until upstream or the advisory database publishes a fix.
         run: |
-          uv export --frozen --no-dev --no-hashes --no-emit-project --output-file requirements-audit.txt
-          pip-audit -r requirements-audit.txt --ignore-vuln CVE-2026-3219 --ignore-vuln PYSEC-2024-271
+          uv export --locked --no-dev --no-hashes --no-emit-project --output-file requirements-audit.txt
+          pip-audit --no-deps --disable-pip --strict -r requirements-audit.txt
 
   pre-commit:
     runs-on: ubuntu-latest
@@ -290,3 +289,73 @@ jobs:
 
       - name: Run pre-commit
         run: pre-commit run --all-files
+
+  # Keep the release and image jobs on the exact commit checked above.
+  full-osv:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release)
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    uses: ./.github/workflows/osv-scanner.yml
+
+  publish-plan:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release)
+    runs-on: ubuntu-latest
+    outputs:
+      desktop: ${{ steps.plan.outputs.desktop }}
+      image: ${{ steps.plan.outputs.image }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -eu
+          version=$(node -p "require('./danmu-desktop/package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if git show-ref --verify --quiet "refs/tags/v$version"; then
+              echo "::error::v$version has already been tagged"
+              exit 1
+            fi
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          old=$(git show "$BEFORE:danmu-desktop/package.json" | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
+          if [[ "$old" != "$version" ]]; then echo "desktop=true" >> "$GITHUB_OUTPUT"; fi
+          if ! git diff --quiet "$BEFORE" HEAD -- server shared docker-compose.yml .env.example .github/workflows/docker-build.yml; then
+            echo "image=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  desktop-release:
+    needs: [publish-plan, test, js-test, e2e, pre-commit, pip-audit, full-osv]
+    if: needs.publish-plan.outputs.desktop == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.publish-plan.outputs.version }}
+    secrets:
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+  server-release:
+    needs: [publish-plan, test, js-test, e2e, pre-commit, pip-audit, full-osv]
+    if: needs.publish-plan.outputs.image == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker-build.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

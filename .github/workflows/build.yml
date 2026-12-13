@@ -1,149 +1,140 @@
 name: Build Electron App
 
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+    secrets:
+      WIN_CSC_LINK:
+        required: true
+      WIN_CSC_KEY_PASSWORD:
+        required: true
+      MAC_CSC_LINK:
+        required: true
+      MAC_CSC_KEY_PASSWORD:
+        required: true
+      APPLE_ID:
+        required: true
+      APPLE_APP_SPECIFIC_PASSWORD:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
+
 permissions:
-  contents: write
-  packages: write
-  pull-requests: write
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.version }}
+  cancel-in-progress: false
 
 env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
-on:
-  push:
-    branches:
-      - main
-    paths:
-      - "danmu-desktop/package.json"
-  workflow_dispatch:
+  APP_VERSION: ${{ inputs.version }}
 
 jobs:
-  check_version_change:
-    runs-on: ubuntu-latest
-    outputs:
-      should_run: ${{ steps.check.outputs.should_run }}
-      version: ${{ steps.get_version.outputs.version }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      - name: Get current version
-        id: get_version
-        shell: bash
-        run: |
-          set -e
-          VERSION=$(node -p "require('./danmu-desktop/package.json').version")
-          echo "version=$VERSION"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-
-      - name: Check if version changed
-        id: check
-        shell: bash
-        run: |
-          git fetch
-          PREV_VERSION=$(git show HEAD~1:danmu-desktop/package.json | grep '"version"' | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-          CURR_VERSION=$(node -p "require('./danmu-desktop/package.json').version")
-
-          if [ "$PREV_VERSION" != "$CURR_VERSION" ]; then
-            echo "Version changed: $PREV_VERSION -> $CURR_VERSION"
-            echo "should_run=true" >> $GITHUB_OUTPUT
-          else
-            echo "Version unchanged: $CURR_VERSION"
-            echo "should_run=false" >> $GITHUB_OUTPUT
-          fi
-
   build:
-    needs: check_version_change
-    if: needs.check_version_change.outputs.should_run == 'true' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-
+    defaults:
+      run:
+        working-directory: danmu-desktop
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
-
-      - name: Install dependencies
-        run: |
-          cd danmu-desktop
-          npm ci
-
-      - name: Build Electron App
+      - name: Build application
         shell: bash
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_TOKEN: ${{ secrets.GH_TOKEN }}
-          APP_VERSION: ${{ needs.check_version_change.outputs.version }}
         run: |
-          cd danmu-desktop
+          test "$(node -p 'require("./package.json").version')" = "$APP_VERSION"
+          npm ci
           npm run build
-
-          if [ "$RUNNER_OS" == "Linux" ]; then
-            npx electron-builder --linux --publish never --config.extraMetadata.version=$APP_VERSION
-          elif [ "$RUNNER_OS" == "Windows" ]; then
-            npx electron-builder --win --publish never --config.extraMetadata.version=$APP_VERSION
-          elif [ "$RUNNER_OS" == "macOS" ]; then
-            npx electron-builder --mac --arm64 --publish never --config.extraMetadata.version=$APP_VERSION
-            codesign --verify --deep --strict "pack/mac-arm64/Danmu Desktop.app"
-          fi
-
-          echo "Listing packaged files in danmu-desktop/pack:"
-          ls -R pack
-
-      - name: Upload Artifacts
-        uses: actions/upload-artifact@v7
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        run: npx --no-install electron-builder --linux --publish never
+      - name: Sign and verify Windows portable executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if (!$env:CSC_LINK -or !$env:CSC_KEY_PASSWORD) { throw 'Windows signing credentials are required' }
+          npx --no-install electron-builder --win --x64 --config electron-builder.release.cjs --publish never
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $file = "pack/Danmu-Desktop-$env:APP_VERSION-win-x64.exe"
+          $signature = Get-AuthenticodeSignature -LiteralPath $file
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
+            throw 'Invalid or untimestamped Windows signature'
+          }
+      - name: Sign and notarize macOS
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${CSC_LINK:?}" "${CSC_KEY_PASSWORD:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          npx --no-install electron-builder --mac --arm64 --config electron-builder.release.cjs --publish never
+      - name: Verify the macOS ZIP after extraction
+        if: runner.os == 'macOS'
+        run: |
+          dest="$(mktemp -d)"
+          ditto -x -k "pack/Danmu-Desktop-$APP_VERSION-mac-arm64.zip" "$dest"
+          app="$dest/Danmu Desktop.app"
+          codesign --verify --deep --strict "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose "$app"
+      - uses: actions/upload-artifact@v7
         with:
           name: Electron-App-${{ matrix.os }}
-          path: danmu-desktop/pack/**/*
+          if-no-files-found: error
+          path: |
+            danmu-desktop/pack/Danmu-Desktop-*.AppImage
+            danmu-desktop/pack/Danmu-Desktop-*.deb
+            danmu-desktop/pack/Danmu-Desktop-*.exe
+            danmu-desktop/pack/Danmu-Desktop-*.zip
+            danmu-desktop/pack/latest-linux.yml
+            danmu-desktop/pack/latest-mac.yml
 
   release:
-    needs: [check_version_change, build]
-    if: needs.check_version_change.outputs.should_run == 'true' || github.event_name == 'workflow_dispatch'
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v8
+      - uses: actions/checkout@v7
         with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Electron-App-*
+          merge-multiple: true
           path: artifacts
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v2
+      - name: Check updater metadata and prepare SHA-256 manifest
+        run: |
+          python -m pip install PyYAML==6.0.3
+          python scripts/release_integrity.py artifacts "$APP_VERSION"
+      - name: Verify uploaded draft before publication
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: v${{ needs.check_version_change.outputs.version }}
-          name: Release v${{ needs.check_version_change.outputs.version }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          body: |
-            ## Desktop packages
-            This release publishes portable desktop packages only:
-            - Windows: portable x64 `.exe`
-            - macOS: arm64 `.zip`
-            - Linux: AppImage and `.deb`
-
-            macOS: download the arm64 ZIP, quit Danmu Desktop, extract the ZIP,
-            and replace the previous app. Settings remain in your user profile.
-            Ad-hoc Mac builds require this manual update; restarting the old
-            app does not reliably install a downloaded update.
-
-            macOS builds are ad-hoc signed and not notarized. On first launch,
-            if Gatekeeper blocks the app, remove quarantine after extracting:
-            ```bash
-            sudo xattr -r -d com.apple.quarantine 'Danmu Desktop.app'
-            ```
-          files: |
-            artifacts/Electron-App-ubuntu-latest/Danmu-Desktop*-*.AppImage
-            artifacts/Electron-App-ubuntu-latest/Danmu-Desktop*-*.deb
-            artifacts/Electron-App-ubuntu-latest/latest-linux.yml
-            artifacts/Electron-App-windows-latest/Danmu-Desktop*-win-x64.exe
-            artifacts/Electron-App-macos-latest/Danmu-Desktop*-mac-arm64.zip
-            artifacts/Electron-App-macos-latest/latest-mac.yml
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$APP_VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release or draft already exists for $tag"
+            exit 1
+          fi
+          gh release create "$tag" artifacts/* --draft --target "$GITHUB_SHA" \
+            --title "Release $tag" --generate-notes --notes-file .github/release-notes.md
+          gh release view "$tag" --json assets > "$RUNNER_TEMP/upload.json"
+          python scripts/release_integrity.py artifacts "$APP_VERSION" "$RUNNER_TEMP/upload.json"
+          gh release edit "$tag" --draft=false
