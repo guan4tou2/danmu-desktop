@@ -27,21 +27,23 @@
       {% block extra %}{% endblock %}
       <div class="admin-err__actions">
         {% if retry_label %}
-        <button type="button" class="admin-err__btn is-primary" onclick="location.reload()">{{ retry_label }}</button>
+        <button type="button" class="admin-err__btn is-primary" data-err-retry>{{ retry_label }}</button>
         {% endif %}
-        {% if secondary %}
-        <a class="admin-err__btn" href="{{ secondary_href|default('/') }}">{{ secondary }}</a>
-        {% endif %}
+        <a class="admin-err__btn" href="{{ '/admin/' if _is_admin else '/' }}">{{ '回到控制台' if _is_admin else '回到首頁' }}</a>
       </div>
     </div>
 
     {# 技術訊息：頁腳小字。工程師需要，觀眾不需要看到它佔版位。 #}
     <div class="admin-err__foot">{% block foot %}{% endblock %}</div>
 
-    {% if retry_countdown_sec %}
+    {% if retry_label %}
     <script {% if csp_nonce %}nonce="{{ csp_nonce }}"{% endif %}>
       (function () {
-        setTimeout(function () { location.reload(); }, {{ retry_countdown_sec|int }} * 1000);
+        const retry = () => location.reload();
+        document.querySelector("[data-err-retry]").addEventListener("click", retry);
+        {% if retry_countdown_sec %}
+        setTimeout(retry, {{ retry_countdown_sec|int }} * 1000);
+        {% endif %}
       })();
     </script>
     {% endif %}

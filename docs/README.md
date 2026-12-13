@@ -1,12 +1,15 @@
 # 專案文件索引
 
-第一次架設請從[快速開始](wiki/Quick-Start.md)進入。修改產品前，先區分要查的是使用者任務、介面規範，還是程式實際的資料流。
+第一次架設請從[快速開始](wiki/Quick-Start.md)進入。準備上台請先做[投影試送](wiki/Display.md)。要改程式，從[開發環境](../CONTRIBUTING.md)與[顯示端開發指南](DEVELOPMENT.md)開始。
+
+[中文 README](../README-CH.md) · [English README](../README.md) · [Wiki 首頁](wiki/Home.md)
 
 ## 依工作找文件
 
 | 我想做什麼 | 從哪裡開始 |
 |---|---|
-| 辦活動、投影、邀請觀眾 | [快速開始](wiki/Quick-Start.md) · [主持人指南](wiki/Host-Guide.md) · [觀眾指南](wiki/Audience.md) · [常見問題](wiki/FAQ.md) |
+| 辦活動、投影、邀請觀眾 | [快速開始](wiki/Quick-Start.md) · [主持人指南](wiki/Host-Guide.md) · [投影與彈幕位置](wiki/Display.md) · [觀眾指南](wiki/Audience.md) · [常見問題](wiki/FAQ.md) |
+| 調整選位、排查畫面卡頓或量記憶體 | [顯示端開發與驗證](DEVELOPMENT.md) · [本機量測紀錄](perf/2026-12-13-display.md) |
 | 分析角色需求、操作步驟或 UX 問題 | [使用需求與操作流程](product/user-flows.md) |
 | 查某個後端操作有沒有按鈕、設定存在哪裡 | [後端能力與前端入口對照](product/backend-ui-coverage.md) |
 | 查功能邊界、後台路由、資料保存 | [功能清單](FEATURES.md) · [架構與目錄](ARCHITECTURE.md) |

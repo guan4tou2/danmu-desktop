@@ -4,6 +4,14 @@
   "use strict";
 
   var _pollStatusTimer = null;
+  var displayedPollId = null;
+
+  function changePoll(action) {
+    return window.csrfFetch("/admin/poll/" + action, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({expected_poll_id: displayedPollId}),
+    });
+  }
 
   async function _createPoll() {
     var question = (document.getElementById("pollQuestion")?.value || "").trim();
@@ -31,7 +39,7 @@
 
   async function _endPoll() {
     try {
-      var res = await window.csrfFetch("/admin/poll/end", { method: "POST" });
+      var res = await changePoll("end");
       var data = await res.json();
       if (!res.ok) { window.showToast(data.error || ServerI18n.t("pollEndFailed"), false); return; }
       window.showToast(ServerI18n.t("pollEnded"), true);
@@ -44,7 +52,7 @@
 
   async function _resetPoll() {
     try {
-      var res = await window.csrfFetch("/admin/poll/reset", { method: "POST" });
+      var res = await changePoll("reset");
       var data = await res.json();
       if (!res.ok) { window.showToast(data.error || ServerI18n.t("pollResetFailed"), false); return; }
       window.showToast(ServerI18n.t("pollResetDone"), true);
@@ -62,8 +70,14 @@
         var res = await fetch("/admin/poll/status", { credentials: "same-origin" });
         if (res.ok) {
           var data = await res.json();
-          _renderPollStatus(data);
-          if (data.state !== "active") {
+          // Hand an existing live poll to the multi-question controller.
+          // Only one controller should continue polling after the handoff.
+          var root = document.getElementById("sec-polls");
+          if (data.active && root) {
+            root.dispatchEvent(new CustomEvent("admin-poll-active", { detail: data }));
+          }
+          if (root?.dataset.pollView === "builder") _renderPollStatus(data);
+          if (data.state !== "active" || root?.dataset.pollView === "live") {
             if (_pollStatusTimer) { clearInterval(_pollStatusTimer); _pollStatusTimer = null; }
           }
         }
@@ -110,6 +124,7 @@
   }
 
   function _renderPollStatus(data) {
+    displayedPollId = data?.poll_id ?? null;
     var display = document.getElementById("pollStatusDisplay");
     if (!display) return;
     display.textContent = "";
@@ -227,6 +242,7 @@
   // admin.js renders the control panel HTML asynchronously (after an HTTP fetch),
   // so DOMContentLoaded fires before poll DOM elements exist.
   // admin.js dispatches "admin-panel-rendered" once the DOM is ready.
+  document.addEventListener("admin-poll-ready", _initPollEventListeners);
   document.addEventListener("admin-panel-rendered", function () {
     _initPollEventListeners();
   });

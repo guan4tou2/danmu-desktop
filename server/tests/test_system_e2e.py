@@ -4,10 +4,10 @@
   POST /fire (Flask test client)
       ↓ messaging.forward_to_ws_server()
       ↓ ws_queue.enqueue_message()
-      ↓ _forward_messages() (gevent, 0.5s 週期)
+      ↓ _forward_messages() (gevent, 入列喚醒)
   WebSocket overlay client (websockets.sync.client)
 
-每個測試都使用真實的 Flask /ws 伺服器（conftest session fixture ws_server_port）
+每個測試都使用真實的 Flask /ws 伺服器（conftest module fixture ws_server_port）
 以及 Flask test client，共享同一個 in-process ws_queue。
 """
 

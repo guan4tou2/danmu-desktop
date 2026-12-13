@@ -5,21 +5,21 @@ Supports two overflow modes:
   - drop: over cap → discard with {status: "dropped", reason: "full"}
   - queue: over cap → FIFO queue (cap=50, TTL=60s); released as slots free
 
-Timers are scheduled per in-flight danmu based on the overlay's animation
-duration formula; when they fire, a slot opens and the next queue entry (if
-any) is released.
+One worker handles all animation deadlines and pending-message expiry.
+When a slot opens, the next queue entry (if any) is released.
 """
 
 import atexit
+import heapq
+import itertools
 import logging
 import math
 import threading
 import time
-import uuid
 from collections import deque
-from typing import Callable, Dict, Optional
+from typing import Callable, Optional
 
-from . import onscreen_config
+from . import delivery_tracking, onscreen_config
 
 logger = logging.getLogger(__name__)
 
@@ -30,16 +30,14 @@ _SCROLL_MAX_MS = 20000
 
 QUEUE_MAX_SIZE = 50
 QUEUE_TTL_SECONDS = 60
-_SWEEP_INTERVAL_SECONDS = 1.0
 
-_lock = threading.RLock()
-_in_flight: Dict[str, float] = {}
-_timers: Dict[str, threading.Timer] = {}
-
-# Each queue entry: (msg_id, enqueue_monotonic, data, send_fn)
-_queue: "deque[tuple[str, float, dict, Callable]]" = deque(maxlen=QUEUE_MAX_SIZE)
+_changed = threading.Condition()
+# Each heap entry is one live reservation. A local sequence distinguishes
+# concurrent sends with identical deadlines, including late failures.
+_sequence = itertools.count()
+_deadlines: list[tuple[float, int]] = []
+_queue: deque[tuple[float, dict, Callable]] = deque()
 _sweep_thread: Optional[threading.Thread] = None
-_sweep_stop = threading.Event()
 
 
 def _now() -> float:
@@ -50,12 +48,9 @@ def _now() -> float:
 def estimate_duration_ms(data: dict) -> int:
     """Compute overlay animation duration so we can time slot release."""
     layout = data.get("layout", "scroll")
-    if layout in ("top_fixed", "bottom_fixed"):
+    if layout in ("top_fixed", "bottom_fixed", "float"):
         cfg = data.get("layoutConfig") or {}
-        return int(cfg.get("duration", 3000))
-    if layout == "float":
-        cfg = data.get("layoutConfig") or {}
-        return int(cfg.get("duration", 4000))
+        return int(cfg.get("duration", 4000 if layout == "float" else 3000))
     try:
         speed = float(data.get("speed", 1.0))
     except (TypeError, ValueError):
@@ -66,69 +61,89 @@ def estimate_duration_ms(data: dict) -> int:
     return int(_SCROLL_MAX_MS - (speed - 0.5) * (_SCROLL_MAX_MS - _SCROLL_MIN_MS) / 2.5)
 
 
-def _schedule_release(msg_id: str, duration_ms: int) -> None:
-    """Caller must hold _lock."""
-    _in_flight[msg_id] = _now() + duration_ms / 1000.0
-    t = threading.Timer(duration_ms / 1000.0, _on_slot_free, args=(msg_id,))
-    t.daemon = True
-    _timers[msg_id] = t
-    t.start()
+def _reserve(data: dict) -> tuple[float, int]:
+    """Called under _changed. Wake the worker if its next deadline moved up."""
+    slot = (_now() + estimate_duration_ms(data) / 1000, next(_sequence))
+    heapq.heappush(_deadlines, slot)
+    if slot == _deadlines[0]:
+        _changed.notify()
+    return slot
 
 
-def _on_slot_free(msg_id: str) -> None:
-    """Timer callback — release slot and drain queue if possible."""
-    drained: list = []
-    with _lock:
-        _in_flight.pop(msg_id, None)
-        _timers.pop(msg_id, None)
-        cfg = onscreen_config.get_state()
-        max_cap = cfg["max_onscreen_danmu"]
-        now = _now()
-        while _queue and (max_cap == 0 or len(_in_flight) < max_cap):
-            qid, enq_time, data, send_fn = _queue.popleft()
-            if now - enq_time > QUEUE_TTL_SECONDS:
-                continue  # TTL expired while waiting
-            duration = estimate_duration_ms(data)
-            _schedule_release(qid, duration)
-            drained.append((qid, data, send_fn))
-    # Release lock before invoking send_fn; reclaim slots on failure.
-    for qid, data, send_fn in drained:
-        try:
-            ok = send_fn(data)
-        except Exception as exc:
-            logger.warning("queue send_fn raised: %s", exc)
-            ok = False
-        if not ok:
-            _on_slot_free(qid)
+def _forward(slot, data, send_fn) -> bool:
+    """Run the transport outside the lock and undo only this reservation on failure."""
+    sent = False
+    try:
+        sent = send_fn(data)
+        return sent
+    finally:
+        if not sent:
+            with _changed:
+                try:
+                    _deadlines.remove(slot)
+                except ValueError:
+                    pass  # Already expired while the transport was running.
+                else:
+                    heapq.heapify(_deadlines)
+                    _changed.notify()
 
 
 def _sweep_expired() -> None:
-    """Drop queue entries older than QUEUE_TTL_SECONDS. Idempotent."""
-    with _lock:
+    with _changed:
         now = _now()
-        while _queue and now - _queue[0][1] > QUEUE_TTL_SECONDS:
-            _queue.popleft()
+        # A shorter expiry chosen mid-show can expire before the FIFO head.
+        from . import broadcast
+
+        for _ in range(len(_queue)):
+            item = _queue.popleft()
+            if item[0] <= now:
+                broadcast.mark_pending_expired(item[1])
+            else:
+                _queue.append(item)
 
 
 def _sweep_loop() -> None:
-    while not _sweep_stop.wait(_SWEEP_INTERVAL_SECONDS):
+    while True:
         try:
-            _sweep_expired()
-        except Exception as exc:
-            logger.error("sweep loop error: %s", exc)
+            with _changed:
+                if _sweep_thread is not threading.current_thread():
+                    return
+                now = _now()
+                while _deadlines and _deadlines[0][0] <= now:
+                    heapq.heappop(_deadlines)
+                _sweep_expired()
+                if not _queue:
+                    _changed.wait(timeout=_deadlines[0][0] - now if _deadlines else None)
+                    continue
+                cap = _capacity(len(_queue), onscreen_config.get_state())
+                if cap and len(_deadlines) >= cap:
+                    _changed.wait(
+                        timeout=min(_deadlines[0][0], min(item[0] for item in _queue)) - now
+                    )
+                    continue
+                _, data, send_fn = _queue.popleft()
+                slot = _reserve(data)
+            # One consumer drains FIFO even when several sends fail in a row.
+            _forward(slot, data, send_fn)
+        except Exception:
+            logger.exception("Onscreen deadline processing failed")
+            time.sleep(0.1)
 
 
 def _ensure_sweep_running() -> None:
+    """Caller holds _changed so simultaneous first sends start only one worker."""
     global _sweep_thread
     if _sweep_thread is None or not _sweep_thread.is_alive():
-        _sweep_stop.clear()
         _sweep_thread = threading.Thread(target=_sweep_loop, daemon=True, name="onscreen-sweep")
         _sweep_thread.start()
 
 
 def shutdown() -> None:
-    """Stop sweep thread. Tests + app shutdown."""
-    _sweep_stop.set()
+    """Stop the deadline worker. Tests + app shutdown."""
+    global _sweep_thread
+    with _changed:
+        _sweep_thread = None
+        _changed.notify_all()
 
 
 atexit.register(shutdown)
@@ -144,28 +159,33 @@ def try_send(data: dict, send_fn: Callable[[dict], bool]) -> dict:
       {"status": "dropped", "reason": "forward_failed"} send_fn returned False
       {"status": "rejected", "reason": "queue_full"}   queue at QUEUE_MAX_SIZE
     """
-    _ensure_sweep_running()
     cfg = onscreen_config.get_state()
-    max_cap = cfg["max_onscreen_danmu"]
-    mode = cfg["overflow_mode"]
+    from . import stage
 
-    with _lock:
-        if max_cap == 0 or len(_in_flight) < max_cap:
-            msg_id = uuid.uuid4().hex
-            duration = estimate_duration_ms(data)
-            _schedule_release(msg_id, duration)
-        else:
-            if mode == "drop":
-                return {"status": "dropped", "reason": "full"}
-            # queue mode
+    mode = "queue" if stage.adaptive else cfg["overflow_mode"]
+
+    with _changed:
+        _ensure_sweep_running()
+        if _queue:
+            _sweep_expired()
+        max_cap = _capacity(len(_queue), cfg)
+        full = max_cap and len(_deadlines) >= max_cap
+        if full and mode == "drop":
+            return {"status": "dropped", "reason": "full"}
+        # Preserve FIFO when the operator raises the cap during a drain.
+        if full or (mode == "queue" and _queue):
             if len(_queue) >= QUEUE_MAX_SIZE:
                 return {"status": "rejected", "reason": "queue_full"}
-            _queue.append((uuid.uuid4().hex, _now(), data, send_fn))
+            delivery_tracking.queue_status(data.get("message_id"), "queued")
+            _queue.append(
+                (_now() + (stage.max_age if stage.adaptive else QUEUE_TTL_SECONDS), data, send_fn)
+            )
+            if len(_queue) == 1 or not full or _queue[-1][0] < _queue[0][0]:
+                _changed.notify()
             return {"status": "queued"}
+        slot = _reserve(data)
 
-    ok = send_fn(data)
-    if not ok:
-        _on_slot_free(msg_id)
+    if not _forward(slot, data, send_fn):
         return {"status": "dropped", "reason": "forward_failed"}
     return {"status": "sent"}
 
@@ -173,9 +193,9 @@ def try_send(data: dict, send_fn: Callable[[dict], bool]) -> dict:
 def get_state() -> dict:
     """Observability hook — admin dashboard reads this."""
     cfg = onscreen_config.get_state()
-    with _lock:
+    with _changed:
         return {
-            "in_flight": len(_in_flight),
+            "in_flight": len(_deadlines),
             "queue_len": len(_queue),
             "max": cfg["max_onscreen_danmu"],
             "mode": cfg["overflow_mode"],
@@ -184,10 +204,75 @@ def get_state() -> dict:
 
 def reset() -> None:
     """Clear all state + stop sweep. Test-only."""
-    with _lock:
-        for t in _timers.values():
-            t.cancel()
-        _in_flight.clear()
-        _timers.clear()
+    with _changed:
+        shutdown()
+        _deadlines.clear()
         _queue.clear()
-    shutdown()
+
+
+def clear_active():
+    with _changed:
+        _deadlines.clear()
+        _changed.notify_all()
+
+
+def discard(clear_screen=False):
+    with _changed:
+        items = [data for _, data, _ in _queue]
+        _queue.clear()
+        if clear_screen:
+            _deadlines.clear()
+        _changed.notify_all()
+        return items
+
+
+def has_waiting():
+    with _changed:
+        return bool(_queue)
+
+
+def pressure():
+    """Simulate queued jobs against current lane deadlines without reserving them."""
+    with _changed:
+        cfg = onscreen_config.get_state()
+        cap = _capacity(len(_queue), cfg)
+        now = _now()
+        wait = expiring = 0
+        if cap and _queue:
+            # Simulate the same expiry-first FIFO as the worker. An expired job
+            # never occupies a lane. Re-evaluate the adaptive cap as demand drops.
+            active = [end for end, _ in _deadlines]
+            heapq.heapify(active)
+            waiting = list(_queue)
+            at = now
+            while waiting:
+                while active and active[0] <= at:
+                    heapq.heappop(active)
+                remaining = [job for job in waiting if job[0] > at]
+                expiring += len(waiting) - len(remaining)
+                waiting = remaining
+                if not waiting:
+                    break
+                if len(active) >= _capacity(len(waiting), cfg):
+                    at = min(active[0], min(job[0] for job in waiting))
+                    continue
+                _, data, _ = waiting.pop(0)
+                wait = at - now
+                heapq.heappush(active, at + estimate_duration_ms(data) / 1000)
+        return dict(
+            count=len(_queue),
+            seconds=math.ceil(wait),
+            expiring=expiring,
+            cap=cap,
+            active=len(_deadlines),
+        )
+
+
+def _capacity(waiting, cfg):
+    from . import stage
+
+    cap = cfg["max_onscreen_danmu"]
+    if stage.adaptive:
+        # Keep large text readable. Never increase the operator's explicit limit.
+        return min(cap or 20, 12 if waiting < 8 else 8)
+    return cap

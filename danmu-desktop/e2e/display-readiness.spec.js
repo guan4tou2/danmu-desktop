@@ -46,6 +46,7 @@ test("paused → queue → session start → render → reconnect, on desktop an
     const main = await app.firstWindow();
     main.on("pageerror", error => errors.push(error.message));
     await main.locator("#main-content.loaded").waitFor();
+    expect(await main.evaluate(() => typeof window.showdanmu)).toBe("undefined");
     const skip = main.locator("[data-onboarding-skip]");
     if (await skip.isVisible()) await skip.click();
     await main.evaluate(port => {
@@ -63,6 +64,9 @@ test("paused → queue → session start → render → reconnect, on desktop an
     // Viewer sending is gated until an actual display has registered.
     await expect.poll(async () => (await (await fetch(`${SERVER}/overlay_status`)).json()).overlay_count,
       { timeout: 15000 }).toBeGreaterThan(0);
+
+    await expect(overlay.locator(".overlay-idle-qr svg path")).toHaveAttribute("d", /^M/);
+    expect(await overlay.evaluate(() => typeof window.showdanmu)).toBe("function");
 
     browser = await chromium.launch({ channel: "chrome" });
     const context = await browser.newContext({ viewport: { width: 375, height: 812 }, locale: "zh-TW" });
@@ -97,6 +101,11 @@ test("paused → queue → session start → render → reconnect, on desktop an
       const history = await (await fetch(`${SERVER}/admin/history?hours=24&limit=10`, { headers: { Cookie: cookie } })).json();
       return history.records.find(r => r.text === "readiness queued message")?.status;
     }, { timeout: 10000 }).toBe("rendered");
+    // A clear must release the animation target as well as the visible text.
+    const message = overlay.locator(".danmu-wrapper").filter({ hasText: "readiness queued message" });
+    await expect(message).toHaveCount(1);
+    await main.locator('[data-client-overlay-action="clear"]').click();
+    await expect(overlay.locator(".danmu-wrapper, .danmu")).toHaveCount(0, { timeout: 2000 });
     const adminPage = await context.newPage();
     adminPage.setDefaultTimeout(10000);
     adminPage.on("pageerror", error => errors.push(error.message));

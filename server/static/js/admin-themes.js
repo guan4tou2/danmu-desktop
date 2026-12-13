@@ -64,7 +64,7 @@
           <div class="theme-pack-sample" id="themeDetailPreview">
             <span class="theme-pack-sample-label">${t("themesSampleLabel")}</span>
             <span class="theme-pack-sample-line" data-theme-preview-line>
-              <span class="theme-pack-sample-nick">${escapeHtml(SAMPLE_NICK)}</span>${escapeHtml(SAMPLE_TEXT)}
+              <span class="theme-pack-sample-nick">${escapeHtml(SAMPLE_NICK)}</span>${escapeHtml(ServerI18n.t("viewerPreviewSample"))}
             </span>
           </div>
         </details>
@@ -158,8 +158,7 @@
   // 三行 meta、還有 BUILT-IN / CUSTOM 標籤——那些是在描述主題的規格，但使用者
   // 要決定的是「這個主題長什麼樣」，而那件事只有直接畫一行彈幕能回答。
 
-  var SAMPLE_NICK = "小明";
-  var SAMPLE_TEXT = "講得好！+1";
+  var SAMPLE_NICK = "guest";
 
   // 顏色來自 repo 內的 theme YAML，但它終究是要塞進 style 屬性的字串——
   // 只放行 hex 與 rgb()/rgba()，其餘一律退回預設，免得哪天主題檔變成
@@ -243,7 +242,7 @@
           <span class="theme-pack-sample-label">${ServerI18n.t("themesSampleLabel")}</span>
           <span class="theme-pack-sample-line" style="${escapeHtml(_sampleStyle(theme))}">
             <span class="theme-pack-sample-nick">${escapeHtml(SAMPLE_NICK)}</span>
-            ${escapeHtml(SAMPLE_TEXT)}
+            ${escapeHtml(ServerI18n.t("viewerPreviewSample"))}
           </span>
         </div>
         <div class="theme-pack-actions">
@@ -343,22 +342,16 @@
     const clearBtn = group.querySelector('[data-theme-ov-clear="color"]');
     if (clearBtn) clearBtn.hidden = !ov.color;
 
-    _fillFontSelect(theme);
+    _fillFontSelect();
     _renderDetailPreview(theme);
   }
 
   // 字型下拉的選項來自 /fonts（觀眾實際能用的那份清單）。第一個選項是
   // 「用主題原本的」——值留空，後端收到空字串就把覆寫移除。
-  var _fontOptions = null;
-  async function _fillFontSelect(theme) {
+  var _fontOptions = [];
+  function _fillFontSelect() {
     const sel = document.getElementById("themeOvFont");
     if (!sel) return;
-    if (!_fontOptions) {
-      try {
-        const r = await fetch("/fonts", { credentials: "same-origin" });
-        _fontOptions = r.ok ? ((await r.json()).fonts || []) : [];
-      } catch (_) { _fontOptions = []; }
-    }
     const ov = _overrides[_adminActiveTheme] || {};
     const current = ov.font_family || "";
     sel.innerHTML =
@@ -465,6 +458,10 @@
   // 主題還沒載入時 segOf 回 null，列上就不標任何一段。
   window.AdminThemes = {
     init: init,
+    setFontOptions(fonts) {
+      _fontOptions = fonts;
+      _fillFontSelect();
+    },
     segOf(kind) {
       const theme = _activeTheme();
       return _loaded && theme ? _segOf(kind, theme) : null;

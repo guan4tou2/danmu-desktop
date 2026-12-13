@@ -1,4 +1,4 @@
-// Pure bridge logic shared by the service worker (background.js) and the
+// Pure bridge logic shared by the service worker, settings popup and the
 // jest suite (server/tests-js/slido-extension-core.test.js). No chrome.*
 // and no DOM here, so every rule below can be tested offline against the
 // response shapes recorded in server/tests-js/fixtures/slido/.
@@ -12,8 +12,18 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const VERSION = "0.3.0";
+  const VERSION = "0.3.1";
   const SOURCE = "slido";
+
+  function normalizeSettings(saved = {}) {
+    return {
+      enabled: saved.enabled !== false,
+      serverUrl: String(saved.serverUrl || "").trim() || "http://localhost:8080",
+      includeAuthor: saved.includeAuthor !== false,
+      minIntervalMs: Math.min(10000, Math.max(500, parseInt(saved.minIntervalMs, 10) || 3000)),
+      fireToken: String(saved.fireToken || "").trim(),
+    };
+  }
 
   // Only these two transports carry questions. Matching on the path shape
   // rather than on every *.sli.do response is what replaced the old
@@ -159,7 +169,7 @@
   //      was seen. Unknown ids first seen after the start and skipped as
   //      history are counted (late_skipped) for the popup and the card.
   //   5. Never sending twice rests only on the per-event "kept" set: ids
-  //      that got a final outcome (sent, held, blocked, dropped, or learned
+  //      that got a final outcome (sent, queued, held, blocked, dropped, or learned
   //      while switched off) plus undated history, which rule 2 cannot judge
   //      again. That set is never trimmed; at maxKept the event stops
   //      forwarding and reports tracking_full. Dated history lives in a
@@ -206,7 +216,16 @@
   // Bodies are matched against the server's own messages (routes/api.py).
   function classifyFireResponse(status, bodyText) {
     const body = String(bodyText || "");
-    if (status === 200) return { outcome: "sent", error: "" };
+    if (status === 200) {
+      // Standby and a full display can both accept messages for later.
+      // The server now owns the message, so neither case should retry.
+      let reply;
+      try { reply = JSON.parse(body); } catch (_) { /* legacy plain responses */ }
+      if (reply?.status === "queued") {
+        return { outcome: "queued", error: "", standby: reply.reason === "broadcast_standby" };
+      }
+      return { outcome: "sent", error: "" };
+    }
     if (status === 202) return { outcome: "held", error: "" }; // review queue
     if (status === 400) {
       if (/captcha/i.test(body)) return { outcome: "failed", error: "captcha_required" };
@@ -257,10 +276,14 @@
     const history = _setsFrom(saved.history); // dated history: trimmed
     const trimmed = new Set(Array.isArray(saved.trimmed) ? saved.trimmed : []);
     const tabs = JSON.parse(JSON.stringify(deps.tabs || {}));
+    // Session storage has two independent keys. Track their mutations so
+    // polling an unchanged list never copies the entire question history.
+    let handledRevision = 0;
+    let tabsRevision = 0;
     const queue = [];
     const queued = new Set();
     const retrying = new Set(); // failed sends, keyed like `queued`
-    const stats = { sent: 0, held: 0, blocked: 0, failed: 0, dropped: 0, skipped: 0, lateSkipped: 0 };
+    const stats = { sent: 0, queued: 0, held: 0, blocked: 0, failed: 0, dropped: 0, skipped: 0, lateSkipped: 0 };
     let sendError = "";
     let parseError = false;
     let active = deps.active !== false;
@@ -278,8 +301,9 @@
     // only stops new work, it never forgets what was sent).
     function _keep(eid, id, force) {
       const set = kept[eid] || (kept[eid] = new Set());
-      if (!force && set.size >= maxKept) return;
+      if ((!force && set.size >= maxKept) || set.has(id)) return;
       set.add(id);
+      handledRevision++;
     }
 
     function _rememberHistory(eid, q) {
@@ -289,6 +313,7 @@
       }
       const set = history[eid] || (history[eid] = new Set());
       set.add(q.id);
+      handledRevision++;
       if (set.size > maxHistory) {
         set.delete(set.values().next().value);
         // A trimmed dated id may come back undated on the stream; from now
@@ -300,7 +325,10 @@
     function _arm(ev, dateHeader, newestInList) {
       if (Number.isFinite(ev.armedAt)) return; // rule 1: fixed once set
       const at = _max(serverTime(dateHeader), newestInList);
-      if (Number.isFinite(at)) ev.armedAt = at;
+      if (Number.isFinite(at)) {
+        ev.armedAt = at;
+        tabsRevision++;
+      }
     }
 
     // -> "new" | "history" | "undecided"
@@ -354,7 +382,10 @@
         stats.skipped++;
         if (baseline) continue;
         stats.lateSkipped++;
-        if (verdict === "undecided") ev.undecided = (ev.undecided || 0) + 1;
+        if (verdict === "undecided") {
+          ev.undecided = (ev.undecided || 0) + 1;
+          tabsRevision++;
+        }
       }
       return added;
     }
@@ -362,12 +393,16 @@
     function _ingestList(tab, eid, questions, dateHeader) {
       const baseline = !tab.events[eid];
       const ev = tab.events[eid] || (tab.events[eid] = { armedAt: null, num: "", undecided: 0 });
+      if (baseline || tab.current !== eid || tab.orphans) tabsRevision++;
       tab.current = eid;
       tab.orphans = 0;
       let newest = null;
       for (const q of questions) {
         newest = _max(newest, q.publishedAt);
-        if (!ev.num && q.eventNum) ev.num = q.eventNum;
+        if (!ev.num && q.eventNum) {
+          ev.num = q.eventNum;
+          tabsRevision++;
+        }
       }
       // The list fallback only applies to the event's first response; a later
       // list's newest item may itself be new.
@@ -383,6 +418,7 @@
         for (const q of questions) {
           if (q.isReply || !q.isPublic) continue;
           tab.orphans++;
+          tabsRevision++;
           stats.skipped++;
         }
         return 0;
@@ -398,7 +434,11 @@
     // read it ("" for WebSocket frames and unreadable headers).
     function ingest(kind, text, tabId, url, dateHeader) {
       const parsed = parseBody(kind, text);
+      // Transport pings and unrelated events cannot establish a baseline
+      // or demonstrate recovery from a malformed feed.
+      if (kind === "stream" && parsed.recognized && !parsed.questions.length && !dateHeader) return 0;
       parseError = !parsed.recognized;
+      if (!tabs[tabId]) tabsRevision++;
       const tab = tabs[tabId] || (tabs[tabId] = _newTab());
       let added = 0;
       if (kind === "questions" && parsed.recognized) {
@@ -473,10 +513,8 @@
     function configure(opts) {
       if (opts.minIntervalMs != null) minIntervalMs = opts.minIntervalMs;
       if (opts.includeAuthor != null) includeAuthor = opts.includeAuthor !== false;
-      if (opts.tokenSet != null) {
-        tokenSet = !!opts.tokenSet;
-        if (!tokenSet) _dropPending();
-      }
+      if (opts.tokenSet != null) tokenSet = !!opts.tokenSet;
+      setActive(opts.active ?? active);
     }
 
     // Problems seen outside /fire (e.g. the status heartbeat got a 401).
@@ -485,7 +523,9 @@
     }
 
     function closeTab(tabId) {
+      if (!tabs[tabId]) return;
       delete tabs[tabId];
+      tabsRevision++;
     }
 
     function _currentEvents() {
@@ -509,6 +549,7 @@
         state: error ? "error" : "watching",
         error,
         sent: stats.sent,
+        queued: stats.queued,
         held: stats.held,
         blocked: stats.blocked,
         failed: stats.failed,
@@ -523,12 +564,14 @@
       ingest,
       openPage: (tabId) => {
         tabs[tabId] = _newTab();
+        tabsRevision++;
       },
       closeTab,
       setActive,
       configure,
       noteError,
       snapshot,
+      revisions: () => ({ handled: handledRevision, tabs: tabsRevision }),
       idle: () => pumping || Promise.resolve(),
       pending: () => queue.length,
       isHandled: (eid, id) => _has(kept, eid, String(id)) || _has(history, eid, String(id)),
@@ -541,6 +584,7 @@
   return {
     VERSION,
     SOURCE,
+    normalizeSettings,
     classifyUrl,
     eventIdFromUrl,
     normalizeQuestion,

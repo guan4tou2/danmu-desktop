@@ -20,7 +20,6 @@
   <!-- Overlay Connecting · P2-2 — shown from page-load until first WS open.
        Hidden automatically once WS connects (or after first message arrives). -->
   <div id="overlay-connecting" class="overlay-connecting is-visible" aria-hidden="true">
-    <div class="overlay-connecting-pulse" aria-hidden="true">&#9670;</div>
     <div class="overlay-connecting-label">連線中&hellip;</div>
   </div>
 
@@ -177,7 +176,9 @@
     })();
   </script>
   <script src="{{ url_for('static', filename='js/overlay-poll.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/overlay-layout.js') }}"></script>
   <script src="{{ url_for('static', filename='js/overlay-render-confirmation.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/overlay-message.js') }}"></script>
   <script src="{{ url_for('static', filename='js/effect-pulse.js') }}"></script>
   <script src="{{ url_for('static', filename='js/overlay.js') }}"></script>
 </body>

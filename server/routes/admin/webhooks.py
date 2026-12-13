@@ -2,10 +2,11 @@
 
 import json
 import re as _re
+import uuid
 
 from flask import current_app, request
 
-from ...services import audit_log, messaging
+from ...services import audit_log, messaging, stage
 from ...services.security import limit_public_body, rate_limit
 from ...services.validation import WebhookSchema, validate_request
 from . import _json_response, admin_bp, require_csrf, require_login
@@ -178,6 +179,7 @@ def incoming_webhook(hook_id):
     """Receive external webhook and convert to danmu."""
     from ...services.webhook import webhook_service
 
+    generation = stage.generation
     payload = request.get_data()
     signature = request.headers.get("X-Webhook-Signature", "")
 
@@ -197,8 +199,17 @@ def incoming_webhook(hook_id):
     except Exception:
         return _json_response({"error": "Invalid JSON"}, 400)
 
+    if not isinstance(body, dict):
+        return _json_response({"error": "Invalid body"}, 400)
+    with stage.lock:
+        if generation != stage.generation or stage.stopped() or stage.rehearsing:
+            return _json_response({"status": "dropped", "reason": "stopped"}, 409)
+        return _deliver_incoming(body)
+
+
+def _deliver_incoming(body):
     text = body.get("text", "")
-    if not text:
+    if not isinstance(text, str) or not text:
         return _json_response({"error": "Missing text"}, 400)
 
     color = body.get("color")
@@ -233,7 +244,6 @@ def incoming_webhook(hook_id):
     if result.action == "review":
         # 與觀眾送出的訊息一致：命中送審規則就進審核佇列，不直接上畫面。
         # 原本這條路徑完全沒看 review，等於外部系統可以繞過人工審核。
-        # 佇列出問題時也與 /fire 一致——放行，而不是回 500 把訊息丟掉。
         from ...services.mod_queue import mod_queue
 
         queue_id = None
@@ -242,7 +252,9 @@ def incoming_webhook(hook_id):
             queue_id = mod_queue.enqueue(text, rule_name=rule_name, pattern=rule_name)
         except Exception as exc:
             current_app.logger.warning("webhook incoming: review queue failed (%s)", exc)
-        if queue_id is not None:
+        if queue_id is None:
+            return _json_response({"error": "Review queue unavailable"}, 503)
+        else:
             # 訊息已經在佇列裡了：之後不管發生什麼都不能再放行，否則同一則
             # 訊息會既在畫面上、又在待審清單裡。清理執行緒起不來只影響過期
             # 項目的回收，不影響這則訊息。
@@ -253,6 +265,7 @@ def incoming_webhook(hook_id):
             return _json_response({"status": "queued_for_review", "queue_id": queue_id}, 202)
 
     msg = {
+        "message_id": uuid.uuid4().hex,
         "text": text,
         "color": color,
         "size": size,
@@ -273,7 +286,9 @@ def incoming_webhook(hook_id):
     if forwarded.get("status") in ("sent", "queued"):
         # 控制台的「訊息」數是這一場收下了幾則，外部系統送進來的也算——
         # 與 /fire 相同，畫面滿了被丟掉、佇列滿了被拒絕的不算。
-        from ...services import session_service
+        from ..api import _record_history_if_enabled
 
-        session_service.note_message()
+        _record_history_if_enabled(
+            msg, "", "", status="queued" if forwarded["status"] == "queued" else "forwarded"
+        )
     return _json_response({"status": "OK"})

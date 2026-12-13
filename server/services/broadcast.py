@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import delivery_tracking
 from .atomic_file import write_atomic_json as _atomic_write_json
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,10 @@ def _load_state() -> Dict[str, Any]:
                 total = data.get("total_messages")
                 if not isinstance(total, int) or total < 0:
                     total = 0
-                return {"mode": mode, "started_at": started, "total_messages": total}
+                result = {"mode": mode, "started_at": started, "total_messages": total}
+                if data.get("stopped") is True:
+                    result.update(mode="standby", stopped=True)
+                return result
         except Exception as exc:
             logger.warning("broadcast.json malformed (%s); reseeding.", exc)
     seeded = dict(_DEFAULT_STATE)
@@ -162,6 +166,7 @@ def _ensure_loaded() -> int:
             legacy_time = now
         migrated = False
         for item in _queue:
+            delivery_tracking.queue_status(item.get("message_id"), "queued")
             if not _valid_queue_time(item.get(_QUEUE_TIME_FIELD), now):
                 item[_QUEUE_TIME_FIELD] = legacy_time
                 migrated = True
@@ -191,14 +196,7 @@ def is_pending_expired(data: Dict[str, Any], now: Optional[float] = None) -> boo
 
 def mark_pending_expired(data: Dict[str, Any]) -> None:
     data["_delivery_status"] = "expired"
-    if data.get("message_id"):
-        try:
-            from .history import danmu_history
-
-            if danmu_history:
-                danmu_history.update_status(data["message_id"], "expired")
-        except Exception:
-            logger.exception("Could not update expired message history")
+    delivery_tracking.queue_status(data.get("message_id"), "expired")
 
 
 def _prune_expired() -> int:
@@ -245,12 +243,15 @@ def is_live() -> bool:
 
 
 def get_public_state() -> Dict[str, Any]:
-    from . import session_service
+    from . import session_service, stage
     from .ws_state import get_ws_client_count
 
     state = get_state()
     session = session_service.get_state()
     return {
+        **({"stopped": True} if state.get("stopped") else {}),
+        **({"rehearsal": True} if stage.rehearsing else {}),
+        **({"questions": True} if stage.questions_enabled else {}),
         "mode": state["mode"],
         "queue_size": state["queue_size"],
         "overlay_count": get_ws_client_count(),
@@ -334,7 +335,6 @@ def enqueue_pending(data: Dict[str, Any]) -> int:
     Drops oldest entries past _QUEUE_MAX to bound disk usage. Persisted
     immediately so a crash mid-broadcast doesn't lose audience messages.
     """
-    global _queue
     if not isinstance(data, dict):
         raise ValueError("data must be a dict")
     with _lock:
@@ -342,8 +342,9 @@ def enqueue_pending(data: Dict[str, Any]) -> int:
         if not _valid_queue_time(data.get(_QUEUE_TIME_FIELD), time.time()):
             data[_QUEUE_TIME_FIELD] = time.time()
         _queue.append(data)
+        delivery_tracking.queue_status(data.get("message_id"), "queued")
         if len(_queue) > _QUEUE_MAX:
-            _queue = _queue[-_QUEUE_MAX:]
+            mark_pending_expired(_queue.pop(0))
         _persist_queue()
         return len(_queue)
 
@@ -372,3 +373,13 @@ def reset_for_tests() -> None:
         _queue = None
         _queue_needs_persist = False
         _write_failure_logged = False
+
+
+def emergency(enabled):
+    with _lock:
+        _ensure_loaded()
+        if enabled:
+            _state.update(mode="standby", stopped=True)
+        else:
+            _state.pop("stopped", None)
+        _persist_state()

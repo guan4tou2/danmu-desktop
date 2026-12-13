@@ -413,3 +413,175 @@ def test_route_visible_placeholders_match_budget(route_snapshots, slug):
         f"實際內容: {found}\n"
         f"若是刻意變動，請同步更新 DEFERRED_PLACEHOLDER_BUDGET"
     )
+
+
+@pytest.mark.parametrize("width", [320, 375])
+def test_narrow_admin_controls_fit(browser_session, live_url, width):
+    """檢查主內容區本身，避免 body 的 overflow 規則掩蓋裁切。"""
+    page = browser_session.new_page(
+        viewport={"width": width, "height": 640}, locale="zh-TW", has_touch=True, is_mobile=True
+    )
+    try:
+        page.add_init_script('localStorage.setItem("danmu.onboarding.done", "1")')
+        page.goto(f"{live_url}/admin/")
+        page.fill("#password", "test")
+        page.click("#loginForm button[type=submit]")
+        page.wait_for_selector("#logoutButton", state="attached")
+        for route, target in [
+            ("history/audience", ".admin-aud-search"),
+            ("assets/emojis", "#emojiFileInput"),
+            ("assets/fonts", "#fontsTable"),
+            ("widgets", "#widgets-list"),
+            ("system/webhooks", "#sec-webhooks[open] .admin-wh-log-scroll"),
+            ("system/about", '.admin-tabs-btn[data-tab="about"][aria-selected=true]'),
+        ]:
+            page.goto(f"{live_url}/admin/#/{route}")
+            page.wait_for_selector(target)
+            assert page.locator(".admin-dash-main").evaluate(
+                "el => el.scrollWidth <= el.clientWidth"
+            ), route
+            assert page.locator(".admin-tabs-btn:visible").evaluate_all(
+                "tabs => tabs.every(el => el.offsetWidth >= 44 && el.offsetHeight >= 44)"
+            ), route
+
+        tab = page.locator('.admin-tabs-btn[data-tab="about"]')
+        tab.focus()
+        page.keyboard.press("Home")
+        page.wait_for_selector('.admin-tabs-btn[data-tab="overview"][aria-selected=true]:focus')
+        page.keyboard.press("ArrowRight")
+        page.wait_for_selector('.admin-tabs-btn[data-tab="security"][aria-selected=true]:focus')
+
+        page.goto(f"{live_url}/admin/#/onboarding-tour")
+        for _ in range(3):
+            bubble = page.locator(".admin-ob-bubble")
+            bubble.wait_for()
+            assert bubble.evaluate("""el => {
+                    const r = el.getBoundingClientRect();
+                    return r.left >= 0 && r.right <= innerWidth
+                        && r.top >= 0 && r.bottom <= innerHeight;
+                }""")
+            page.locator(".admin-ob-next").tap()
+        page.locator(".admin-ob-bubble").wait_for(state="hidden")
+    finally:
+        page.close()
+
+
+def test_poll_results_at_phone_width(browser_session, live_url):
+    """Use the visible builder and verify final votes, even before the next status poll."""
+    page = browser_session.new_page(
+        viewport={"width": 320, "height": 640}, locale="zh-TW", has_touch=True, is_mobile=True
+    )
+    try:
+        page.add_init_script('localStorage.setItem("danmu.onboarding.done", "1")')
+        page.goto(f"{live_url}/admin/")
+        page.fill("#password", "test")
+        page.click("#loginForm button[type=submit]")
+        page.wait_for_selector("#logoutButton", state="attached")
+        page.goto(f"{live_url}/admin/#/polls")
+        for i in range(3):
+            if i:
+                page.tap("[data-poll-action=add]")
+            page.fill("[data-ed-text]", f"第 {i + 1} 題想選哪個活動？")
+            for j, value in enumerate(["實作工作坊", "現場問答"]):
+                page.locator("[data-ed-opt-text]").nth(j).fill(value)
+
+        page.tap("[data-poll-session-action=start]")
+        page.wait_for_selector("[data-live-mmss]")
+        assert page.locator("#pollStatusDisplay").is_hidden()
+
+        def vote(key):
+            response = page.request.post(
+                f"{live_url}/poll/vote", data={"key": key, "fingerprint": f"qa-{key}"}
+            )
+            assert response.json()["accepted"]
+
+        for idx in [1, 2]:
+            with page.expect_response("**/admin/poll/advance") as r:
+                page.tap("[data-live-action=advance]")
+            assert r.value.json()["current_index"] == idx
+            page.locator(".admin-polls-live-question", has_text=f"第 {idx + 1} 題").wait_for()
+            if idx == 1:
+                page.tap("[data-live-toggle]")
+                page.reload()
+                page.locator(".admin-polls-live-question", has_text="第 2 題").wait_for(
+                    timeout=8000
+                )
+                assert page.locator("[data-live-toggle]").get_attribute("aria-checked") == "true"
+                page.tap("[data-live-toggle]")
+                # Only stop background refresh. Voting, advance and end use the real API.
+                page.route("**/admin/poll/status", lambda route: route.fulfill(status=503))
+            vote("A")
+        vote("B")
+        page.tap("[data-live-action=end]")
+        result = page.locator(".admin-polls-results-winner")
+        result.wait_for()
+        assert "並列最高票" in result.inner_text()
+        assert page.locator(".admin-polls-results-bar.is-winner").count() == 2
+        page.tap('[data-results-tab="1"]')
+        assert result.locator(".badge").inner_text() == "A"
+        assert page.locator(".admin-dash-main").evaluate("el => el.scrollWidth <= el.clientWidth")
+        page.tap('[data-results-tab="0"]')
+        assert "本題無人投票" in result.inner_text()
+        assert result.locator(".badge").count() == 0
+    finally:
+        page.close()
+
+
+def test_route_data_loads_on_demand_and_preserves_drafts(browser_session, live_url):
+    """An overlay visit should not preload unrelated lists or reset edits after a tab switch."""
+    from urllib.parse import urlsplit
+
+    page = browser_session.new_page(locale="zh-TW")
+    try:
+        page.add_init_script('localStorage.setItem("danmu.onboarding.done", "1")')
+        page.set_default_timeout(8000)
+        page.goto(f"{live_url}/admin/")
+        page.fill("#password", "test")
+        page.click("#loginForm button[type=submit]")
+        page.wait_for_selector("#logoutButton", state="attached")
+        paths = []
+        page.on("request", lambda req: paths.append(urlsplit(req.url).path))
+        page.goto(f"{live_url}/admin/#/overlay")
+        page.locator("[data-bc-big]:enabled").wait_for()
+        page.wait_for_timeout(_RENDER_SETTLE_MS)
+        assert not set(paths).intersection(
+            {
+                "/admin/sounds/list",
+                "/admin/widgets/list",
+                "/admin/fonts",
+                "/admin/emojis/list",
+                "/admin/stickers/packs",
+                "/admin/backup/manifest",
+                "/admin/history/selection",
+                "/admin/integrations/slido/status",
+                "/admin/plugins/list",
+                "/admin/api-tokens",
+                "/admin/audience/list",
+                "/admin/stats/hourly",
+                "/admin/viewer-images",
+                "/fonts",
+            }
+        )
+        assert page.locator("#sec-widgets, #sec-stickers, #sec-extensions-overview").count() == 0
+
+        with page.expect_response("**/admin/sounds/list"):
+            page.evaluate("location.hash = '#/assets/stickers'")
+        search = page.locator("#stickerSearchInput")
+        search.fill("活動素材")
+        page.evaluate("location.hash = '#/assets/sounds'")
+        page.locator("#sec-sounds").wait_for()
+        page.evaluate("location.hash = '#/viewer'")
+        page.locator('[data-row-key="Speed"]').wait_for()
+        # 同頁重選保留原本的控制項，離開再回來才重抓字型。
+        page.locator('[data-route="viewer"]').first.click()
+        assert paths.count("/fonts") == 1
+        page.evaluate("location.hash = '#/assets/stickers'")
+        search.wait_for()
+        assert search.input_value() == "活動素材"
+        assert paths.count("/admin/sounds/list") == 1
+        assert page.locator("#assets-grid > [id^='sec-']").filter(visible=True).count() == 1
+        with page.expect_response("**/fonts"):
+            page.evaluate("location.hash = '#/viewer'")
+        assert paths.count("/fonts") == 2
+    finally:
+        page.close()

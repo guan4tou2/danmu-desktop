@@ -149,3 +149,14 @@ def test_enqueue_overflow_drops_oldest():
     finally:
         ws_queue._MAX_QUEUE_SIZE = original_max
         ws_queue._queue = original_queue
+
+
+def test_burst_wakes_once_and_next_batch_wakes_again(monkeypatch):
+    calls = []
+    monkeypatch.setattr(ws_queue, "_wakeup", lambda: calls.append(1))
+    for i in range(40):
+        ws_queue.enqueue_message({"text": str(i)})
+    assert len(calls) == 1
+    assert len(ws_queue.dequeue_all()) == 40
+    ws_queue.enqueue_message({"text": "next"})
+    assert len(calls) == 2

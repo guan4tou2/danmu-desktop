@@ -18,7 +18,7 @@ import json
 import logging
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -74,13 +74,24 @@ class DanmuHistory:
     def _load_from_disk(self) -> None:
         """啟動時把檔案內容讀回 deque。
 
-        deque 的 maxlen 會自動只保留最後 max_records 筆，所以即使檔案比記憶體
-        上限大也不會爆。壞掉的行直接跳過 —— 一筆讀不出來不該讓整個服務起不來。
+        只保留最後 max_records 筆訊息的完整內容。晚到的狀態更新不改變
+        原始順序，也不能讓已淘汰的訊息擠掉較新的訊息。
         """
-        if not HISTORY_FILE.exists():
+        if not HISTORY_FILE.exists() or self._records.maxlen == 0:
             return
         loaded = skipped = 0
-        records = {}
+        records = OrderedDict()
+        evicted_ids = set()
+        # JSONL normally allocates fresh copies of the same field names for
+        # every row. Reuse keys within this restore, without caching values.
+        field_names = {}
+
+        def share_keys(obj):
+            if len(field_names) > 64:
+                field_names.clear()
+            return {field_names.setdefault(k, k): v for k, v in obj.items()}
+
+        decode = json.JSONDecoder(object_hook=share_keys).decode
         try:
             with HISTORY_FILE.open("r", encoding="utf-8") as f:
                 for line in f:
@@ -88,20 +99,27 @@ class DanmuHistory:
                     if not line:
                         continue
                     try:
-                        record = json.loads(line)
+                        record = decode(line)
                     except (json.JSONDecodeError, ValueError):
                         skipped += 1
                         continue
                     if not self._is_readable_record(record):
                         skipped += 1
                         continue
-                    key = record.get("message_id") or f"legacy_{loaded}"
+                    # Legacy rows without IDs are unique and cannot receive ACKs.
+                    key = record.get("message_id") or loaded
+                    loaded += 1
+                    if key in evicted_ids:
+                        continue
                     previous = records.get(key)
+                    if previous is None and len(records) == self._records.maxlen:
+                        old_key, _ = records.popitem(last=False)
+                        if isinstance(old_key, str):
+                            evicted_ids.add(old_key)
                     if previous is None or (record.get("delivery_updated_at") or "") >= (
                         previous.get("delivery_updated_at") or ""
                     ):
                         records[key] = record
-                    loaded += 1
         except OSError as exc:
             logger.warning("danmu history: cannot read %s: %s", HISTORY_FILE, exc)
             return
@@ -182,8 +200,9 @@ class DanmuHistory:
             danmu_data: 彈幕數據（包含 text, color, size, speed 等）
         """
         current_time = datetime.now(timezone.utc)
+        timestamp = current_time.isoformat()
         record = {
-            "timestamp": current_time.isoformat(),
+            "timestamp": timestamp,
             "text": danmu_data.get("text", ""),
             "color": danmu_data.get("color", ""),
             "size": danmu_data.get("size", ""),
@@ -197,7 +216,7 @@ class DanmuHistory:
             # Acceptance and forwarding cannot prove that a client rendered the message.
             "status": danmu_data.get("status") or "accepted",
             "message_id": danmu_data.get("message_id"),
-            "delivery_updated_at": current_time.isoformat(),
+            "delivery_updated_at": timestamp,
             "blockedBy": danmu_data.get("blockedBy") or "",
             "is_poll": bool(danmu_data.get("is_poll")),
             "fontInfo": danmu_data.get("fontInfo"),

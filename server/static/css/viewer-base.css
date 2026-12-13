@@ -251,23 +251,10 @@ summary:focus-visible {
 
 .connection-dot--connecting {
   background-color: var(--color-warning);
-  animation: pulse-dot 1.5s ease-in-out infinite;
 }
 
 .connection-dot--disconnected {
   background-color: var(--color-error);
-}
-
-@keyframes pulse-dot {
-
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.4;
-  }
 }
 
 .btn-spinner {
@@ -335,6 +322,18 @@ summary:focus-visible {
     flex-wrap: wrap;
     gap: 0.3rem 0.45rem;
     font-size: 0.8125rem;
+  }
+}
+
+@container (min-width: 660px) {
+  .admin-ext-card.is-ready {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--space-4); column-gap: var(--space-4);
+  }
+  .admin-ext-card.is-soon {
+    grid-template-columns: minmax(16rem, 35%) minmax(0, 1fr);
+    align-items: center; gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
   }
 }
 
@@ -447,11 +446,6 @@ body[data-setup-wizard-open="1"] { overflow: hidden; }
 
 .admin-eoff__home:hover { text-decoration: underline; }
 
-@keyframes dropzone-drop-pulse {
-  0%, 100% { box-shadow: 0 0 32px rgba(56, 189, 248, 0.19); }
-  50%      { box-shadow: 0 0 48px rgba(56, 189, 248, 0.33); }
-}
-
 @keyframes dropzone-spin {
   to { transform: rotate(360deg); }
 }
@@ -475,7 +469,6 @@ body[data-setup-wizard-open="1"] { overflow: hidden; }
 .admin-offline-banner__dot {
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--color-warning);
-  animation: hud-pulse 1.5s ease-in-out infinite;
 }
 
 .admin-offline-banner__title {
@@ -510,14 +503,6 @@ body[data-setup-wizard-open="1"] { overflow: hidden; }
 @keyframes hud-mobile-nav-slide {
   from { transform: translateY(8px); opacity: 0; }
   to   { transform: translateY(0); opacity: 1; }
-}
-
-@media (max-width: 768px) {
-body:has(input:focus, textarea:focus, [contenteditable=true]:focus) .admin-mobile-nav,
-  body.admin-mobile-nav--hidden .admin-mobile-nav {
-    transform: translateY(100%);
-    transition: transform var(--motion-normal) ease-out;
-  }
 }
 
 @media (max-width: 600px) {
@@ -576,18 +561,6 @@ body:has(input:focus, textarea:focus, [contenteditable=true]:focus) .admin-mobil
 @keyframes pu-spin {
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
-}
-
-@keyframes hud-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.55;
-    transform: scale(0.9);
-  }
 }
 
 @keyframes dme-blink {
@@ -653,8 +626,6 @@ body:has(input:focus, textarea:focus, [contenteditable=true]:focus) .admin-mobil
   to   { transform: translateY(0);     opacity: 1; }
 }
 
-@keyframes bc-v4-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-
 @media (forced-colors: active) {
 .ui-status::before,
   .admin-cockpit-dot,
@@ -677,3 +648,5 @@ body:has(input:focus, textarea:focus, [contenteditable=true]:focus) .admin-mobil
 .admin-color-palette :is(button, input):focus-visible, .admin-color-palette-picker:focus-within, .admin-color-palette-switch:focus-within .admin-color-palette-switch-track { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 
 @keyframes palette-saving { from { opacity: .3; } to { opacity: 1; } }
+
+.admin-aud-toolbar > :is(input, select) { max-width: 100%; }

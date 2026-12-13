@@ -2,7 +2,7 @@
 // AdminHistoryPage). 3-step picker: time range / content filter / output
 // format → 產生並下載. Right panel = recent exports (localStorage-backed).
 //
-// Self-binds on `admin-panel-rendered`. Renders into #sec-timeline-export.
+// Mounts #sec-timeline-export on the first visit to system/backup.
 //
 // 2026-09-07（設計稿 08 · H1）：從「紀錄與匯出 › 重播」搬到「備份與還原」。
 // 稿上說依小時的整批匯出「收進場次的匯出面板」，但那在功能上不成立——場次
@@ -326,31 +326,17 @@
     }, 250);
   }
 
-  // 備份頁（admin-backup-v2-page）是**延遲注入**的：admin-backup.js 用
-  // MutationObserver 等 #settings-grid 出現才塞。所以 admin-panel-rendered
-  // 當下錨點常常還不存在——第一版直接 return，結果整塊匯出精靈永遠沒被建出來。
-  // 錨點還沒到就先掛在 grid 尾端，之後備份頁到齊時再挪到它後面。
-  function _ensureSection() {
-    var sec = _section();
-    var anchor = document.getElementById("admin-backup-v2-page");
-    if (!sec) {
-      var grid = document.getElementById("settings-grid");
-      if (!grid) return;
-      sec = document.createElement("div");
-      sec.id = SECTION_ID;
-      sec.className = "admin-ui-card lg:col-span-2 history-v2-section";
-      grid.appendChild(sec);
-      _renderShell();
-    }
-    // 排到備份頁後面：稿上的順序是「備份／還原在上，整批匯出在下」
-    if (anchor && anchor.parentElement && sec.previousElementSibling !== anchor) {
-      anchor.parentElement.insertBefore(sec, anchor.nextSibling);
-    }
-  }
-
-  document.addEventListener("admin-panel-rendered", _ensureSection);
-  // 備份頁比我們晚到，route-applied 是它一定已經在的那一棒。
-  document.addEventListener("admin-route-applied", _ensureSection);
+  // 備份頁的時間軸匯出在首次開啟才建立；切回來時保留選擇。
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route !== "system" || detail.leaf !== "backup" || _section()) return;
+    const anchor = document.getElementById("admin-backup-v2-page");
+    if (!anchor) return;
+    const sec = document.createElement("div");
+    sec.id = SECTION_ID;
+    sec.className = "admin-ui-card lg:col-span-2 history-v2-section";
+    anchor.after(sec);
+    _renderShell();
+  });
 
   window.AdminHistoryV2 = {
     refresh: _refreshEstimate,

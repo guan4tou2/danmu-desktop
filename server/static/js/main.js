@@ -114,7 +114,6 @@ document.addEventListener("DOMContentLoaded", () => {
   let _cooldownTotalMs = 0;
   let _cooldownThrottled = false; // 這次冷卻是不是被限流（429）造成的
   let _bannerTimer = null;
-  let _burstTimer = null;
   // selectedEffects: { [name]: {params} } — multi-select effect state
   let _effectDefs = [];         // Effect definitions loaded from /effects API
   const selectedEffects = {};   // name -> {params}
@@ -156,6 +155,61 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   const FONT_CACHE_STORAGE_KEY = "danmu-fonts-cache";
   const clientFingerprint = getOrCreateFingerprint();
+  let pendingDraft, latestReceipt;
+  const board = document.querySelector(".stage-questions");
+  const ask = document.getElementById("stage-ask");
+  const liked = new Set();
+  let questionRequest = 0;
+  async function updateQuestions() {
+    const current = ++questionRequest;
+    if (!board?.open || board.hidden || document.hidden) return;
+    const list = board.querySelector(".stage-list");
+    try {
+      const r = await fetch("/questions");
+      if (!r.ok) throw new Error();
+      const {questions} = await r.json();
+      if (current !== questionRequest || !board.open || board.hidden) return;
+      window.StageBoard.render(list, questions, {liked, act: async id => {
+        try {
+          const result = await fetch("/questions", {method:"POST",headers:{"Content-Type":"application/json"},
+            body: JSON.stringify({id,fingerprint:clientFingerprint})});
+          if (!result.ok || !(await result.json()).accepted) throw new Error();
+          liked.add(id);
+          updateQuestions();
+        } catch (_) { showToast(ServerI18n.t("stageFailed"), false); }
+      }});
+    } catch (_) {
+      if (current !== questionRequest) return;
+      list._snapshot = ""; list.textContent = ServerI18n.t("stageFailed");
+    }
+  }
+  board?.addEventListener("toggle", updateQuestions);
+  async function confirmReceipt(receipt, revision) {
+    latestReceipt = receipt;
+    // A full screen can queue a message for 60 s before its 30 s ACK window.
+    const delays = [500, 1500, 4000, 9000, 16000];
+    let queued = false;
+    for (let i = 0; i < delays.length || (queued && i < delays.length + 6); i++) {
+      const delay = delays[i] ?? 10000;
+      await new Promise(resolve => setTimeout(resolve,delay));
+      if (revision !== _draftRevision || latestReceipt !== receipt || _sendPending) return;
+      try {
+        const response = await fetch("/fire/receipt/" + encodeURIComponent(receipt));
+        if (!response.ok) continue;
+        const {status} = await response.json();
+        if (latestReceipt !== receipt || revision !== _draftRevision || _sendPending) return;
+        if (status === "queued") queued = true;
+        if (status === "expired") {
+          _showBanner("blocked", ServerI18n.t("deliveryStatus_expired"));
+          return;
+        }
+        if (status === "rendered" || status === "unconfirmed" || status === "merged") {
+          _showBanner(status === "rendered" ? "sent" : "queued",ServerI18n.t("deliveryStatus_"+status));
+          return;
+        }
+      } catch (_) { /* a later probe can still confirm */ }
+    }
+  }
 
   // 使用中主題的字型／預設顏色覆寫有效時，伺服器把它寫在頁面上
   // （data-theme-default-*，與 /fire 同一份解析）——那才是「觀眾沒選時」
@@ -495,14 +549,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (elements.colorInput) {
       const color = elements.colorInput.value;
       elements.previewText.style.color = color;
-      // Glow effect: viewer.jsx — `0 0 12px ${color}, 0 2px 4px rgba(0,0,0,0.6)`.
-      // Design v3-r10: during the 1.8s post-fire "sent" window the glow
-      // briefly widens to 24px even if `glow` effect is off (a visual
-      // confirmation burst). Driven by body.dataset.viewerSendBurst.
-      const isSentBurst = document.body.dataset.viewerSendBurst === "1";
-      if (isSentBurst) {
-        elements.previewText.style.textShadow = `0 0 24px ${color}, 0 2px 4px rgba(0,0,0,0.6)`;
-      } else if (selectedEffects["glow"]) {
+      // 預覽只反映觀眾選取的效果。
+      if (selectedEffects["glow"]) {
         elements.previewText.style.textShadow = `0 0 12px ${color}, 0 2px 4px rgba(0,0,0,0.6)`;
       } else {
         elements.previewText.style.textShadow = "";
@@ -656,6 +704,7 @@ document.addEventListener("DOMContentLoaded", () => {
       totalVotes: totalVotesNum,
       questionImage,
       questionDurationS,
+      questionStartedAt: Number(raw.question_started_at ?? raw.started_at) || 0,
       currentIndex: idx,
       questionCount,
       mode: raw.mode === "auto" ? "auto" : "manual",
@@ -667,29 +716,17 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     const poll = _viewerPollState;
+    const active = poll.state === "active";
     if (elements.pollStateLabel) {
-      elements.pollStateLabel.textContent =
-        poll.state === "active"
-          ? "即時投票 · 進行中"
-          : poll.state === "ended"
-            ? "即時投票 · 已結束"
-            : "即時投票";
+      elements.pollStateLabel.textContent = ServerI18n.t(
+        active ? "pollSessionActive" : poll.state === "ended" ? "pollStateEnded" : "pollBuilderSessionNotStarted"
+      );
     }
-    if (poll.question) {
-      elements.pollQuestion.textContent = poll.question;
-    } else {
-      elements.pollQuestion.textContent = "目前沒有進行中的投票";
-    }
-    const optionKeys = poll.options.map((opt) => opt.key).filter(Boolean);
-    elements.pollMeta.textContent =
-      poll.state === "active"
-        ? (optionKeys.length ? `選項 ${optionKeys.join(" / ")}` : "投票進行中")
-        : poll.state === "ended"
-          ? "投票已結束"
-          : "等待管理者開啟投票";
+    elements.pollQuestion.textContent = poll.question || ServerI18n.t("pollNoActive");
+    elements.pollMeta.textContent = active ? ServerI18n.t("viewerPollSelectOne") : "";
 
     elements.pollOptions.innerHTML = "";
-    if (poll.options.length) {
+    if (active && poll.options.length) {
       poll.options.forEach((opt) => {
         const button = document.createElement("button");
         button.type = "button";
@@ -789,6 +826,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // just a border + "已投出" confirmation, per product rule.
   /** 送出一票。不產生彈幕，也不會拿到票數（觀眾永遠看不到票數）。 */
   async function _submitPollVote(key) {
+    const questionRef = _pollQuestionRef(_viewerPollState);
     try {
       const resp = await fetch("/poll/vote", {
         method: "POST",
@@ -796,13 +834,10 @@ document.addEventListener("DOMContentLoaded", () => {
         body: JSON.stringify({ key: key, fingerprint: clientFingerprint }),
       });
       const body = await resp.json().catch(() => ({}));
+      if (_viewerPollState.state !== "active" || questionRef !== _pollQuestionRef(_viewerPollState)) return;
       if (resp.ok) {
-        // accepted=false 幾乎都是「這題投過了」——一樣把選項標成已投，
-        // 讓重按的人看到「你投的是這個」而不是紅字。
-        _markPollOptionVoted(key);
-        if (body.accepted === false && window.showToast) {
-          showToast(ServerI18n.t("viewerPollAlreadyVoted"), true);
-        }
+        if (body.accepted === true) _markPollOptionVoted(key);
+        else if (window.showToast) showToast(ServerI18n.t("viewerPollAlreadyVoted"), true);
         return;
       }
       if (window.showToast) {
@@ -853,6 +888,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const dur = poll.questionDurationS;
     if (poll.state !== "active" || !dur || dur <= 0) {
       wrap.hidden = true;
+      _pollTimerKey = "";
       cancelAnimationFrame(_pollTimerAnimRAF);
       _pollTimerAnimRAF = 0;
       fill.style.width = "0%";
@@ -860,14 +896,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     wrap.hidden = false;
     // Reset animation when the question changes.
-    const key = `${poll.state}-${poll.currentIndex}-${dur}`;
+    const key = `${_pollQuestionRef(poll)}-${poll.questionStartedAt}-${dur}`;
     if (key !== _pollTimerKey) {
       _pollTimerKey = key;
-      _pollTimerAnimEnd = Date.now() + dur * 1000;
+      _pollTimerAnimEnd = (poll.questionStartedAt * 1000 || Date.now()) + dur * 1000;
       cancelAnimationFrame(_pollTimerAnimRAF);
       const tick = () => {
         const remaining = Math.max(0, _pollTimerAnimEnd - Date.now());
-        const pct = (remaining / (dur * 1000)) * 100;
+        const pct = Math.min(100, (remaining / (dur * 1000)) * 100);
         fill.style.width = `${pct.toFixed(1)}%`;
         if (remaining > 0 && _pollTimerKey === key) {
           _pollTimerAnimRAF = requestAnimationFrame(tick);
@@ -878,7 +914,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function _applyPollState(raw) {
-    _viewerPollState = _normalizePollState(raw);
+    const next = _normalizePollState(raw);
+    // The viewer endpoint omits counts. Preserve focus and scroll on identical polls.
+    if (JSON.stringify(next) === JSON.stringify(_viewerPollState)) return;
+    _viewerPollState = next;
     if (_viewerPollState.question) {
       window._lastPollQuestion = _viewerPollState.question;
     }
@@ -1722,7 +1761,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!elements.btnSend) return;
     const onCooldown = _cooldownEnd > Date.now();
     const input = elements.danmuText;
-    elements.btnSend.disabled = _sendPending || onCooldown || !_overlayOnline || input.disabled || !input.value.trim();
+    elements.btnSend.disabled = _sendPending || onCooldown || !_overlayOnline || _displayState?.stopped || _displayState?.rehearsal || input.disabled || !input.value.trim();
+    elements.btnSend.setAttribute("aria-busy", String(_sendPending));
     if (!onCooldown && elements.btnSendText) {
       elements.btnSendText.textContent = ServerI18n.t(_sendPending ? "sending" : "fireDanmu");
     }
@@ -1756,7 +1796,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ── Design v3-r10: sendbar inline status + 3s post-fire cooldown ────
   // Replaces the generic toast for "sent / blocked / cooldown" while
   // keeping the toast as fallback for rare states (network error, queue).
-  // State vars (_cooldownEnd / _cooldownTimer / _bannerTimer / _burstTimer)
+  // State vars (_cooldownEnd / _cooldownTimer / _bannerTimer)
   // are declared above so the gate refresh doesn't TDZ.
   const _DEFAULT_PLACEHOLDER = (elements.danmuText && elements.danmuText.getAttribute("placeholder")) || "想對現場說點什麼？";
 
@@ -1799,9 +1839,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function _showBanner(kind, msg) {
     if (!elements.sendStatusBanner) {
-      // Banner DOM not present yet (older template) — at least flash the
-      // sent-burst on the preview so the user gets visual feedback.
-      if (kind === "sent") _flashSendBurst();
+      showToast(msg, kind === "sent");
       return;
     }
     if (_bannerTimer) { clearTimeout(_bannerTimer); _bannerTimer = null; }
@@ -1810,19 +1848,6 @@ document.addEventListener("DOMContentLoaded", () => {
     elements.sendStatusBanner.classList.add(kind === "queued" ? "is-queued" : kind === "sent" ? "is-sent" : "is-blocked");
     elements.sendStatusBanner.textContent = msg;
     _bannerTimer = setTimeout(_clearBanner, kind === "sent" ? 1800 : 2400);
-    if (kind === "sent") _flashSendBurst();
-  }
-
-  // Toggle the 24px sent-burst on the preview text for the same window
-  // as the green banner. updatePreview() reads body.dataset.viewerSendBurst.
-  function _flashSendBurst() {
-    document.body.dataset.viewerSendBurst = "1";
-    updatePreview();
-    if (_burstTimer) clearTimeout(_burstTimer);
-    _burstTimer = setTimeout(() => {
-      delete document.body.dataset.viewerSendBurst;
-      updatePreview();
-    }, 1800);
   }
 
   function _tickCooldown() {
@@ -1894,6 +1919,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const submittedRevision = _draftRevision;
+    _clearBanner();
     _sendPending = true;
     _renderSendButton();
 
@@ -1938,12 +1964,20 @@ document.addEventListener("DOMContentLoaded", () => {
         layout: layout || undefined,
       };
 
+      const body = JSON.stringify(payload);
+      const question = !!ask?.checked && !board?.hidden;
+      if (!pendingDraft || pendingDraft.body !== body || pendingDraft.question !== question) {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        pendingDraft = {body, question, id:Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("")};
+      }
       const response = await fetch("/fire", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "X-Submission-Id": pendingDraft.id,
+          ...(question ? {"X-Question":"1"} : {}),
         },
-        body: JSON.stringify(payload),
+        body,
       });
       let responseData = {};
       try {
@@ -1955,6 +1989,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.ok) {
         const status = (responseData && responseData.status) || "sent";
         const accepted = status === "sent" || status === "queued";
+        if (accepted || status === "queued_for_review") pendingDraft = null;
 
         // Typing stays available during the request. Clear and dismiss the
         // mobile keyboard only if the viewer is still on the submitted draft.
@@ -1972,8 +2007,17 @@ document.addEventListener("DOMContentLoaded", () => {
             ? (responseData?.reason === "broadcast_standby" ? "broadcastStandbyQueued" : "onscreenFullQueued")
             : "bannerSent";
           _showBanner(status === "queued" ? "queued" : "sent", ServerI18n.t(feedbackKey));
-          // 排隊提示保留到冷卻結束；一般成功提示兩秒後收起。
-          _setSendbarHint(status === "queued" ? ServerI18n.t(feedbackKey) : ServerI18n.t("sendbarHint"), status === "queued" ? "queued" : "");
+          if (responseData.receipt && !elements.danmuText.value) confirmReceipt(responseData.receipt, _draftRevision);
+          if (ask) ask.checked = false;
+          updateQuestions();
+          if (status === "sent") {
+            document.dispatchEvent(new CustomEvent("viewer-sent", {
+              detail: { text: payload.text, color: payload.color },
+            }));
+          }
+          // 詳細原因留在橫幅，字數旁只保留簡短狀態，避免送出列突然增高。
+          _setSendbarHint(ServerI18n.t(status === "queued" ? "deliveryStatus_queued" : "sendbarHint"),
+            status === "queued" ? "queued" : "");
           _startCooldown(_resolveCooldownMs());
           try {
             if (window.ViewerStates && document.body.dataset.viewerState === "ratelimit") {
@@ -1983,6 +2027,8 @@ document.addEventListener("DOMContentLoaded", () => {
         } else if (status === "queued_for_review") {
           // 用 role=status 提示待審，送出列會立刻開始冷卻倒數。
           _showBanner("queued", ServerI18n.t("viewerQueuedForReview"));
+          if (responseData.receipt && !elements.danmuText.value) confirmReceipt(responseData.receipt, _draftRevision);
+          if (ask) ask.checked = false;
           _startCooldown(_resolveCooldownMs());
         }
 
@@ -2056,11 +2102,11 @@ document.addEventListener("DOMContentLoaded", () => {
             }
           }
         } catch (_) { }
-        showToast(message, false);
+        _showBanner("blocked", message);
       }
     } catch (error) {
       console.error("Error:", error);
-      showToast(ServerI18n.t("networkError"), false);
+      _showBanner("blocked", ServerI18n.t(pendingDraft ? "stageRetry" : "networkError"));
     } finally {
       _sendPending = false;
       _renderSendButton();
@@ -2281,6 +2327,11 @@ document.addEventListener("DOMContentLoaded", () => {
   function updateDisplayState(state) {
     if (!state || !["live", "standby"].includes(state.mode)) return;
     _displayState = state;
+    if (board) {
+      board.hidden = !state.questions || !!state.stopped || !!state.rehearsal;
+      if (board.hidden) { board.open=false; liked.clear(); if (ask) ask.checked=false; }
+      else updateQuestions();
+    }
     if (elements.overlayStatus) elements.overlayStatus.dataset.displayMode = state.mode;
     const card = document.querySelector("[data-viewer-display-wait]");
     const title = document.querySelector("[data-display-wait-title]");
@@ -2288,6 +2339,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (title) title.textContent = ServerI18n.t(
       state.session_status === "live" ? "viewerDisplayPaused" : "viewerDisplayNotStarted"
     );
+    const closed = state.stopped || state.rehearsal;
+    if (closed && title) title.textContent = ServerI18n.t(state.stopped ? "stageStopped" : "stageRehearsal");
+    const note = card?.querySelector(".viewer-screenoff-card-body");
+    if (note) note.textContent = ServerI18n.t(closed ? "stagePausedBody" : "viewerDisplayWaitBody");
     updateOverlayUI(state.overlay_count || 0);
     _refreshSendButtonGate();
   }

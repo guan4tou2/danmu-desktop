@@ -6,14 +6,27 @@ from contextlib import nullcontext
 from flask import current_app, has_app_context
 
 from ..utils import sanitize_log_string
-from . import broadcast, delivery_tracking, live_feed_buffer, onscreen_limiter, telemetry, ws_queue
+from . import (
+    broadcast,
+    delivery_tracking,
+    live_feed_buffer,
+    onscreen_limiter,
+    stage,
+    telemetry,
+    ws_queue,
+)
 
 logger = logging.getLogger(__name__)
 
 
+@stage.serialized
 def set_broadcast_mode(mode):
     """Use the same paced queue release for starting a session and resuming display."""
+    if mode == "live" and (stage.stopped() or stage.rehearsing):
+        raise ValueError("Resume explicitly first")
+    generation = stage.generation
     state, items = broadcast.transition_and_drain(mode)
+    stage.controls_changed()
     if items:
         app = current_app._get_current_object() if has_app_context() else None
 
@@ -22,7 +35,15 @@ def set_broadcast_mode(mode):
                 for index, data in enumerate(items):
                     try:
                         # A pause during release must park the remaining messages again.
-                        forward_to_ws_server(data)
+                        with stage.lock:
+                            if generation != stage.generation:
+                                stage.expire(items[index:])
+                                break
+                            result = forward_to_ws_server(data)
+                            if result.get("merged_into"):
+                                delivery_tracking.queue_status(data.get("message_id"), "merged")
+                            elif result.get("status") in ("dropped", "rejected"):
+                                broadcast.mark_pending_expired(data)
                     except Exception:
                         logger.exception("broadcast drain item failed")
                     if index < len(items) - 1:
@@ -96,6 +117,8 @@ def _raw_forward(data) -> bool:
             except Exception:
                 pass  # Counter is best-effort.
         _broadcast_live_feed(data)
+        if isinstance(data, dict) and data.get("text"):
+            stage.forwarded(data)
         return True
     except Exception as exc:
         if isinstance(data, dict):
@@ -112,6 +135,7 @@ def _raw_forward(data) -> bool:
 _CONTROL_TYPES = frozenset({"settings_changed", "recall", "clear", "effect_pulse"})
 
 
+@stage.serialized
 def forward_to_ws_server(data, bypass_broadcast_gate=False):
     """Forward `data` to the overlay WS subject to broadcast gate + onscreen limiter.
 
@@ -139,6 +163,8 @@ def forward_to_ws_server(data, bypass_broadcast_gate=False):
     # Broadcast standby gate runs BEFORE the limiter so parked danmu don't
     # consume in-flight slots.
     is_danmu = isinstance(data, dict) and data.get("text") is not None
+    if is_danmu and (stage.stopped() or stage.rehearsing):
+        return {"status": "dropped", "reason": "stopped"}
     if is_danmu and broadcast.is_pending_expired(data):
         broadcast.mark_pending_expired(data)
         return {"status": "dropped", "reason": "expired"}
@@ -155,4 +181,25 @@ def forward_to_ws_server(data, bypass_broadcast_gate=False):
         if queue_size is not None:
             return {"status": "queued", "reason": "broadcast_standby", "queue_size": queue_size}
 
-    return onscreen_limiter.try_send(data, _raw_forward)
+    if is_danmu and data.get("source") == "admin":
+        return (
+            {"status": "sent"}
+            if _raw_forward(data)
+            else {"status": "dropped", "reason": "forward_failed"}
+        )
+    if is_danmu and (target := stage.repeated(data)):
+        data["_delivery_status"] = "merged"
+        return {"status": "sent", "merged_into": target}
+    generation = stage.generation
+
+    def release(item):
+        with stage.lock:
+            if generation != stage.generation or stage.stopped():
+                stage.expire([item])
+                return False
+            if is_danmu and not bypass_broadcast_gate and not broadcast.is_live():
+                broadcast.enqueue_pending(item)
+                return False
+            return _raw_forward(item)
+
+    return onscreen_limiter.try_send(data, release)

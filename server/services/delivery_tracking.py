@@ -16,6 +16,22 @@ RESULT_TTL_SECONDS = 60.0
 MAX_TRACKED = 2000
 _lock = threading.RLock()
 _entries = OrderedDict()
+# Waiting messages have no socket or ACK deadline. Keep only their IDs and
+# short-lived results so queue traffic cannot evict in-flight render receipts.
+_queue_results = OrderedDict()
+
+
+def queue_status(message_id, status):
+    if not isinstance(message_id, str) or not message_id:
+        return
+    with _lock:
+        expires = None if status == "queued" else time.monotonic() + RESULT_TTL_SECONDS
+        _queue_results[message_id] = (status, expires)
+        _queue_results.move_to_end(message_id)
+        if len(_queue_results) > MAX_TRACKED:
+            _queue_results.popitem(last=False)
+    if status != "queued":
+        _update_history(message_id, status, "")
 
 
 def _update_history(message_id, status, reason):
@@ -35,7 +51,8 @@ def _finish(message_id, entry, status, reason, now):
     # /fire may still be constructing its initial history record.
     if entry["payload"] is not None:
         entry["payload"]["_delivery_status"] = status
-    _update_history(message_id, status, reason)
+    if "confirmed" not in entry:
+        _update_history(message_id, status, reason)
 
 
 def begin(data):
@@ -45,6 +62,7 @@ def begin(data):
         return
     now = time.monotonic()
     with _lock:
+        _queue_results.pop(message_id, None)
         if message_id in _entries:
             return
         while len(_entries) >= MAX_TRACKED:
@@ -61,6 +79,15 @@ def begin(data):
             "ever_sent": False,
             "payload": data,
         }
+
+        if message_id.startswith("test-"):
+            _entries[message_id]["confirmed"] = set()
+
+
+def confirmed(message_id):
+    with _lock:
+        entry = _entries.get(message_id)
+        return len(entry.get("confirmed", ())) if entry else None
 
 
 def cancel(message_id):
@@ -102,7 +129,11 @@ def sent_to(message_id, ws):
         return
     with _lock:
         entry = _entries.get(message_id)
-        if entry and entry["status"] == "forwarded" and time.monotonic() < entry["expires"]:
+        if (
+            entry
+            and (entry["status"] == "forwarded" or "confirmed" in entry)
+            and time.monotonic() < entry["expires"]
+        ):
             entry["sockets"].add(ws)
             entry["ever_sent"] = True
 
@@ -120,6 +151,8 @@ def disconnected(ws):
     with _lock:
         for entry in _entries.values():
             entry["sockets"].discard(ws)
+            if "confirmed" in entry:
+                entry["confirmed"].discard(ws)
 
 
 def acknowledge(message_id, ws):
@@ -128,7 +161,11 @@ def acknowledge(message_id, ws):
     now = time.monotonic()
     with _lock:
         entry = _entries.get(message_id)
-        if not entry or entry["status"] != "forwarded" or ws not in entry["sockets"]:
+        if not entry or ws not in entry["sockets"]:
+            return False
+        if "confirmed" in entry and now < entry["expires"] and entry["status"] != "unconfirmed":
+            entry["confirmed"].add(ws)
+        if entry["status"] != "forwarded":
             return False
         if now >= entry["expires"]:
             _finish(message_id, entry, "unconfirmed", "timeout", now)
@@ -142,12 +179,20 @@ def snapshot(message_id):
         return None
     with _lock:
         entry = _entries.get(message_id)
-        return {"status": entry["status"], "reason": entry["reason"]} if entry else None
+        if entry:
+            return {"status": entry["status"], "reason": entry["reason"]}
+        result = _queue_results.get(message_id)
+        if result:
+            return {"status": result[0], "reason": ""}
+        return None
 
 
 def sweep():
     now = time.monotonic()
     with _lock:
+        for key, (_, deadline) in list(_queue_results.items()):
+            if deadline is not None and now >= deadline:
+                del _queue_results[key]
         for message_id, entry in list(_entries.items()):
             if now < entry["expires"]:
                 continue
@@ -162,3 +207,4 @@ def reset():
     """New app lifecycle: in-flight receipts cannot survive server restart."""
     with _lock:
         _entries.clear()
+        _queue_results.clear()

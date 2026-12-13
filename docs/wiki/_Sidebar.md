@@ -2,6 +2,7 @@
 
 - [快速開始](Quick-Start)
 - [主持人指南](Host-Guide)
+- [投影與彈幕位置](Display)
 - [觀眾怎麼用](Audience)
 - [常見問題](FAQ)
 

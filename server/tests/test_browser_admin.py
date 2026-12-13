@@ -1152,6 +1152,16 @@ def test_metrics_endpoint(admin_page, live_url):
     assert data["queue_capacity"] == 500
 
 
+def _mock_live_session(page):
+    # Both requests update the dashboard. Keep the feed open regardless of response order.
+    session = {"id": "layout-qa", "status": "live", "name": "版面驗證", "started_at": 1}
+    page.route("**/admin/session/current", lambda route: route.fulfill(json=session))
+    page.route(
+        "**/admin/broadcast/status",
+        lambda route: route.fulfill(json={"mode": "live", "overlay_count": 1, "session": session}),
+    )
+
+
 @pytest.mark.parametrize("width", [375, 782, 1280])
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_live_feed_columns_do_not_overlap(admin_page, width, theme):
@@ -1161,17 +1171,14 @@ def test_live_feed_columns_do_not_overlap(admin_page, width, theme):
     page.evaluate("theme => localStorage.setItem('theme-mode', theme)", theme)
     messages = [
         {"text": "怎麼入沒…", "nickname": "", "layout": "scroll"},
-        {"text": "hi hi", "nickname": "Claude", "layout": "top_fixed"},
+        {"text": "hi hi", "nickname": "主持人", "layout": "top_fixed", "integration": "slido"},
         {
             "text": "很長的彈幕內容" * 15,
             "nickname": "超長暱稱測試使用者",
             "fingerprint": "qa-fingerprint",
         },
     ]
-    page.route(
-        "**/admin/session/current",
-        lambda route: route.fulfill(json={"status": "live", "name": "版面驗證", "started_at": 1}),
-    )
+    _mock_live_session(page)
     page.route(
         "**/admin/live-feed/recent?*",
         lambda route: route.fulfill(
@@ -1191,6 +1198,7 @@ def test_live_feed_columns_do_not_overlap(admin_page, width, theme):
     rows = page.locator(".admin-live-feed-row")
     expect(rows).to_have_count(3)
     expect(rows.first).to_be_visible()
+    expect(rows.locator(".admin-live-feed-tag")).to_have_text("Slido · top_fixed")
     for row in rows.all():
         row.focus()
         boxes = row.evaluate("""row => {
@@ -1424,10 +1432,7 @@ def test_friction_feed_scroll_anchor_survives_new_message(admin_page):
         route.fulfill(json={"entries": items, "next_since": 1})
 
     page.route("**/admin/live-feed/recent?*", respond)
-    page.route(
-        "**/admin/session/current",
-        lambda r: r.fulfill(json={"status": "live", "name": "QA", "started_at": 1}),
-    )
+    _mock_live_session(page)
     page.reload()
     expect(page.locator(".admin-live-feed-row")).to_have_count(80)
     page.evaluate("""async () => {

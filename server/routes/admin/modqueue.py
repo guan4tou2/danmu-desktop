@@ -11,9 +11,11 @@ Endpoints:
 
 """
 
+import uuid
+
 from flask import current_app, request
 
-from ...services import danmu_style, messaging, session_service, viewer_images
+from ...services import danmu_style, messaging, stage, viewer_images
 from ...services.mod_queue import mod_queue
 from ...services.security import rate_limit
 from . import _json_response, admin_bp, require_csrf, require_login
@@ -31,11 +33,12 @@ def _normalize_id(payload):
 @admin_bp.route("/modqueue/list", methods=["GET"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_login
+@stage.serialized
 def modqueue_list():
     # Lazy-start the auto-reject reaper on first poll — keeps startup
     # cheap when no admin ever opens the queue.
     mod_queue.start_reaper()
-    return _json_response(mod_queue.snapshot())
+    return _json_response({**mod_queue.snapshot(), "control_version": stage.control_version})
 
 
 def _forward_approved(resolved):
@@ -47,10 +50,13 @@ def _forward_approved(resolved):
             "nickname": resolved.get("nick") or "",
             "fingerprint": resolved.get("fp") or "",
             "source": "admin_approved",
+            "message_id": (resolved.get("meta") or {}).get("message_id") or uuid.uuid4().hex,
             # Keep the original integration (e.g. a Slido question held by
             # a review rule) so the feed still labels it after approval.
             "integration": resolved.get("integration") or "",
         }
+        if (resolved.get("meta") or {}).get("question"):
+            forwarded["_question"] = True
         # 審核佇列在 /fire 的圖片檢查之前就把訊息收下了，這裡補上同一道政策：
         # 合格的外部圖片標成圖片，不合格的中和成文字（舊版顯示端也不會轉成圖）。
         viewer_images.apply_to_resend(forwarded, request.host_url)
@@ -58,17 +64,32 @@ def _forward_approved(resolved):
         # 有值時照樣補上（沒有覆寫時不加任何欄位，payload 與以前相同）。
         danmu_style.apply_theme_defaults(forwarded)
         result = messaging.forward_to_ws_server(forwarded, bypass_broadcast_gate=False) or {}
-        if result.get("status") in ("sent", "queued"):
-            # 這一則現在才算收下：進佇列時沒有計，核准後真的送出才計入場次。
-            session_service.note_message()
-    except Exception as exc:  # pragma: no cover — log + continue
-        current_app.logger.warning("modqueue approve forward failed: %s", exc)
+    except Exception:
+        current_app.logger.exception("modqueue approve forward failed")
+        result = {}
+    if result.get("status") not in ("sent", "queued"):
+        mod_queue.restore_pending(resolved)
+        return False
+    # Record only accepted messages. A history failure must never trigger a resend.
+    from ..api import _record_history_if_enabled
+
+    try:
+        _record_history_if_enabled(
+            forwarded,
+            forwarded["fingerprint"],
+            "",
+            status="queued" if result["status"] == "queued" else "forwarded",
+        )
+    except Exception:
+        current_app.logger.exception("modqueue history write failed")
+    return True
 
 
 @admin_bp.route("/modqueue/approve", methods=["POST"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@stage.serialized
 def modqueue_approve():
     payload = request.get_json(silent=True) or {}
     qid = _normalize_id(payload)
@@ -77,7 +98,8 @@ def modqueue_approve():
     resolved = mod_queue.approve(qid)
     if resolved is None:
         return _json_response({"error": "not found"}, 404)
-    _forward_approved(resolved)
+    if not _forward_approved(resolved):
+        return _json_response({"error": "Forward failed, still pending"}, 503)
     return _json_response({"ok": True, "id": qid})
 
 
@@ -100,6 +122,7 @@ def modqueue_reject():
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@stage.guarded
 def modqueue_bulk():
     payload = request.get_json(silent=True) or {}
     action = str(payload.get("action") or "").lower()

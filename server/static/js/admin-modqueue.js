@@ -30,6 +30,7 @@
 
   // ── State ──────────────────────────────────────────────────────────
 
+  const resolving = new Set();
   const _state = {
     pending: [],
     approved: [],
@@ -83,7 +84,7 @@
       <div class="admin-mq-card__actions">
         <button type="button" class="admin-mq-card__btn admin-mq-card__btn--approve" data-mq-action="approve" data-mq-id="${escapeHtml(msg.id || "")}">${escapeHtml(ServerI18n.t("modqueueApproveBtn"))}</button>
         <button type="button" class="admin-mq-card__btn admin-mq-card__btn--reject" data-mq-action="reject" data-mq-id="${escapeHtml(msg.id || "")}">${escapeHtml(ServerI18n.t("modqueueRejectBtn"))}</button>
-        <button type="button" class="admin-mq-card__btn admin-mq-card__btn--more" data-mq-action="more" data-mq-id="${escapeHtml(msg.id || "")}" aria-label="More">⋯</button>
+
       </div>` : "";
 
     const resolvedStamp = (() => {
@@ -106,7 +107,7 @@
 
     const countdownChip = (col === "pending" && left != null) ? `
       <span class="admin-mq-card__countdown">
-        <span class="admin-mq-card__countdown-dot"></span>${left}s
+        <span class="admin-mq-card__countdown-dot"></span><span data-mq-seconds>${left}s</span>
       </span>` : "";
 
     return `
@@ -115,7 +116,7 @@
           <span class="admin-mq-card__avatar" style="background: oklch(0.65 0.18 ${hue})">${escapeHtml(initial)}</span>
           <div class="admin-mq-card__id">
             <div class="admin-mq-card__nick">@${escapeHtml(nick)}</div>
-            <div class="admin-mq-card__fp">fp:${escapeHtml(fpShort)}</div>
+            ${msg.fp ? `<div class="admin-mq-card__fp">fp:${escapeHtml(fpShort)}</div>` : ""}
           </div>
           <div class="admin-mq-card__time">${escapeHtml(msg.time || "")}</div>
         </div>
@@ -132,7 +133,22 @@
 
   function _renderColumn(host, msgs, col) {
     if (!host) return;
+    const key = JSON.stringify([document.documentElement.lang, _state.autoRejectSec, msgs]);
+    if (host._snapshot === key) return;
+    host._snapshot = key;
     host.innerHTML = msgs.map((m) => _renderCard(m, col)).join("");
+  }
+
+  function tickCountdown() {
+    const column = document.querySelector("[data-mq-col-pending]");
+    if (!column) return;
+    _state.pending.forEach((msg, index) => {
+      const seconds = column.children[index]?.querySelector("[data-mq-seconds]");
+      if (seconds) {
+        const value = _countdown(msg) + "s";
+        if (seconds.textContent !== value) seconds.textContent = value;
+      }
+    });
   }
 
   function _renderEmpty() {
@@ -144,7 +160,7 @@
     // Hide swimlane, show the All-Clear empty state.
     root.querySelector(".admin-mq__body").hidden = true;
     const emptyHost = root.querySelector("[data-mq-empty]");
-    if (emptyHost && window.AdminEmpty) {
+    if (emptyHost && window.AdminEmpty && (emptyHost.hidden || !emptyHost.childElementCount)) {
       emptyHost.hidden = false;
       emptyHost.innerHTML = "";
       emptyHost.appendChild(window.AdminEmpty.renderCustom({
@@ -183,7 +199,7 @@
 
     root.querySelector(".admin-mq__body").hidden = false;
     const emptyHost = root.querySelector("[data-mq-empty]");
-    if (emptyHost) emptyHost.hidden = true;
+    if (emptyHost && total) emptyHost.hidden = true;
 
     _renderColumn(root.querySelector("[data-mq-col-pending]"),  _state.pending,  "pending");
     _renderColumn(root.querySelector("[data-mq-col-approved]"), _state.approved, "approved");
@@ -202,15 +218,9 @@
     // 佇列空時停用批次動作（2026-07-30 場中審查）——沒東西可批次，
     // 「APPROVE ALL / REJECT ALL」仍可點是誤導。
     const noPending = _state.readFailed || _state.pending.length === 0;
-    if (_state.readFailed) root.querySelectorAll("[data-mq-action]").forEach(b => { b.disabled = true; });
+    setCnt("[data-mq-autoreject]", _state.autoRejectSec + "s");
+    root.querySelectorAll("[data-mq-action]").forEach(b => { b.disabled = _state.readFailed || resolving.has(b.dataset.mqId); });
     root.querySelectorAll("[data-mq-bulk]").forEach((b) => { b.disabled = noPending; });
-
-    const oldest = _state.pending[0];
-    const oldestEl = root.querySelector("[data-mq-oldest]");
-    if (oldestEl) {
-      const left = oldest ? _countdown(oldest) : null;
-      oldestEl.textContent = (left != null) ? `oldest: ${left}s` : "";
-    }
 
     // Throughput stats
     setCnt("[data-mq-throughput]", _state.stats.throughput.toFixed
@@ -233,6 +243,7 @@
       const j = await r.json();
       if (![j.pending, j.approved, j.rejected].every(Array.isArray)) throw new Error("Invalid queue");
       if (seq < appliedSequence) return;
+      _state.version = j.control_version;
       _state.pending = j.pending;
       _state.approved = j.approved;
       _state.rejected = j.rejected;
@@ -245,6 +256,7 @@
       _state.readFailed = true;
     }
     appliedSequence = seq;
+    if (!_state.readFailed && _state.timer) window.AdminLiveFeed?.updatePending?.(_state.pending.length);
     _render();
   }
 
@@ -262,8 +274,12 @@
           ? ServerI18n.t(approved ? "mqBulkApproved" : "mqBulkRejected", { n: (await r.json()).applied })
           : ServerI18n.t(approved ? "modqueueToastApproved" : "modqueueToastRejected");
         window.showToast?.(msg, true);
-        _fetch();
+        return _fetch();
       } else {
+        if (r.status === 409) {
+          window.showToast?.(ServerI18n.t("stageChanged"), false);
+          return _fetch();
+        }
         const j = await r.json().catch(() => ({}));
         window.showToast && window.showToast(ServerI18n.t("modqueueToastActionFailed", { msg: j.error || "" }), false);
       }
@@ -277,10 +293,6 @@
   function _template() {
     return `
       <div id="${SECTION_ID}" class="admin-mq hud-page-stack lg:col-span-2" data-tpl="B" style="display:none">
-        <!-- 2026-07-30 使用者指示：移除區塊 page-head——分頁列已選中「審核
-             佇列」、麵包屑也寫了，這條標題純重複。說明由下方 admin-mq__hint
-             承接。同理適用其他審核分頁（BANS/BLACKLIST…），本次先動佇列。 -->
-
         <!-- Toolbar: stats chips + bulk + auto-reject config -->
         <div class="admin-mq__toolbar">
           <span class="admin-mq__chip admin-mq__chip--pending">
@@ -302,11 +314,6 @@
           </div>
         </div>
 
-        <!-- Integration hint -->
-        <div class="admin-mq__hint">
-          ${ServerI18n.t("modqueueHintLine")}
-        </div>
-
         <!-- Swimlane body -->
         <div class="admin-mq__body">
           <div class="admin-mq__col">
@@ -314,7 +321,7 @@
               <span class="admin-mq__col-dot" style="background:var(--color-warning, #fbbf24)"></span>
               <span class="admin-mq__col-title">${ServerI18n.t("mqStatePending")}</span>
               <span class="admin-mq__col-count" data-mq-cnt-pending>0</span>
-              <span class="admin-mq__col-badge" data-mq-oldest></span>
+
             </div>
             <div class="admin-mq__col-cards" data-mq-col-pending></div>
           </div>
@@ -358,11 +365,21 @@
       if (a) {
         const id = a.dataset.mqId;
         const action = a.dataset.mqAction;
-        if (action === "approve" || action === "reject") _act(id, action);
+        if (_state.readFailed || resolving.has(id)) return;
+        resolving.add(id);
+        a.parentNode.querySelectorAll("button").forEach(btn => { btn.disabled = true; });
+        try { await _act(id, action); }
+        finally {
+          resolving.delete(id);
+          root.querySelectorAll("[data-mq-action]").forEach(btn => {
+            if (btn.dataset.mqId === id) btn.disabled = _state.readFailed;
+          });
+        }
         return;
       }
       const b = e.target.closest("[data-mq-bulk]");
       if (b) {
+        const expected_version = _state.version ?? null;
         const kind = b.dataset.mqBulk;
         const approving = kind === "approve-low";
         const ok = await window.HudConfirm?.open({
@@ -378,7 +395,7 @@
         if (!ok || _state.readFailed) return;
         const action = kind.startsWith("approve") ? "approve" : "reject";
         const severity = kind.endsWith("low") ? "low" : "high";
-        _act(null, "bulk", { action, severity });
+        _act(null, "bulk", { action, severity, expected_version });
       }
     });
   }
@@ -398,7 +415,7 @@
     const visible = route === "modqueue"
       || (route === "moderation" && (tab === "queue" || tab === "" || tab === "moderation"));
     page.style.display = visible ? "" : "none";
-    if (visible) {
+    if (visible && !document.hidden) {
       // Fetch only on the invisible→visible transition, never on every call.
       // `_syncVisibility` runs from a MutationObserver watching the whole
       // body, and `_fetch` re-renders the queue — so an unconditional fetch
@@ -410,7 +427,7 @@
         _fetch();
         _state.timer = setInterval(_fetch, REFRESH_MS);
       }
-      if (!_state.countdownTimer) _state.countdownTimer = setInterval(_render, 1000);
+      if (!_state.countdownTimer) _state.countdownTimer = setInterval(tickCountdown, 1000);
     } else {
       if (_state.timer) { clearInterval(_state.timer); _state.timer = 0; }
       if (_state.countdownTimer) { clearInterval(_state.countdownTimer); _state.countdownTimer = 0; }
@@ -443,6 +460,7 @@
     });
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("hashchange", _syncVisibility);
+    document.addEventListener("visibilitychange", _syncVisibility);
     document.addEventListener("admin-panel-rendered", () => {
       init();
       _syncVisibility();

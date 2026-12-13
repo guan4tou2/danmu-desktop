@@ -90,6 +90,9 @@ describe("live feed polling follows what is on screen", () => {
     setHidden(true);
     await wait(0);
     window.fetch.mockClear();
+    expect(jest.getTimerCount()).toBe(0);
+    goTo("system");
+    goTo("live");
     await wait(60000);
     expect(feed()).toBe(0);
     expect(pending()).toBe(0);

@@ -48,7 +48,6 @@
   const KIND_ICONS = { fingerprint: "◉", ip: "⊙", nick: "@" };
   const KIND_LABELS = { fingerprint: "FP", ip: "IP", nick: "NICK" };
 
-  let _state = { rows: [], refreshTimer: 0 };
 
   // ── data ────────────────────────────────────────────────────────────────
   async function _fetch() {
@@ -56,8 +55,7 @@
       const r = await fetch("/admin/mod/bans/list", { credentials: "same-origin" });
       if (!r.ok) return;
       const data = await r.json();
-      _state.rows = Array.isArray(data.bans) ? data.bans : [];
-      _renderList();
+      _renderList(Array.isArray(data.bans) ? data.bans : []);
     } catch (_) { /* silent */ }
   }
 
@@ -79,10 +77,9 @@
   }
 
   // ── ban list render ─────────────────────────────────────────────────────
-  function _renderList() {
+  function _renderList(rows) {
     const bodyEl = document.querySelector("[data-modbans-list]");
     if (!bodyEl) return;
-    const rows = _state.rows || [];
     // 工具列左側計數（2026-08-01：補空工具列，與 plugins/audience 一致）
     const cntEl = document.querySelector("[data-modbans-count]");
     if (cntEl) cntEl.textContent = String(rows.length);
@@ -423,7 +420,7 @@
   // ── page shell ──────────────────────────────────────────────────────────
   function buildSection() {
     return `
-      <div id="${PAGE_ID}" class="admin-modbans-page hud-page-stack lg:col-span-2">
+      <div id="${PAGE_ID}" style="display:none" class="admin-modbans-page hud-page-stack lg:col-span-2">
         <div class="admin-ui-page-head">
           <h2 class="admin-ui-page-title">${ServerI18n.t("modbansPageTitle")}</h2>
           <p class="admin-ui-page-note">${ServerI18n.t("modbansPageNote")}</p>
@@ -477,21 +474,17 @@
     if (!grid || document.getElementById(PAGE_ID)) return;
     grid.insertAdjacentHTML("beforeend", buildSection());
     _bind();
-    _fetch();
-    if (!_state.refreshTimer) _state.refreshTimer = setInterval(_fetch, 30000);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    if (!(window.DANMU_CONFIG && window.DANMU_CONFIG.session && window.DANMU_CONFIG.session.logged_in)) return;
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        init();
-      }
+    if (!window.DANMU_CONFIG?.session?.logged_in) return;
+    document.addEventListener("admin-panel-rendered", init);
+    init();
+    window.AdminUtils.pollWhileVisible({
+      el: () => document.getElementById(PAGE_ID),
+      intervalMs: 30000,
+      tick: _fetch,
     });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    if (document.getElementById("settings-grid")) init();
   });
 
   // Public API for other admin pages

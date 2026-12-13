@@ -237,3 +237,14 @@ def test_path_is_relative_to_used_not_startswith(app):
     source = inspect.getsource(fonts.build_font_payload)
     assert "is_relative_to" in source, "Must use Path.is_relative_to()"
     assert "startswith" not in source, "startswith is vulnerable to suffix tricks"
+
+
+def test_bundled_woff2_and_legacy_url(client):
+    with client.application.test_request_context("/"):
+        font = next(f for f in list_available_fonts()["fonts"] if f["name"] == "NotoSansTC")
+    assert font["url"].endswith(".woff2")
+    assert client.get("/static/NotoSansTC-Regular.otf").location == font["url"]
+    with client.get(font["url"]) as response:
+        assert response.status_code == 200
+        assert response.mimetype == "font/woff2"
+        assert response.data.startswith(b"wOF2")

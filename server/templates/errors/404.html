@@ -2,9 +2,7 @@
 {% set title = "找不到這個頁面" %}
 {% set desc =
   "後台沒有這個位址，可能是連結過期或被移除了。"
-  if _is_admin else
+  if surface == "admin" else
   "網址可能打錯了，或活動已經結束。試著重新掃描現場的 QR code。" %}
-{% set secondary = "回到控制台" if _is_admin else "回到首頁" %}
-{% set secondary_href = "/admin/" if _is_admin else "/" %}
 
 {% block foot %}錯誤代碼 404{% endblock %}

@@ -63,6 +63,8 @@
     "admin-scheduler.js",
     "admin-security.js",
     "admin-backup.js",
+    "stage-board.js",
+    "admin-stage.js",
     "admin-broadcast.js",
     "admin-filters.js",
     "admin-fingerprints.js",

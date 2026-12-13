@@ -635,21 +635,11 @@
     if (!grid || document.getElementById(PAGE_ID)) return;
     grid.insertAdjacentHTML("beforeend", buildSection());
     _wireEvents();
-    _fetchList();
+    const fold = document.getElementById(PAGE_ID);
+    fold.addEventListener("toggle", () => { if (fold.open) _fetchList(); });
   }
 
-  document.addEventListener("DOMContentLoaded", function () {
-    if (!window.DANMU_CONFIG || !window.DANMU_CONFIG.session || !window.DANMU_CONFIG.session.logged_in) return;
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-      init();
-    }
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "system" && detail.leaf === "integrations") init();
   });
 })();

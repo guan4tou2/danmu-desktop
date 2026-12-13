@@ -1,6 +1,4 @@
 // Renderer entry point - orchestrates all renderer modules
-require("./renderer-modules/store");
-require("./renderer-modules/events");
 const { showToast } = require("./renderer-modules/toast");
 const { exportSettings, importSettings } = require("./renderer-modules/settings-io");
 const {
@@ -15,12 +13,10 @@ const {
   loadSettings,
   loadStartupAnimationSettings,
 } = require("./renderer-modules/settings");
-const { initTrackManager } = require("./renderer-modules/track-manager");
 const {
   initOverlayControls,
   initConnectionStatusHandler,
 } = require("./renderer-modules/ws-manager");
-const { initGlobalEffects } = require("./renderer-modules/konami");
 const { initUpdateStatus } = require("./renderer-modules/update-status");
 const { initConnSection } = require("./renderer-modules/conn-section-wire");
 const { initWindowPicker } = require("./renderer-modules/window-picker");
@@ -48,13 +44,10 @@ const initRenderer = async () => {
   const api = window.API;
   try {
     // ── Synchronous module initialization (before any awaits) ────────────
-    initTrackManager();
-    initGlobalEffects();
-
     // Conn section wire — unified Server field ↔ hidden host/port compat
     // fields, canonical preview, and ⚐ 測試 button. Must run BEFORE
     // initOverlayControls hydrates from settings.
-    initConnSection({});
+    const connection = initConnSection({ api });
 
     initOverlayControls({
       state,
@@ -104,17 +97,21 @@ const initRenderer = async () => {
 
     // ── i18n (async, with timeout guard to prevent hang in CI) ──────────
     if (typeof i18n !== "undefined") {
+      let timeout;
       try {
         // 2026-05-16: language selector removed — Electron follows the
         // system locale via window.API.getSystemLocale() (resolves to
         // main process `app.getLocale()`); no in-app toggle.
         await Promise.race([
           i18n.loadLanguage(),
-          new Promise((resolve) => setTimeout(resolve, 2000)),
+          new Promise((resolve) => { timeout = setTimeout(resolve, 2000); }),
         ]);
         i18n.updateUI();
+        connection?.refreshLabels();
       } catch (_) {
         // i18n failure — continue with HTML defaults
+      } finally {
+        clearTimeout(timeout);
       }
     }
 

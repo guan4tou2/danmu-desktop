@@ -534,7 +534,7 @@
       // AdminEmpty 呼叫（初始 markup 的靜態複本已移除）。
       listEl.innerHTML = "";
       const card = window.AdminEmpty.renderCustom({
-        icon: "📌",
+        icon: "◆",
         title: ServerI18n.t("sessionDetailAnnEmptyTitle"),
         desc: ServerI18n.t("sessionDetailAnnEmptyDesc"),
       });
@@ -618,7 +618,7 @@
     setTimeout(function () { noteEl && noteEl.focus(); }, 50);
 
     helper.open({
-      icon: "📌",
+      icon: "◆",
       title: ServerI18n.t("sessionDetailAddAnnotationModalTitle"),
       subtitle: ServerI18n.t("cfmSubAddAnnotation"),
       severity: "info",

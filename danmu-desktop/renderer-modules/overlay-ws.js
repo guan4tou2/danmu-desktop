@@ -1,4 +1,6 @@
+const { installStyles, recall, control } = require("../../server/static/js/overlay-message");
 const showEffectBanner = require("../../shared/effect-pulse");
+const { clearDanmu, setDisplayPath } = require("./track-manager");
 
 // overlay-ws.js — WebSocket client for the overlay (child) window.
 //
@@ -31,6 +33,12 @@ function buildWsUrl(ip, port, token) {
  *   displayHost, qrSvg }
  */
 function initOverlayWs(config) {
+  if (config.tuning) window.overlayTuning = config.tuning;
+  if ("path" in config) {
+    setDisplayPath(config.path);
+    window.API.onOverlayPath(setDisplayPath);
+  }
+  const tuning = config.tuning;
   const IP_ADDR = String(config.ip);
   const HTTPS_PORT_NUM = Number(config.port);
   const STARTUP_ANIM_SETTINGS = config.startupAnimationSettings || { enabled: false };
@@ -41,9 +49,41 @@ function initOverlayWs(config) {
   // 原樣放行——安全區是加分項，不該讓彈幕整個不顯示。
   function _insetArea(area) {
     const dl = window.OverlayDisplayLayer;
-    return dl && typeof dl.insetArea === "function" ? dl.insetArea(area) : area;
+    return dl && typeof dl.insetArea === "function" ? dl.insetArea(area) : (area || { top: 0, height: 100 });
   }
   let ws = null;
+
+  function renderMessage(data, socket, retries = 0) {
+    if (socket !== ws) return;
+    if (typeof window.showdanmu !== "function") {
+      if (retries >= 30) {
+        console.error("[WebSocket] window.showdanmu unavailable after 30 retries, dropping danmu");
+        return;
+      }
+      console.warn("[WebSocket] window.showdanmu not ready, retrying in 100ms");
+      setTimeout(() => renderMessage(data, socket, retries + 1), 100);
+      return;
+    }
+
+    // The public desktop plugin API uses a 1–10 speed scale.
+    const speed = Math.max(0.5, Math.min(3, Number(data.speed) || 1));
+    const rendered = window.showdanmu(
+      data.text, tuning ? (data.opacity ?? 75) * tuning.opacity / 100 : data.opacity,
+      "#" + (data.color || "ffffff"), data.size, 1 + (speed - 0.5) * 9 / 2.5,
+      data.fontInfo, data.textStyles, tuning?.safe != null ? data.displayArea : _insetArea(data.displayArea),
+      data.effectCss || null, data.layout || "scroll", data.layoutConfig || null,
+      data.nickname || null, data.emojis || null, data.message_id || null, data.isImage === true, ...(data.localOnly ? [true] : [])
+    );
+    Promise.resolve(rendered).then((confirmed) => {
+      if (confirmed === true && typeof data.message_id === "string" &&
+          socket === ws && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: "render_ack", message_id: data.message_id }));
+      }
+    }).catch((error) => console.warn("[WebSocket] Render not confirmed:", error.message));
+  }
+
+  let pollFadeTimer = null;
+  let pollRemoveTimer = null;
   let reconnectAttempts = 0;
   let reconnectTimer = null;
   let policyRejected = false;
@@ -61,9 +101,17 @@ function initOverlayWs(config) {
   let lastSentStatus = null;
   let statusSendTimeout = null;
   let displayState = null;
+  let lastMessageSecond = -1;
 
   function reportDiagnostics(messageReceived = false) {
     if (displayState && window.API?.sendOverlayDiagnostics) {
+      // The control window shows whole seconds. Keep state changes immediate
+      // and limit only the redundant "last received" IPC during a burst.
+      if (messageReceived) {
+        const second = Math.floor(Date.now() / 1000);
+        if (second === lastMessageSecond) return;
+        lastMessageSecond = second;
+      }
       window.API.sendOverlayDiagnostics({ state: displayState, messageReceived });
     }
   }
@@ -453,6 +501,11 @@ function initOverlayWs(config) {
 
     ws.onclose = (event) => {
       console.log("Connection closed", event.code, event.reason);
+      lastMessageSecond = -1;
+      displayState = null;
+      clearTimeout(pollFadeTimer);
+      clearTimeout(pollRemoveTimer);
+      document.getElementById("poll-panel")?.remove();
       clearInterval(heartbeatInterval);
 
       if (connectionTimeout) {
@@ -513,10 +566,6 @@ function initOverlayWs(config) {
         console.log("Received heartbeat response");
       } else {
         try {
-          console.log(
-            "[WebSocket] Raw message received:",
-            typeof txt === "string" ? txt.replace(/\n|\r|\t/g, " ") : txt
-          );
           let data = JSON.parse(txt);
           if (data && typeof data === "object") {
             for (const key in data) {
@@ -525,7 +574,6 @@ function initOverlayWs(config) {
               }
             }
           }
-          console.log("[WebSocket] Parsed data:", data);
 
           if (data.type === "heartbeat_ack") {
             console.log("Received heartbeat response");
@@ -546,6 +594,7 @@ function initOverlayWs(config) {
 
           // 顯示層設定（設計稿 16 · OS1／OS2）：投影安全區與淺底描邊。
           // admin 一改就推過來，不必重開顯示層。
+          if (control?.(data)) return;
           if (data.type === "effect_pulse") {
             if (data.target === "next-danmu") nextEffect = data;
             else showEffectBanner(data);
@@ -565,27 +614,14 @@ function initOverlayWs(config) {
           if (data.type === "clear") {
             nextEffect = null;
             document.querySelectorAll("[data-effect-banner]").forEach(el => el.remove());
-            document
-              .querySelectorAll("h1.danmu, img.danmu, div.danmu-wrapper, div[style*='translateX']")
-              .forEach((el) => el.remove());
+            clearDanmu();
+            if ("path" in config) window.API.resetOverlayTracks();
             console.log("[WebSocket] Overlay cleared by admin remote control");
             return;
           }
 
-          // 2026-10-29：撤回單則（POST /admin/overlay/recall）。與 clear 的差別
-          // 是只拿走指定 message_id 的那一個節點——處理一句不該出現的話時，
-          // 不必清空整屏，也不必永久封鎖發話的人。找不到就是 no-op。
           if (data.type === "recall") {
-            const recallId = data.message_id ? String(data.message_id) : "";
-            if (recallId) {
-              document.querySelectorAll("[data-message-id]").forEach((el) => {
-                if (el.getAttribute("data-message-id") !== recallId) return;
-                el.style.transition = "opacity 160ms ease-out";
-                el.style.opacity = "0";
-                setTimeout(() => el.remove(), 170);
-              });
-              console.log("[WebSocket] Recalled by admin:", recallId);
-            }
+            recall(data.message_id);
             return;
           }
 
@@ -665,7 +701,9 @@ function initOverlayWs(config) {
           if (data.type === "poll_update") {
             let panel = document.getElementById("poll-panel");
 
-            if (data.state === "idle") {
+            clearTimeout(pollFadeTimer);
+            clearTimeout(pollRemoveTimer);
+            if (data.state === "idle" || data.current_index === -1) {
               if (panel) panel.remove();
               return;
             }
@@ -679,17 +717,17 @@ function initOverlayWs(config) {
 
             while (panel.firstChild) panel.removeChild(panel.firstChild);
 
-            var kicker = document.createElement("div");
-            kicker.className = "overlay-poll-kicker";
-            kicker.textContent =
-              (data.state === "ended" ? "投票結果" : "投票進行中") +
-              " · " + (data.total_votes || 0) + " 票";
-            panel.appendChild(kicker);
-
             var question = document.createElement("div");
             question.className = "overlay-poll-question";
             question.textContent = data.question || "";
             panel.appendChild(question);
+
+            var pollStatus = document.createElement("div");
+            pollStatus.className = "overlay-poll-status";
+            pollStatus.textContent =
+              (data.state === "ended" ? "投票結果" : "投票進行中") +
+              " · " + (data.total_votes || 0) + " 票";
+            panel.appendChild(pollStatus);
 
             var rows = document.createElement("div");
             rows.className = "overlay-poll-rows";
@@ -722,82 +760,15 @@ function initOverlayWs(config) {
             if (data.state === "ended") {
               // 設計稿 09 · D3：15 秒後自動收起（原本 5 秒開始淡出、7 秒移除，
               // 對「剛剛發生什麼」來說太短，後排的人常常還沒看完）。
-              setTimeout(function () {
+              pollFadeTimer = setTimeout(function () {
                 if (panel) panel.style.opacity = "0";
               }, 15000);
-              setTimeout(function () { if (panel) panel.remove(); }, 15600);
+              pollRemoveTimer = setTimeout(function () { if (panel) panel.remove(); }, 15600);
             }
             return;
           }
 
-          // Retry loop kept as a safety net: the child bundle defines
-          // window.showdanmu synchronously before this module can receive
-          // any WS message, but a broken bundle load shouldn't hard-drop
-          // danmu without the diagnostic warnings below.
-          const messageSocket = ws;
-          function processDanmuWhenReady(dataPayload, retries) {
-            retries = retries || 0;
-            if (retries > 30) {
-              console.error("[WebSocket] window.showdanmu unavailable after 30 retries, dropping danmu");
-              return;
-            }
-            if (typeof window.showdanmu === "function") {
-              console.log("[WebSocket] Calling window.showdanmu with:", dataPayload);
-              const rendered = window.showdanmu(
-                dataPayload.text,
-                dataPayload.opacity,
-                "#" + dataPayload.color,
-                dataPayload.size,
-                // Server/viewer uses 0.5–3.0; the local desktop renderer uses
-                // 1–10. Preserve fractional steps and map the full range.
-                1 + ((Math.max(0.5, Math.min(3, Number(dataPayload.speed) || 1)) - 0.5) * 9) / 2.5,
-                dataPayload.fontInfo,
-                dataPayload.textStyles || { textStroke: true, strokeWidth: 2, strokeColor: "#000000", textShadow: false, shadowBlur: 4 },
-                _insetArea(dataPayload.displayArea || { top: 0, height: 100 }),
-                dataPayload.effectCss || null,
-                dataPayload.layout || "scroll",
-                dataPayload.layoutConfig || null,
-                dataPayload.nickname || null,
-                dataPayload.emojis || null,
-                dataPayload.message_id || null,
-                dataPayload.isImage === true
-              );
-              Promise.resolve(rendered).then((confirmed) => {
-                if (confirmed === true && typeof dataPayload.message_id === "string" &&
-                    messageSocket === ws && messageSocket.readyState === WebSocket.OPEN) {
-                  messageSocket.send(JSON.stringify({ type: "render_ack", message_id: dataPayload.message_id }));
-                }
-              }).catch((error) => console.warn("[WebSocket] Render not confirmed:", error.message));
-            } else {
-              console.warn(
-                "[WebSocket] window.showdanmu not ready, retrying in 100ms... (attempt " + (retries + 1) + "/30)"
-              );
-              setTimeout(() => processDanmuWhenReady(dataPayload, retries + 1), 100);
-            }
-          }
-
-          // 注入 .dme 特效的 CSS keyframes（避免重複注入）
-          const effectCss = data.effectCss || null;
-          if (effectCss && effectCss.keyframes && effectCss.styleId) {
-            const styleId = "dme-" + effectCss.styleId;
-            if (!document.getElementById(styleId)) {
-              const styleEl = document.createElement("style");
-              styleEl.id = styleId;
-              styleEl.textContent = effectCss.keyframes;
-              document.head.appendChild(styleEl);
-            }
-          }
-
-          // 注入佈局 CSS keyframes
-          if (data.layoutCss) {
-            const layoutStyleId = "layout-css-" + (data.layout || "scroll");
-            if (!document.getElementById(layoutStyleId)) {
-              const layoutStyle = document.createElement("style");
-              layoutStyle.id = layoutStyleId;
-              layoutStyle.textContent = data.layoutCss;
-              document.head.appendChild(layoutStyle);
-            }
-          }
+          installStyles(data);
 
           // 播放音效（僅允許已連線 server / 本機來源）。
           // server 送的是相對路徑 "/static/sounds/x.mp3"（瀏覽器版 overlay
@@ -825,24 +796,7 @@ function initOverlayWs(config) {
           }
 
           if (data.text != null) reportDiagnostics(true);
-          processDanmuWhenReady({
-            message_id: data.message_id,
-            text: data.text,
-            opacity: data.opacity,
-            color: data.color,
-            size: data.size,
-            speed: data.speed,
-            fontInfo: data.fontInfo,
-            textStyles: data.textStyles,
-            displayArea: data.displayArea,
-            effectCss: effectCss,
-            layout: data.layout || "scroll",
-            layoutConfig: data.layoutConfig || null,
-            nickname: data.nickname || null,
-            emojis: data.emojis || null,
-            // 伺服器明確標成圖片才為 true；顯示端不再自己猜文字是不是圖片網址
-            isImage: data.isImage === true,
-          });
+          renderMessage(data, ws);
         } catch (e) {
           console.error(
             "Error processing message:",
@@ -865,14 +819,10 @@ function initOverlayWs(config) {
   // v5.0.0+: real "clear" — drop currently-rendering danmu without
   // disconnecting WS. Main broadcasts overlay-clear via webContents.send;
   // preload exposes window.API.onOverlayClear for the child to subscribe.
-  // Selectors match the onscreen-limiter e2e harness (.danmu /
-  // .danmu-wrapper / h1.danmu).
   if (window.API && typeof window.API.onOverlayClear === "function") {
     window.API.onOverlayClear(function () {
       console.log("[Overlay] overlay-clear received — removing danmu nodes");
-      document.querySelectorAll(".danmu, .danmu-wrapper, h1.danmu").forEach(function (n) {
-        try { n.remove(); } catch (_) {}
-      });
+      clearDanmu();
     });
   }
 

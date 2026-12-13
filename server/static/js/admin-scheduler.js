@@ -8,7 +8,6 @@
   const SECTION_ID = "sec-scheduler";
 
   const REFRESH_INTERVAL = 5000;
-  let refreshTimer = null;
   let stopPoll = null;   // AdminUtils.pollWhileVisible 的解除函式
 
   // --- HTML helpers ---
@@ -178,7 +177,7 @@
   }
 
   function _eventIcon(type) {
-    return { poll: "⊷", msg: "◈", theme: "❖", mute: "🔇", webhook: "⇌" }[type] || "◈";
+    return { poll: "⊷", msg: "◈", theme: "❖", mute: "∥", webhook: "⇌" }[type] || "◈";
   }
 
   function _jobAnchorHour(job) {
@@ -241,7 +240,7 @@
         '<div class="admin-sch-timeline-hours">' + hours.join("") + "</div>" +
       "</div>" +
       (rowsHtml || (window.AdminEmpty
-        ? window.AdminEmpty.renderCustom({ icon: "⏰", title: ServerI18n.t("noActiveJobs") }).outerHTML
+        ? window.AdminEmpty.renderCustom({ icon: "◷", title: ServerI18n.t("noActiveJobs") }).outerHTML
         : '<div style="padding:24px;text-align:center">' + escapeHTML(ServerI18n.t("noActiveJobs")) + "</div>"));
   }
 
@@ -395,7 +394,7 @@
   function init() {
     const settingsGrid =
       document.getElementById("settings-grid");
-    if (!settingsGrid) return;
+    if (!settingsGrid || document.getElementById(SECTION_ID)) return;
 
     settingsGrid.insertAdjacentHTML(
       "beforeend",
@@ -530,7 +529,6 @@
 
     // 2026-09-08：改成只在自己那一區看得見時才輪詢。以前是無條件跑，
     // 而 admin 的模組是全部一起載入的 —— 停在別的頁也照打。
-    if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
     if (!stopPoll) {
       stopPoll = window.AdminUtils.pollWhileVisible({
         el: function () { return document.getElementById(SECTION_ID); },
@@ -543,36 +541,7 @@
     }
   }
 
-  // Wait for admin.js to finish rendering.
-  function waitForGridAndInit() {
-    if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    let initializing = false;
-
-    const observer = new MutationObserver(function () {
-      const g =
-        document.getElementById("settings-grid");
-      if (g && !document.getElementById(SECTION_ID) && !initializing) {
-        initializing = true;
-        try {
-          init();
-        } finally {
-          initializing = false;
-        }
-      }
-    });
-
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    const grid =
-      document.getElementById("settings-grid");
-    if (grid && !document.getElementById(SECTION_ID)) {
-      init();
-    }
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", waitForGridAndInit);
-  } else {
-    waitForGridAndInit();
-  }
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "system" && detail.leaf === "integrations") init();
+  });
 })();

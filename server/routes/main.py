@@ -31,6 +31,12 @@ from ..utils import sanitize_log_string
 main_bp = Blueprint("main", __name__)
 
 
+@main_bp.get("/static/NotoSansTC-Regular.otf")
+def legacy_bundled_font():
+    """Keep bookmarks and older cached font catalogs working."""
+    return redirect(url_for("static", filename="NotoSansTC-Regular.woff2"), code=308)
+
+
 @main_bp.route("/polls/media/<path:rel_path>")
 def poll_media(rel_path: str):
     """Serve uploaded poll question images.

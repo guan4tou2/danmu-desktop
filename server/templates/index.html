@@ -25,6 +25,7 @@
          以 woff2 自帶，不走網路。 -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/viewer-base.css') }}" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/viewer-v2.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/stage.css') }}" />
 </head>
 
 <body
@@ -91,37 +92,37 @@
             id="viewerThemeChip"
             class="viewer-theme-chip"
             role="radiogroup"
-            aria-label="外觀主題"
+            aria-label="外觀主題" data-i18n-aria="themeAppearance"
             data-viewer-theme-control
           >
             <button type="button" class="viewer-theme-chip-seg" data-theme-choice="light"
-                    role="radio" aria-checked="false" title="淺色">☼</button>
+                    role="radio" aria-checked="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" title="淺色">☼</button>
             <button type="button" class="viewer-theme-chip-seg" data-theme-choice="dark"
-                    role="radio" aria-checked="false" title="深色">☾</button>
+                    role="radio" aria-checked="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" title="深色">☾</button>
           </div>
           <button
             type="button"
             id="viewerHamburger"
             class="viewer-hamburger"
-            aria-label="設定"
+            aria-label="設定" data-i18n-aria="settings"
             aria-haspopup="dialog"
             aria-expanded="false"
           >☰</button>
         </header>
 
         <!-- 主題／語言抽層（手機）。樣式已搬到 #viewerStyleSheet。 -->
-        <div id="viewerMobileSheet" class="viewer-mobile-sheet" hidden role="dialog" aria-label="設定" aria-modal="true">
+        <div id="viewerMobileSheet" class="viewer-mobile-sheet" hidden role="dialog" aria-label="設定" data-i18n-aria="settings" aria-modal="true">
           <div class="viewer-mobile-sheet-backdrop" data-mobile-sheet-close></div>
           <div class="viewer-mobile-sheet-panel">
             <div class="viewer-mobile-sheet-grabber" aria-hidden="true"></div>
             <div class="viewer-mobile-sheet-head">
               <span class="viewer-mobile-sheet-title" data-i18n="settings">設定</span>
-              <button type="button" class="viewer-mobile-sheet-close" data-mobile-sheet-close aria-label="關閉"><svg class="viewer-icon-close" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="vertical-align:middle" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+              <button type="button" class="viewer-mobile-sheet-close" data-mobile-sheet-close aria-label="關閉" data-i18n-aria="close"><svg class="viewer-icon-close" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="vertical-align:middle" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
             <div class="viewer-mobile-sheet-row" data-viewer-mobile-theme-row>
               <span class="viewer-mobile-sheet-label" data-i18n="themeAppearance">外觀主題</span>
               <div class="viewer-mobile-sheet-spacer"></div>
-              <div class="viewer-mobile-sheet-segment" role="radiogroup" aria-label="外觀主題">
+              <div class="viewer-mobile-sheet-segment" role="radiogroup" aria-label="外觀主題" data-i18n-aria="themeAppearance">
                 <button type="button" class="viewer-mobile-sheet-seg" data-theme-choice="dark" role="radio" aria-checked="false" data-i18n="themeDark">深色</button>
                 <button type="button" class="viewer-mobile-sheet-seg" data-theme-choice="light" role="radio" aria-checked="false" data-i18n="themeLight">淺色</button>
                 <button type="button" class="viewer-mobile-sheet-seg" data-theme-choice="auto" role="radio" aria-checked="true" data-i18n="themeAuto">系統</button>
@@ -130,7 +131,7 @@
             <div class="viewer-mobile-sheet-row" data-viewer-mobile-lang-row>
               <span class="viewer-mobile-sheet-label" data-i18n="language">語言</span>
               <div class="viewer-mobile-sheet-spacer"></div>
-              <div class="viewer-mobile-sheet-segment" role="radiogroup" aria-label="語言">
+              <div class="viewer-mobile-sheet-segment" role="radiogroup" aria-label="語言" data-i18n-aria="language">
                 <button type="button" class="viewer-mobile-sheet-seg" data-lang-choice="zh" role="radio" aria-checked="true">中文</button>
                 <button type="button" class="viewer-mobile-sheet-seg" data-lang-choice="en" role="radio" aria-checked="false">EN</button>
                 <button type="button" class="viewer-mobile-sheet-seg" data-lang-choice="ja" role="radio" aria-checked="false">日</button>
@@ -171,13 +172,7 @@
           <div class="viewer-body">
           <div class="viewer-fire-content">
 
-          <!-- 預覽區。設計稿 05：kicker 只留「預覽」兩個字，速度徽章移除
-               （速度收進樣式抽層的「更多」）。這條滾動彈幕是功能不是裝飾，
-               所以留著；reduce-motion 時改置中靜止（設計稿 17）。 -->
-          <div class="viewer-preview">
-            <div class="viewer-preview-kicker">
-              <span data-i18n="viewerPreview">預覽</span>
-            </div>
+          <div class="viewer-preview" role="group" data-i18n-aria="viewerPreview" aria-label="預覽">
             <div class="viewer-preview-row" aria-live="polite">
               <div class="viewer-preview-track">
                 <span id="previewNick" class="viewer-preview-nick"></span>
@@ -205,7 +200,7 @@
             </span>
             <div>
               <div class="viewer-screenoff-card-title" data-i18n="viewerOfflineTitle">現場大螢幕還沒開啟</div>
-              <div class="viewer-screenoff-card-body" data-i18n="viewerOfflineBody">你可以先寫好，開啟後再送出；或先在下方回覆投票。</div>
+              <div class="viewer-screenoff-card-body" data-i18n="viewerOfflineBody">可以先寫好留言，等大螢幕開啟再送出。</div>
             </div>
           </div>
 
@@ -217,20 +212,29 @@
               <div class="viewer-screenoff-card-body" data-i18n="viewerDisplayWaitBody">你仍可送出留言；主辦方開始顯示後，排隊訊息才會播出。</div>
             </div>
           </div>
+          <details class="stage-questions" hidden>
+            <summary data-i18n="stageBoard">現場提問</summary>
+            <label><input id="stage-ask" type="checkbox"><span data-i18n="stageAsk">這則留言也加入公開提問板</span></label>
+            <div class="stage-list"></div>
+          </details>
           <div class="viewer-nameask" id="viewerNameAsk" hidden>
             <div class="viewer-nameask-head">
-              <span class="viewer-nameask-avatar" aria-hidden="true">匿</span>
+              <span class="viewer-nameask-avatar" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>
+                </svg>
+              </span>
               <div class="viewer-nameask-copy">
                 <div class="viewer-nameask-title" data-i18n="viewerNameAskTitle">想留個名字嗎？</div>
-                <div class="viewer-nameask-body" data-i18n="viewerNameAskBody">大螢幕上會顯示在彈幕前面。不填就以「匿名」送出，隨時可改。</div>
+                <div class="viewer-nameask-body" data-i18n="viewerNameAskBody">暱稱會顯示在留言前，留空就匿名送出。</div>
               </div>
-              <button type="button" class="viewer-nameask-dismiss" data-nameask-dismiss aria-label="關閉">
+              <button type="button" class="viewer-nameask-dismiss" data-nameask-dismiss aria-label="關閉" data-i18n-aria="close">
                 <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor"
                      stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
               </button>
             </div>
             <div class="viewer-nameask-row">
-              <input type="text" class="viewer-nameask-input" data-nameask-input maxlength="12"
+              <input type="text" class="viewer-nameask-input" data-nameask-input data-i18n-aria="nickname" maxlength="12"
                      data-i18n-placeholder="viewerNameAskPlaceholder" placeholder="暱稱（最多 12 字）" autocomplete="off" />
               <button type="button" class="viewer-nameask-ok" data-nameask-ok data-i18n="viewerNameAskOk">好</button>
             </div>
@@ -262,11 +266,11 @@
 
         <section id="viewerPollPane" class="viewer-pane" data-viewer-pane="poll" hidden>
           <div class="viewer-poll-card">
-            <div class="viewer-poll-kicker" data-vpoll-state-label>即時投票</div>
             <div class="viewer-poll-image" data-vpoll-image hidden>
               <img class="viewer-poll-image-img" data-vpoll-image-img alt="" />
             </div>
             <h2 class="viewer-poll-question" data-vpoll-question>目前沒有進行中的投票</h2>
+            <div class="viewer-poll-status" data-vpoll-state-label>即時投票</div>
             <p class="viewer-poll-meta" data-vpoll-meta>請先切回彈幕送出訊息</p>
             <div class="viewer-poll-options" data-vpoll-options></div>
             <div class="viewer-poll-timer" data-vpoll-timer hidden>
@@ -337,7 +341,7 @@
             <input
               type="text"
               id="danmuText"
-              class="viewer-sendbar-input"
+              class="viewer-sendbar-input" data-i18n-aria="placeholder"
               maxlength="100"
               aria-describedby="charCount"
               placeholder="想對現場說什麼？"
@@ -683,6 +687,7 @@
     })();
   </script>
   <script defer src="{{ url_for('static', filename='js/toast.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/stage-board.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/main.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/viewer-states.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/viewer-style-sheet.js') }}"></script>

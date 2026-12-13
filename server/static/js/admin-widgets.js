@@ -19,16 +19,11 @@
       return (v && v !== k) ? v : (fallback || k);
     };
 
-    let widgetsInjecting = false;
-    const observer = new MutationObserver(() => {
-      const settingsGrid = document.getElementById("settings-grid");
-      if (!settingsGrid) return;
-      if (document.getElementById("sec-widgets") || widgetsInjecting) return;
-
-      widgetsInjecting = true;
-      try { injectWidgetsSection(settingsGrid); } finally { widgetsInjecting = false; }
+    document.addEventListener("admin-route-mount", ({ detail }) => {
+      if (detail.route !== "widgets" || document.getElementById("sec-widgets")) return;
+      const grid = document.getElementById("assets-grid");
+      if (grid) injectWidgetsSection(grid);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
 
     // ── Section injection ────────────────────────────────────────────────
     function injectWidgetsSection(grid) {

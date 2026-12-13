@@ -18,18 +18,19 @@
 完整背景在**全域 auto-memory**：`/Users/guantou/.claude/projects/-Users-guantou-Desktop-danmu-desktop/memory/MEMORY.md`。那不是 repo 檔案，session 開頭會自動注入 context——別在 repo 裡 `Read MEMORY.md`，會找不到。
 
 1. **版本號改兩處**：bump 時 `danmu-desktop/package.json` 與 `server/config.py:APP_VERSION` 必須改成**同一個值**（現值直接讀這兩個檔，別憑印象）。發現兩處不一致時先問使用者以哪個為準，別自己猜。
-2. **兩個執行期陷阱**：webpack 的 `__dirname` 在執行期 = `dist/`（路徑要寫成 `"../index.html"` 之類）；`renderer.bundle.js` 同時被 `index.html`（主視窗）與 `child.html`（overlay）載入，改 renderer 要顧兩邊。
+2. **兩個執行期陷阱**。webpack 的 `__dirname` 在執行期是 `dist/`，主視窗路徑用 `../index.html`。主視窗載入 `renderer.bundle.js`，投影視窗 `child.html` 載入 `child.bundle.js`。改共用排版時依[開發指南](docs/DEVELOPMENT.md)重建並驗證網頁與桌面投影。
 3. **`server/routes/admin/` 是套件**（一 domain 一檔），不是單一 `admin.py`。
 4. **權限不會擋你，判斷力要擋**：`.claude/settings.local.json` 已允許 `rm -rf ./*`、`git reset`。破壞性/不可逆操作先確認，改既有檔先備份。
 5. **宣稱完成前先驗證，且不自驗**：程式碼跑測試／實跑並貼實際輸出；檔案產出用 fresh agent read-back。
+6. **前端設計禁令**（參考 @hewarsaber）：改介面先讀 [DESIGN.md](DESIGN.md)，依[四階段流程](docs/agent-ops/60-style-contract.md)在真實瀏覽器或 Electron 逐狀態操作、截圖、修正並複驗。介面禁止紫色漸層、三張並排的套版功能卡、眉標文字、脈衝圖示、發光文字、裝飾性表情符號、濫用 Lucide 圖示、主視覺裡的假儀表板、大段文字牆，以及 Sarah Chen、Marcus Chen 之類的虛構人名。禁令不限制觀眾內容、表情素材或活動特效。
 
 ## 常用指令
 
-`make help` 列出全部（含 `docker-up-*` 系列）。`make test` / `make run` / `make lint-css` 就是下面前三項的包裝。
+用 `make help` 查詢 Makefile 目標。其他測試和建置指令見[貢獻指南](CONTRIBUTING.md)。
 
 - 測試：`cd server && PYTHONPATH=.. uv run python -m pytest`（= `make test`）
-- 全套（正確排除法，**沒有** make target）：`cd server && PYTHONPATH=.. uv run python -m pytest tests/ --ignore=tests/test_browser_isolated.py -q` —— browser 模組在全套會**故意** module-level skip，另用隔離方式跑，別誤判成回歸
+- `make test` 包含隔離執行的瀏覽器測試。若使用 `--ignore=tests/test_browser_isolated.py`，回報時要註明略過了這組測試。
 - 跑 server：`cd server && PYTHONPATH=.. uv run python -m server.app`（= `make run`）
 - CSS token 防回歸：`make lint-css` —— CI（`.github/workflows/test.yml`）已接入，新增裸 hex 色碼會讓 CI 失敗
-- Webpack：`cd danmu-desktop && npx webpack`
-- Tailwind：`cd server && npm run build:css`（首次先 `npm install`）；完整 build 用 `npm run build`
+- Electron 建置用 `cd danmu-desktop && npm run build:webpack`，會先同步設計 token。
+- 伺服器前端首次在 `server/` 執行 `npm ci`，完整建置用 `npm run build`，只改 Tailwind 用 `npm run build:css`。

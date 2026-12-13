@@ -5,7 +5,6 @@
 // fetches via the overlay:get-config invoke. The QR generation stays here
 // because qrcode is a main-process dependency — the nodeIntegration:false
 // renderer must not bundle it.
-const QRCode = require("qrcode");
 
 /**
  * Generate a minimal SVG QR code for the given text.
@@ -13,7 +12,8 @@ const QRCode = require("qrcode");
  */
 function _generateQrSvg(text) {
   try {
-    const qr = QRCode.create(text, { errorCorrectionLevel: "M" });
+    // Only load the matrix encoder when a projection opens. No PNG or file writers.
+    const qr = require("qrcode/lib/core/qrcode").create(text, { errorCorrectionLevel: "M" });
     const size = qr.modules.size;
     const data = qr.modules.data;
     // Build a single <path> from module grid — smaller than N×N <rect>s

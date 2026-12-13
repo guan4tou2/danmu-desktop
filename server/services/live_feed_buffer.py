@@ -16,6 +16,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
+from itertools import islice
 from typing import Any, Deque, Dict, List
 
 # Cap chosen so a single admin tab catching up after a brief network
@@ -69,9 +70,16 @@ def recent(since: int = 0, limit: int = 100) -> Dict[str, Any]:
     if not isinstance(limit, int) or limit <= 0 or limit > _MAX_ENTRIES:
         limit = 100
     with _lock:
-        # Filter in O(n) — buffer is small (<= _MAX_ENTRIES).
-        out: List[Dict[str, Any]] = [e for e in _buffer if e["seq"] > since]
-    out = out[:limit]
+        # Sequence numbers are contiguous, even after the deque wraps.
+        # Most polls are caught up or only need the last few entries.
+        if not _buffer or since >= _buffer[-1]["seq"]:
+            return {"entries": [], "next_since": since}
+        start = max(0, since + 1 - _buffer[0]["seq"])
+        count = min(limit, len(_buffer) - start)
+        if count < 16:
+            out = [_buffer[i] for i in range(start, start + count)]
+        else:
+            out = list(islice(_buffer, start, start + count))
     next_since = out[-1]["seq"] if out else since
     return {"entries": out, "next_since": next_since}
 

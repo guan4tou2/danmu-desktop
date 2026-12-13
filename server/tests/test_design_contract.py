@@ -1623,13 +1623,14 @@ def test_live_feed_bottom_line_matches_spec_06(zh):
         assert d.get("lfRowHint"), lang
 
 
-def test_hud_pulse_is_defined_once():
-    """`@keyframes hud-pulse` 一度有兩份定義（style.css 自己一份、hud.css 併入時
-    帶進來一份）。後者勝出，前者從來沒生效過——兩份的差別是 transform: scale，
-    所以「哪一份在跑」肉眼看得出來，但沒有人會發現前面那份是死的。
-    """
-    css = _read("server/static/css/style.css")
-    assert css.count("@keyframes hud-pulse {") == 1
+def test_interface_status_icons_do_not_pulse():
+    # Activity effects and the message preview have separate animation sources.
+    for path in (
+        "server/static/css/style.css",
+        "server/static/css/overlay.css",
+        "danmu-desktop/styles.css",
+    ):
+        assert not re.search(r"animation(?:-name)?:[^;{}]*pulse", _read(path)), path
 
 
 def test_filter_rule_toggle_has_one_source_of_truth():

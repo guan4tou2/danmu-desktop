@@ -24,6 +24,9 @@ function tick() {
       finish(entry, false);
       continue;
     }
+    // Queued messages have a running animation but are still off stage.
+    // Avoid forcing layout and style resolution until the entrance starts.
+    if (Number(animation.currentTime) < entry.delay) continue;
     const images = [...element.querySelectorAll("img")];
     if (images.some(img => img.complete && !img.naturalWidth)) {
       finish(entry, false);
@@ -53,7 +56,8 @@ function tick() {
 function confirmRendered(element, animation) {
   if (!animation || !element || pending.size >= MAX_PENDING) return Promise.resolve(false);
   return new Promise(resolve => {
-    pending.add({ element, animation, resolve, deadline: Date.now() + TIMEOUT_MS, visibleOnce: false });
+    const delay = animation.effect?.getTiming?.().delay || 0;
+    pending.add({ element, animation, delay, resolve, deadline: Date.now() + TIMEOUT_MS, visibleOnce: false });
     if (timer === null) timer = setInterval(tick, 50);
   });
 }

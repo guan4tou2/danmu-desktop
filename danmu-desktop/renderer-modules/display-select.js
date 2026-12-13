@@ -1,12 +1,19 @@
-// #screen-select population — extracted from renderer.js so first load and
-// hotplug re-emits (update-display-options) share one code path.
-//
-// The IPC payload is deliberately ignored: populate() re-invokes
-// api.getDisplays() so the invoke handler stays the single source of truth
-// for the display list shape.
-//
-// renderer.bundle.js is also loaded by child.html which has no #screen-select
-// — everything guards on the element existing.
+const { displayPath } = require("../shared/display-path");
+const { initGroups } = require("./display-groups");
+const { loadSettings } = require("./settings");
+
+function label(key, fallback) {
+  return typeof i18n === "undefined" ? fallback : i18n.t(key);
+}
+
+function direction(bounds, primary) {
+  if (!bounds || !primary) return "";
+  if (bounds.x + bounds.width <= primary.x + 1) return label("screenLeft", "左側");
+  if (bounds.x >= primary.x + primary.width - 1) return label("screenRight", "右側");
+  if (bounds.y + bounds.height <= primary.y + 1) return label("screenAbove", "上方");
+  if (bounds.y >= primary.y + primary.height - 1) return label("screenBelow", "下方");
+  return "";
+}
 
 /**
  * Build option descriptors from the sanitized display list.
@@ -14,15 +21,19 @@
  * client-nav.js, which splits on " · " into chip name | meta.
  */
 function buildScreenOptions(displays) {
+  const primary = displays.find(d => d.primary)?.bounds;
   let secondaryIdx = 0;
   return displays.map((display, index) => {
     const res = `${display.size.width}×${display.size.height}`;
     let chipName;
     if (display.primary) {
-      chipName = "主螢幕";
+      chipName = label("screenMain", "主螢幕");
     } else {
       secondaryIdx++;
-      chipName = displays.length <= 2 ? "副螢幕" : `副螢幕 ${secondaryIdx}`;
+      chipName = label("screenOther", "副螢幕");
+      if (displays.length > 2) chipName += " " + secondaryIdx;
+      const side = direction(display.bounds, primary);
+      if (side) chipName += " · " + side;
     }
     const connector =
       display.label || (display.primary ? "Built-in" : `Display ${index + 1}`);
@@ -61,10 +72,18 @@ function initDisplaySelect({ api }) {
   const screenSelect = document.getElementById("screen-select");
   if (!screenSelect) return;
 
-  // Saved index restored by settings hydration before this runs — only
-  // meaningful on the first populate; hotplug repopulates track displayId.
-  const savedIndex = parseInt(screenSelect.value, 10);
+  const saved = loadSettings() || {};
+  const sync = document.getElementById("sync-multi-display-checkbox");
+  const span = document.getElementById("span-displays");
+  if (span && sync) {
+    span.checked = saved.spanDisplays === true;
+    const toggle = () => { span.closest("label").hidden = !sync.checked; };
+    sync.addEventListener("change", toggle);
+    toggle();
+  }
   let firstPopulate = true;
+  let generation = 0;
+  const renderGroup = initGroups(api, populate);
 
   const syncPreferredDisplayId = () => {
     if (typeof api.setOverlayDisplayId !== "function") return;
@@ -75,45 +94,49 @@ function initDisplaySelect({ api }) {
     api.setOverlayDisplayId(displayId);
   };
 
-  const populate = () =>
-    api.getDisplays().then((displays) => {
-      // Read the current selection's displayId BEFORE wiping the options
-      const prevOpt = screenSelect.options[screenSelect.selectedIndex];
-      const rawPrevId = prevOpt ? Number(prevOpt.dataset.displayId) : NaN;
+  async function populate(payload) {
+    const current = ++generation;
+    const displays = Array.isArray(payload) ? payload : await api.getDisplays();
+    if (current !== generation) return;
+    const group = renderGroup?.(displays);
+    if (span && sync) {
+      const path = displayPath(group?.ids ? displays.filter(d=>group.ids.includes(d.id)) : displays);
+      span.dataset.available = String(!!path);
+      span.disabled = sync.disabled || !path;
+      const key = !path ? "wallUnavailable" : path.vertical ? "wallVertical" : "wallHorizontal";
+      document.getElementById("wall-hint").textContent = label(key, "");
+    }
+    // Read the current selection's displayId BEFORE wiping the options
+    const prevOpt = screenSelect.options[screenSelect.selectedIndex];
+    const rawPrevId = prevOpt ? Number(prevOpt.dataset.displayId) : NaN;
 
-      const options = buildScreenOptions(displays);
-      screenSelect.innerHTML = "";
-      options.forEach((o) => {
-        const option = document.createElement("option");
-        option.value = String(o.value);
-        option.dataset.displayId = String(o.displayId);
-        option.textContent = o.label;
-        screenSelect.appendChild(option);
-      });
-      if (options.length === 0) return;
-
-      const idx = pickSelectionIndex({
-        options,
-        prevDisplayId: Number.isInteger(rawPrevId) ? rawPrevId : null,
-        savedIndex: firstPopulate ? savedIndex : null,
-      });
-      firstPopulate = false;
-      screenSelect.value = String(idx);
-      syncPreferredDisplayId();
-      // Bubbling change → client-nav re-renders chip active state. Its
-      // MutationObserver already catches the childList swap for the labels.
-      screenSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    const options = buildScreenOptions(displays);
+    screenSelect.innerHTML = "";
+    options.forEach((o) => {
+      const option = document.createElement("option");
+      option.value = String(o.value);
+      option.dataset.displayId = String(o.displayId);
+      if (group?.ids && !group.ids.includes(o.displayId)) option.dataset.excluded = "true";
+      option.textContent = o.label;
+      screenSelect.appendChild(option);
     });
+    if (!options.length) return;
 
-  screenSelect.addEventListener("change", syncPreferredDisplayId);
-
-  // Hotplug: main re-emits update-display-options → re-fetch and repopulate.
-  if (typeof api.onUpdateDisplayOptions === "function") {
-    api.onUpdateDisplayOptions(() => {
-      populate();
+    const prevDisplayId = firstPopulate ? saved.displayId : rawPrevId;
+    const idx = pickSelectionIndex({
+      options,
+      prevDisplayId,
+      savedIndex: firstPopulate && !Number.isInteger(prevDisplayId) ? saved.displayIndex : null,
     });
+    firstPopulate = false;
+    screenSelect.value = String(idx);
+    // Bubbling change → client-nav re-renders chip active state. Its
+    // MutationObserver already catches the childList swap for the labels.
+    screenSelect.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
+  screenSelect.addEventListener("change", syncPreferredDisplayId);
+  api.onUpdateDisplayOptions?.(populate);
   return populate();
 }
 

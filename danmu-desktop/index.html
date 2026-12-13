@@ -139,13 +139,26 @@
             <span class="client-group-label" data-i18n="overlayDisplayLabel">顯示在</span>
             <span class="client-group-value">
               <span class="client-screen-row" data-client-screens></span>
-              <span class="client-group-note" data-client-screen-count></span>
+              <span class="client-group-note"><span data-client-screen-count></span>
+                <button type="button" id="manage-screens" data-i18n="stageManage">螢幕設定</button>
+              </span>
             </span>
           </div>
+          <div hidden role="status" id="screen-health"></div>
           <select id="screen-select" hidden aria-hidden="true" tabindex="-1"></select>
           <label class="client-group-row is-checkbox">
             <span class="client-group-label" data-i18n="syncMultiDisplay">所有螢幕同步顯示</span>
             <input type="checkbox" id="sync-multi-display-checkbox" class="client-switch-input" />
+            <span class="client-switch" aria-hidden="true"><span class="client-switch-knob"></span></span>
+          </label>
+
+          <label class="client-group-row is-checkbox client-wall" hidden>
+            <span>
+              <span id="wall-label" data-i18n="spanDisplays">跨螢幕連續移動</span>
+              <span id="wall-hint" class="client-group-note"></span>
+            </span>
+            <input type="checkbox" id="span-displays" class="client-switch-input"
+                   aria-labelledby="wall-label" aria-describedby="wall-hint" />
             <span class="client-switch" aria-hidden="true"><span class="client-switch-knob"></span></span>
           </label>
 
@@ -394,6 +407,28 @@
     </div>
 
     <!-- Renderer Logic (bundled locally for instant load) -->
+    <dialog id="screen-groups" aria-labelledby="group-title">
+      <form>
+        <div class="group-bar">
+          <strong id="group-title" data-i18n="stageManage">螢幕設定</strong>
+          <button type="button" id="group-identify" data-i18n="stageIdentify">顯示編號</button>
+          <button type="button" id="group-close" data-i18n="stageCancel">取消</button>
+        </div>
+        <div id="group-scroll">
+          <div class="group-bar">
+            <select id="group-picker" aria-labelledby="group-title"></select>
+            <input maxlength="24" id="group-name" data-i18n="stageName" aria-label="Group name">
+          </div>
+          <div id="group-map"></div>
+          <p data-i18n="stageTuning"></p>
+          <div id="group-rows"></div>
+        </div>
+        <div class="group-bar">
+          <button type="button" id="group-delete" data-i18n="stageRemove">移除群組</button>
+          <button id="group-save" data-i18n="stageSave">套用並儲存</button>
+        </div>
+      </form>
+    </dialog>
     <script src="i18n.js"></script>
     <script src="./dist/renderer.bundle.js"></script>
     <script src="./client-nav.js"></script>

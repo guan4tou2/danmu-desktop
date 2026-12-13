@@ -15,10 +15,16 @@ try {
   // not any other listeners that may be registered on the same channel.
   const _handlers = {};
   contextBridge.exposeInMainWorld("API", {
+    identifyDisplays: () => ipcRenderer.send("identify-displays"),
+    onDisplayHealth: callback => {
+      if (_handlers.health) ipcRenderer.removeListener("overlay:health", _handlers.health);
+      _handlers.health = (_, info) => callback(info);
+      ipcRenderer.on("overlay:health", _handlers.health);
+    },
     getDisplays: () => {
       return ipcRenderer.invoke("getDisplays");
     },
-    create: (ip, port, displayIndex, enableSyncMultiDisplay, startupAnimationSettings, wsAuthToken = "") => {
+    create: (ip, port, displayIndex, enableSyncMultiDisplay, startupAnimationSettings, wsAuthToken = "", spanDisplays = false, group = null) => {
       // v5.0.0+: WSS-only — useWss param dropped (always true).
       ipcRenderer.send(
         "createChild",
@@ -27,7 +33,9 @@ try {
         displayIndex,
         enableSyncMultiDisplay,
         startupAnimationSettings,
-        wsAuthToken
+        wsAuthToken,
+        spanDisplays,
+        group
       );
     },
     setOverlayDisplayId: (displayId) => {
@@ -54,6 +62,13 @@ try {
     },
     // Overlay bootstrap config (child window only) — main stamps it on the
     // BrowserWindow before loadFile; resolves null for non-child senders.
+    placeOverlay: request => ipcRenderer.invoke("overlay:place", request),
+    resetOverlayTracks: () => ipcRenderer.send("overlay:reset-tracks"),
+    onOverlayPath: callback => {
+      if (_handlers.path) ipcRenderer.removeListener("overlay:path", _handlers.path);
+      _handlers.path = (_, path) => callback(path);
+      ipcRenderer.on("overlay:path", _handlers.path);
+    },
     getOverlayConfig: () => ipcRenderer.invoke("overlay:get-config"),
     sendConnectionStatus: (status, attempt, maxAttempts) => {
       ipcRenderer.send("overlay-connection-status", { status, attempt, maxAttempts });

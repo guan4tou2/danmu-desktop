@@ -166,12 +166,14 @@
                   <button type="button" class="admin-ui-chip admin-wh-log-filter" data-wh-log-filter="5xx">5xx</button>
                 </span>
               </div>
-              <div class="admin-wh-log-row admin-wh-log-row--head">
-                <span>${ServerI18n.t("uiColTime")}</span><span>${ServerI18n.t("uiColCode")}</span><span>${ServerI18n.t("uiColDuration")}</span>
-                <span>${ServerI18n.t("uiColEndpoint")}</span><span>${ServerI18n.t("uiColEvent")}</span><span>${ServerI18n.t("uiColRetry")}</span>
-              </div>
-              <div id="wh-log-list" class="admin-ui-list-stack is-tight admin-wh-log-list">
-                ${window.AdminSkeletons ? window.AdminSkeletons.html("listRows", { rows: 3 }) : ServerI18n.t("webhooksLoadingFallback")}
+              <div class="admin-wh-log-scroll" tabindex="0">
+                <div class="admin-wh-log-row admin-wh-log-row--head">
+                  <span>${ServerI18n.t("uiColTime")}</span><span>${ServerI18n.t("uiColCode")}</span><span>${ServerI18n.t("uiColDuration")}</span>
+                  <span>${ServerI18n.t("uiColEndpoint")}</span><span>${ServerI18n.t("uiColEvent")}</span><span>${ServerI18n.t("uiColRetry")}</span>
+                </div>
+                <div id="wh-log-list" class="admin-ui-list-stack is-tight admin-wh-log-list">
+                  ${window.AdminSkeletons ? window.AdminSkeletons.html("listRows", { rows: 3 }) : ServerI18n.t("webhooksLoadingFallback")}
+                </div>
               </div>
             </div>
           </div>
@@ -702,22 +704,7 @@
     }
   }
 
-  // ---- bootstrap: re-inject on every admin panel rebuild ----
-
-  document.addEventListener("DOMContentLoaded", () => {
-    if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    const observer = new MutationObserver(() => {
-      if (
-        document.getElementById("settings-grid") &&
-        !document.getElementById(SECTION_ID)
-      ) {
-        injectSection();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true,
-      subtree: true,
-    });
-    injectSection();
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "system" && detail.leaf === "integrations") injectSection();
   });
 })();

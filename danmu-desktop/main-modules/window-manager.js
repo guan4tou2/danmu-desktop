@@ -331,8 +331,13 @@ function createWindow(childWindows, onKonamiTrigger) {
  * createChild IPC path and display-watcher's hotplug additions path so both
  * construct identical windows.
  */
-function buildChildWindowOptions() {
+function buildChildWindowOptions(display) {
   return {
+    ...display?.bounds,
+    // Allow macOS to cover the menu bar and Dock instead of clamping the
+    // window origin to workArea and breaking the seam between monitors.
+    enableLargerThanScreen: true,
+    show: false,
     closable: false,
     skipTaskbar: true,
     transparent: true,
@@ -397,7 +402,9 @@ function setupChildWindow(
     console.log(
       `[Main] In ready-to-show for display ID ${sanitizeLog(display.id)}.`
     );
-    targetWindow.setBounds(display.bounds);
+    if (targetWindow.isDestroyed()) return;
+    const current = screen.getAllDisplays().find(d => d.id === targetWindow.overlayDisplayId);
+    targetWindow.setBounds(current?.bounds || display.bounds);
     const boundsAfterSet = targetWindow.getBounds();
     console.log(
       `[Main] Bounds after setBounds for display ID ${sanitizeLog(

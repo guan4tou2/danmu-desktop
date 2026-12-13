@@ -44,7 +44,7 @@ _ERRORS = frozenset(
 )
 # late_skipped: unknown questions first seen after the extension's start
 # point and skipped as history (older sort / page, or undatable).
-_COUNTERS = ("sent", "held", "blocked", "failed", "dropped", "skipped", "late_skipped")
+_COUNTERS = ("sent", "queued", "held", "blocked", "failed", "dropped", "skipped", "late_skipped")
 _MAX_COUNTER = 10_000_000
 
 _lock = threading.Lock()

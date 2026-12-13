@@ -16,7 +16,7 @@ describe("cockpit display card follows the shared display state", () => {
     window.fetch = jest.fn(async (url) => ({
       ok: true,
       json: async () => (String(url).includes("/overlay_status")
-        ? { overlay_count: overlayCount }
+        ? { overlay_count: overlayCount, mode: serverMode }
         : { mode: serverMode }),
     }));
     window.csrfFetch = jest.fn(async (url, opts) => {
@@ -89,6 +89,29 @@ describe("cockpit display card follows the shared display state", () => {
   const showCard = () => jest.spyOn(HTMLElement.prototype, "offsetParent", "get")
     .mockImplementation(function () { return this.parentElement; });
 
+  test("zero and unknown connections never look ready, even if playback is enabled", async () => {
+    showCard();
+    document.body.insertAdjacentHTML("beforeend", '<button data-overlay-pill><span data-overlay-pill-state></span></button>');
+    overlayCount = 0;
+    await window.AdminDashboard.refreshCockpitOverlay();
+    expect(status()).toBe("uiDisplayEnabled · uiDisplayNoClients");
+    expect(document.querySelector("[data-overlay-pill-state]").textContent).toBe("uiDisplayDisconnected");
+    expect(document.querySelector(".is-on")).toBeNull();
+    expect(toggle().dataset.next).toBe("standby");
+    overlayCount = undefined;
+    await window.AdminDashboard.refreshCockpitOverlay();
+    expect(status()).toBe("uiDisplayEnabled · uiDisplayCountUnknown");
+    overlayCount = 1;
+    await window.AdminDashboard.refreshCockpitOverlay();
+    expect(document.querySelector("[data-cockpit-overlay]").classList.contains("is-on")).toBe(true);
+  });
+
+  test("the shortcut does not guess a mode on network failure", async () => {
+    window.fetch.mockResolvedValueOnce({ ok: false });
+    expect(await window.AdminOverlayControl.toggleDisplay()).toBe(false);
+    expect(window.csrfFetch).not.toHaveBeenCalled();
+  });
+
   test("a poll that started before a pause does not put the old state back", async () => {
     showCard();
     document.dispatchEvent(new CustomEvent("admin-overlay-state", { detail: { live: true, count: 2 } }));
@@ -132,7 +155,7 @@ describe("cockpit display card follows the shared display state", () => {
     await window.AdminOverlayControl.toggleDisplay();
 
     expect(window.csrfFetch).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(window.csrfFetch.mock.calls[0][1].body)).toEqual({ mode: "standby" });
+    expect(JSON.parse(window.csrfFetch.mock.calls[0][1].body)).toEqual({ mode: "standby", expected: "live" });
   });
 
   test("repainting with nothing new does not touch the DOM", () => {
@@ -233,4 +256,63 @@ describe("AdminUtils.copyText", () => {
     expect(document.execCommand).not.toHaveBeenCalled();
     expect(toasts).toEqual([["sohCopied", true]]);
   });
+});
+
+describe("display page polling", () => {
+  test("one status request per tick, paused in background, with a legacy count fallback", async () => {
+    jest.useFakeTimers();
+    let hidden = false;
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    document.body.innerHTML = '<div class="admin-dash-grid" data-active-leaf="overlay"><div id="settings-grid"></div></div>';
+    window.DANMU_CONFIG = { session: { logged_in: true } };
+    window.ServerI18n = { t: key => key };
+    let status = { mode: "live", overlay_count: 0 };
+    window.fetch = jest.fn(async url => ({
+      ok: true,
+      json: async () => url === "/overlay_status" ? { overlay_count: 2 } : status,
+    }));
+    try {
+      loadScript("admin-broadcast.js");
+      await jest.advanceTimersByTimeAsync(0);
+      const label = () => document.querySelector("[data-bc-statelabel]").textContent;
+      expect(label()).toContain("uiDisplayNoClients");
+      expect(window.fetch).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(window.fetch).toHaveBeenCalledTimes(2);
+
+      hidden = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await jest.advanceTimersByTimeAsync(15000);
+      expect(window.fetch).toHaveBeenCalledTimes(2);
+
+      status = { mode: "live" };
+      hidden = false;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(window.fetch.mock.calls.slice(2).map(([url]) => url)).toEqual([
+        "/admin/broadcast/status", "/overlay_status",
+      ]);
+      expect(label()).toContain("uiDisplayOn");
+    } finally {
+      delete document.hidden;
+      jest.useRealTimers();
+    }
+  });
+});
+
+test("a normal pause confirmation cannot authorize emergency resume", async () => {
+  const snapshot = {mode:"standby", queue_size:1, control_version:"A"};
+  window.ServerI18n = {t: key => key};
+  window.fetch = jest.fn(async () => ({ok:true, json:async()=>snapshot}));
+  window.HudConfirm = {open: async () => {
+    Object.assign(snapshot, {stopped:true, control_version:"B"});
+    return true;
+  }};
+  window.csrfFetch = jest.fn(async () => ({ok:false,status:409}));
+  window.showToast = jest.fn();
+  loadScript("admin-broadcast.js");
+  expect(await window.AdminOverlayControl.setDisplay(true)).toBe(false);
+  const body = JSON.parse(window.csrfFetch.mock.calls[0][1].body);
+  expect(body).toMatchObject({expected_version:"A",resume:false});
+  expect(window.showToast).toHaveBeenCalledWith("stageChanged",false);
 });

@@ -1,76 +1,18 @@
 # Danmu Fire — Feature Specification
 
-**Status:** Canonical feature inventory (synced 2026-12-11 against v5.14.0; the admin IA and route map below are current, the 5.0.0 notes further down are a historical snapshot)
-**Audience:** designers, PMs, Claude Design agents
-**Pairs with:** [DESIGN.md](../DESIGN.md) (cross-surface UI and UX rules), [CLAUDE.md](../CLAUDE.md) (project rules)
+**Status** · Working tree on 2026-12-13. Check the [changelog](../CHANGELOG.md) for released versions.
+
+**Audience** · Designers, product managers and developers.
+
+**Related documents** · [DESIGN.md](../DESIGN.md) (cross-surface UI and UX rules), [CLAUDE.md](../CLAUDE.md) (project rules)
 
 ---
 
-## What's new in 5.1 → 5.12 (synced 2026-11-19)
-
-One line per release, taken from [CHANGELOG.md](../CHANGELOG.md) (the authority; read it for upgrade notes).
-
-- **5.1.0** (2026-05-18) — Polestar pivot: `#/broadcast` becomes `#/overlay`; replay annotations; time-bound viewer bans; polls with multiple questions and per-question images; font subsetting; viewer theme chip.
-- **5.2.0** (2026-05-19) — Audience aggregation service and backup pack/unpack service; webhook event vocabulary v2; `/admin/search` gains `since`/`until`; help drawer; system overview and security page refit.
-- **5.3.0 / 5.3.1** (2026-05-20) — Desktop client finalised; WebSocket delivery consolidated on the Flask `/ws` route; release artifacts are portable-only.
-- **5.4.0** (2026-07-07) — UI/UX polish across desktop, viewer and admin (desktop remembers window position and size, viewer shows a disconnected banner, poll vote confirmation).
-- **5.4.1 / 5.4.2** (2026-10-15/16) — Delivery tracking (displays report rendering; history separates forwarded, confirmed and unconfirmed); queued messages expire after 24 h; optional 30-day remembered admin login; admin password change survives container updates.
-- **5.5.0** (2026-11-14) — Viewer colour palette configurable from admin; per-message "take down" in the live feed; plugin upload accepts `.py` only.
-- **5.6.0** (2026-11-14) — Slido questions become danmu through the bundled Chrome extension (v0.3.0); live feed labels the message source; Fire token bypasses captcha and public rate limits; display controls unified.
-- **5.7.0** (2026-11-14) — Sidebar reduced from 14 to 11 rows: security, backup and extensions become tabs of System.
-- **5.8.0** (2026-11-14) — Viewer image settings (external images, allowed sites and formats); request size caps on public endpoints and WebSocket messages.
-- **5.9.0** (2026-11-15) — Security hardening: `ALLOW_PLUGIN_UPLOAD`, backups exclude secrets by default, outbound webhook address checks, CSV formula escaping.
-- **5.9.1** (2026-11-15) — Plugin upload is enabled by default again, including in production.
-- **5.10.0** (2026-11-15) — Blocked words, temporary rules and the rule library merge into one persisted list; regex rules are test-run under a time limit when saved.
-- **5.11.0** (2026-11-15) — "Viewer" page renamed Danmu style (彈幕樣式 in the sidebar): one page for themes, defaults and viewer-page appearance; theme font and viewer default colour now take effect.
-- **5.12.0** (2026-11-15) — Time limit on regex matching of each message (shared 0.25 s budget; rules that cannot finish fail closed).
-- **5.13.0** (2026-11-19) — Send limits become one form covering seven scopes; saved limits survive a restart; cooldown and on-screen cap get controls; `/fire` traffic is counted; rate-limit 429s carry `Retry-After`.
-- **5.14.0** (2026-12-11) — Publish an audience logo, move stickers between packs, broadcast effects and export retained messages by exact time range. Bulk moderation shows actual counts and the audience page follows the configured end-of-session behavior.
-- **5.13.1** (2026-11-19) — Event-day fixes: the entry QR and public address no longer silently say `localhost`; the console's message count and clock belong to the running session; the notification bell can reach zero; incoming webhooks honour review rules; the admin panel makes far fewer requests of its own.
-
-The sidebar is now 10 rows (5.11.0 merged Themes into Danmu style). Work after 5.12.0 is planned in [plans/2026-11-15-next-steps.md](plans/2026-11-15-next-steps.md).
-
----
-
-## What's new in 5.0.0 + 2nd-wave (historical, synced 2026-05-05)
-
-Historical snapshot. Several items below have since been renamed, moved or removed (notably the admin IA, see the route map). Full notes in [CHANGELOG.md](../CHANGELOG.md).
-
-### First wave (commit `acca401` and earlier)
-- **Soft Holo HUD design retrofit** across viewer / admin / overlay (10 admin pages: Webhooks, Emojis, Sounds, Scheduler, Stickers, Live Feed, Fonts, Replay, Security, Backup).
-- **Admin bootstrap endpoint** — `GET /admin/bootstrap` replaces the 25-fetch boot wave with a single payload.
-- **Per-rate-limit telemetry** — `/admin/metrics` now reports hits / violations per limiter.
-- **Effects live preview** — inline preview on Effects cards for all 8 built-in `.dme` animations.
-- **Rate Limits live-apply** — `POST /admin/ratelimit/apply` applies new caps without restart.
-- **⌘K command palette** — keyboard navigation between admin routes.
-- **Edge-state pages** — viewer offline, overlay connecting, admin lockout (4 P2 states retrofitted).
-- **P0-0 admin IA consolidation** — (superseded; the current sidebar is 3 groups / 10 rows, see
-  [Server admin route map](#server-admin-route-map--ui-pages).) Legacy route hashes alias into
-  tabs or deeplink-only pages. Dedicated mobile-admin was removed; `/admin/` uses its
-  normal responsive layout on phones.
-- **`admin.js` modularised** — split into login + dashboard modules (since then split further; the admin JS is bundled into `server/static/js/admin.bundle.js`, see [CONTRIBUTING.md](../CONTRIBUTING.md)).
-
-### Second wave (2026-04-25 PM, post-`acca401`)
-
-Triggered by Claude Design fetching a refreshed handoff bundle (5 new admin components: `admin-display-settings`, `admin-polls`, `admin-ratelimits`, `admin-viewer-theme`, `priority-2-pieces`).
-
-- **Polls multi-question session + per-question image upload (P0-1)** — schema bumped to `poll.questions[]`; `POST /admin/poll/<id>/upload-image/<qid>` (≤2 MB, JPG/PNG/WebP, magic-byte check, path-traversal guarded). Public `GET /polls/media/<path>`. Backward-compat preserved for legacy single-question callers.
-- **Polls Live HUD + Results page** — active-state replaces Builder with CountdownRing + leader-gradient bars + queue mini + auto-advance toggle; ended-state shows winner callout + ranked bars + Participation/Timeline tiles + CSV/JSON/copy export rail (per-question Tab pagination).
-- **Display Settings v2 redesign (P0-3)** — full rewrite from `<details>` accordion to `1fr / 340px` two-column grid: 6 flat table-rows (`OPACITY · FONT SIZE · SPEED · COLOR · FONT FAMILY · LAYOUT`) + right-rail PreviewCard (live 2-pill stage) / DeployCard / SummaryCard. FontSize uses 5 monospaced chips, Layout uses 5-tile glyph grid, Color uses prototype 8-color palette.
-- **Stickers multi-pack model (P1-4 backend)** — `StickerPack {id, name, enabled, weight, order}` + `Sticker.pack_id` FK persisted to `runtime/stickers/{packs,stickers}.json`. Idempotent migration assigns existing stickers to a synthetic `default` pack. New endpoints `POST /admin/stickers/packs/{create,<id>/toggle,<id>/rename,<id>/reorder,<id>}` + `POST /admin/stickers/<name>/assign`.
-- **Sounds per-tile inline volume (P1-2)** — per-sound volume 0..1 persisted to `runtime/sounds/sound_volumes.json`; trigger-rule volume cascades over per-sound default. Inline 100-px slider per Sound tile.
-- **Effects user `.dme` live preview (P3-2 follow-up)** — user-uploaded `.dme` cards now animate too (was: builtin-8-only). Lazy-fetches `/admin/effects/<name>/content` + `/admin/effects/preview`, injects keyframes, observes IntersectionObserver for off-screen pause.
-- **Desktop 控制 dedicated admin page (`/admin/#/overlay`, legacy `#/broadcast` alias; sidebar label now 顯示層 / Display)** — state strip with circular cyan dot + `DESKTOP · ON` + uptime/connections/messages meta + `■ 停止顯示` button (toggles to OFF); session lifecycle (start/end/archive) lives in `#/history/sessions`. Polestar 2026-05-18: 2-state Desktop display toggle replaces the legacy 4-state broadcast lifecycle.
-- **Rate Limits enhancements** — LOGIN scope adds LOCKOUT seconds knob; per-scope 24-bar sparkline; `effective_rate = N/W · burst = round(N×1.5)` mono footer; bottom row gains ViolationsFeed (TIME / SCOPE / KEY / UA / HITS / [BLOCK]) + IpPolicyCard (DENY/ALLOW list).
-- **Viewer Theme out-of-scope legend** — card under preview frame links to the right route per scope (彈幕色 → Theme Packs / 字級 → Display Settings / 效果 → Effects / 速率限制 → Moderation).
-- **Viewer prototype parity sweep** — hero 2-col restored (left lockup + right ConnChip stack); single-language form labels; preview gradient + scanline; ConnChip `·` interpunct + `cyanSoft` online state; full-width `？` placeholder; Layout sub `右→左`; Hero font-size `clamp(3.2rem, 8vw, 6rem)` matching `HERO_SIZE.hero`.
-- **Admin Login i18n alignment** — strings now match prototype literally (`管理後台登入` / `管理密碼` / `伺服器上線`); previous placeholder copy invented in commit `249d4bc` was replaced.
-
----
+[Server features](#server-features) · [Admin routes](#server-admin-route-map--ui-pages) · [Desktop client](#desktop-client-features) · [Scenarios](#end-to-end-scenarios) · [Persistence](#persistence-map) · [Display development](DEVELOPMENT.md)
 
 ## Why this file exists
 
-Designers keep inventing features that already exist under different names, or proposing new features the codebase does not support. This doc is the complete, frozen feature map. **Before adding any new card, modal, button, or section to a mockup, confirm the feature is listed here.** If it is not, it does not exist — raise it as a separate scope discussion, do not silently expand the design.
+Use this inventory to check the names, scope and entry points of existing features before designing a screen. If a capability is missing, compare the [backend and UI inventory](product/backend-ui-coverage.md) with the implementation before proposing a new feature.
 
 Product boundaries:
 - **Danmu Fire brings audience messages onto a shared screen.** Viewers send from the web page, the host operates the admin console, and an Electron display or OBS Browser Source renders the messages.
@@ -158,19 +100,18 @@ Admin sets *defaults + ranges* for viewer-side sliders, edited on the 彈幕樣�
 | Key | Type | Purpose |
 |---|---|---|
 | `Color` | hex string | Default text color |
-| `Opacity` | int 0–100 | Default text opacity % |
-| `FontSize` | int 20–100 | Default font size (px) |
-| `Speed` | int 1–10 | Default scroll speed multiplier |
+| `Opacity` | int 20–100 | Default text opacity % |
+| `FontSize` | int 16–64 | Default font size (px) |
+| `Speed` | number 0.5–3.0 | Network speed, default 1.0 |
 | `FontFamily` | string | Default font (NotoSansTC + uploads + system) |
 | `Effects` | string[] | Default stacked effects |
-| `Layout` | enum (scroll / top / bottom / float / rise) | Display mode (5 layouts) |
-| `Nickname` | string | Default display name |
+| `Layout` | enum (scroll / top_fixed / bottom_fixed / float / rise) | Display mode (5 layouts) |
 | `ViewerThemeMode` | `[true, mode]` | Force the viewer page light / dark, or `auto` (follow `prefers-color-scheme`) |
 | `ViewerLangMode` | `[true, mode]` | Force the viewer page language (zh / en / ja / ko), or `auto` |
 | `ViewerFireCooldownSec` | `[true, sec]`, float 0–10 | Client-side cooldown after a successful `/fire`; 0 disables (set from the 發送上限 tab) |
 | `ViewerColorPicker` | `[bool]` (default `[true]`) | Whether viewers may pick their own colour (the palette itself is configured in admin, up to 64 colours) |
 
-Stored in `server/runtime/settings.json`. See `SETTABLE_OPTION_KEYS` in [server/config.py](../server/config.py).
+Defaults and bounds are defined in [settings.py](../server/managers/settings.py) and persisted to `server/runtime/settings.json`. A nickname belongs to an individual message. Screen area, track count, collision handling and stroke mode are [display settings](DEVELOPMENT.md).
 
 ### 3. Moderation
 
@@ -220,7 +161,7 @@ Theme bundle flags (`palette / font / layout / bg / effects`) drive the admin ba
 | Plugins | `server/plugins/` (bundled examples) + `server/user_plugins/` + `/admin/plugins/{list,enable,disable,reload,uninstall,upload,console}` | Python plugins (`.py` only) with hooks `on_fire`, `on_connect`, `on_disconnect`, `on_poll_vote`, `on_startup`, `on_shutdown`; upload is controlled by `ALLOW_PLUGIN_UPLOAD` (enabled by default). See [server/PLUGIN_GUIDE.md](../server/PLUGIN_GUIDE.md) |
 | API tokens | `/admin/api-tokens[/<token_id>]` | Machine-caller tokens for the API (System › Extensions) |
 | Fire token | `/admin/integrations/fire-token[/regenerate,/revoke,/usage,/audit]` | A token that lets an integration call `/fire` without captcha or public rate limits; filtering, review, bans and the on-screen cap still apply |
-| Slido bridge | [slido-extension/](../slido-extension/README.md), `/admin/integrations/slido/status`, `/admin/integrations/sources/recent` | Chrome MV3 extension (v0.3.0, unofficial) read from the host's open Slido event page; new questions are sent to `/fire` with `X-Fire-Source: slido`. Anonymous questions show as "Slido" with no participant id (can be taken down or keyword-blocked, not person-blocked); named ones carry `slido:<id>`. The admin status card shows waiting / receiving / error states. The extension zip is built by `server/scripts/build_slido_extension_zip.py` |
+| Slido bridge | [slido-extension/](../slido-extension/README.md), `/admin/integrations/slido/status`, `/admin/integrations/sources/recent` | Chrome MV3 extension (v0.3.1, unofficial) reads from the host's open Slido event page; new questions are sent to `/fire` with `X-Fire-Source: slido`. Anonymous questions show as "Slido" with no participant id (can be taken down or keyword-blocked, not person-blocked); named ones carry `slido:<id>`. The admin status card shows waiting / receiving / error states. The extension zip is built by `server/scripts/build_slido_extension_zip.py` |
 
 ### 7. Security surface
 
@@ -301,71 +242,17 @@ Deeplink-only routes (not in the sidebar) remain in `ADMIN_ROUTES`:
 
 ## Desktop client features
 
-The Electron app at [danmu-desktop/](../danmu-desktop/) has two windows. Treat them as separate products with one shared store.
+### 1. Control window
 
-### 1. Main window (`index.html`) — display controller (v5.0.0+)
+The [control window](../danmu-desktop/index.html) loads `dist/renderer.bundle.js`. The operator can apply a server address, test the connection, select the output under 顯示在 and open the display. Live controls include 清空畫面, 試放一則, 顯示入場 QR and 運作診斷.
 
-> **Re-positioned in v5.0.0:** the desktop client is the **顯示端 / Overlay
-> player**, not a remote control panel. Display tuning (opacity / speed /
-> font / color / stroke / shadow / track count) lives in **`/admin/`**,
-> not here. The client currently has three sidebar tabs total: Connection,
-> Overlay, and About.
+The settings panel groups server configuration, general preferences, About and settings backup. General preferences cover opening the display at login and the startup animation. Import and export live under 設定備份. The host controls audience defaults and display layout in the web admin.
 
-**Connection** (sidebar `連線 / CONNECTION`, default tab on first run)
-- Server host (IP or hostname) + port input
-- WebSocket auth token (optional, paste-only — admin generates via
-  `/admin/` → WebSocket token auth section)
-- Test connection button — opens `wss://${host}:${port}/ws` and reports
-  pass/fail (matches the actual runtime URL since v5.0.0)
-- Recent servers list (persists last successful host)
-- Connection status badge (idle / connecting / connected / disconnected
-  / failed) + reconnect count / uptime metrics
+### 2. Projection window
 
-**Overlay** (sidebar `Overlay / DISPLAY`)
-- Display target chips backed by `API.getDisplays()`
-- Sync multi-display checkbox (spawn one overlay per display)
-- One primary runtime control:
-  - `開啟 / 關閉 Overlay` button — spawns/closes the overlay child window + WS
-- One secondary action:
-  - `⌫ 清空畫面` — sends `overlay-clear` IPC to every overlay window so
-    they drop currently-rendering danmu **without disconnecting WS**
-- Note panel reminding the user that danmu styling (font / color / size /
-  opacity / speed / layout / effects) lives in the viewer + admin, not
-  here
+Each [child window](../danmu-desktop/child.html) loads `dist/child.bundle.js` from [overlay-entry.js](../danmu-desktop/overlay-entry.js). It receives WebSocket events and renders on a transparent surface. The OBS browser source at `/overlay` and Electron share [message rendering, recall and clear](../server/static/js/overlay-message.js), [layout and animation](../server/static/js/overlay-layout.js) and [render confirmation](../server/static/js/overlay-render-confirmation.js). Each output measures its own viewport, fonts and message dimensions.
 
-**About** (sidebar `關於 / ABOUT`)
-- Version, platform, GitHub link, license
-- Update check / download progress / restart-to-install actions
-
-**Persisted state** (localStorage `danmu-settings`)
-- `host`, `port`, `displayIndex`, `syncMultiDisplay`, `wsToken`
-- (No `useWss` field since v5.0.0 — wss is the only path.)
-- (No display-tuning fields — those are server-side admin settings.)
-
-**Removed in v5.0.0** (was in the old controller; now lives in admin or
-was deprecated):
-- ✗ Opacity / speed / font-size / color / stroke / shadow sliders
-- ✗ Display-area top / height masks, max tracks, collision detection
-- ✗ Test danmu input, batch test
-- ✗ Startup animation (LINK START / 領域展開 / custom) UI controls
-- ✗ Export / import settings buttons (will likely return as Advanced)
-- ✗ "Use WSS" checkbox (always wss now)
-
-### 2. Overlay window (`child.html`) — display role
-
-Render-only. No user input. Spawned by the main window.
-
-- Frameless, transparent, click-through
-- Positioned to match selected display bounds (fullscreen)
-- Receives danmu over **`wss://${host}:${port}/ws`** (same HTTPS/web port as admin/viewer)
-- Self-signed cert auto-trusted via `trusted-wss-hosts` registry (scoped to current `host:port` only — never global)
-- Track manager assigns each danmu to a collision-aware lane
-- Applies admin-side display-area mask (top + height %) when configured server-side
-- HUD label bottom-right shows active danmu count
-- Heartbeat every 15s; reconnects with exponential backoff 3–30s, max 10 attempts
-- Listens for `overlay-clear` IPC from main → drops `.danmu / .danmu-wrapper / h1.danmu` nodes without touching WS
-- Plays startup animation (LINK START / 領域展開 / custom) once per spawn — settings come from `loadStartupAnimationSettings()` localStorage default; UI controls were removed from main window in v5.0.0
-- Konami code (↑↑↓↓←→←→BA) on main window triggers an effect on all children
+See the [projection guide](wiki/Display.md) for placement, safe areas, legibility and queue behavior.
 
 ### 3. Main process + tray
 
@@ -374,7 +261,6 @@ Render-only. No user input. Spawned by the main window.
   (10s delay) and every 4h where platform updater metadata is published.
   Current policy publishes macOS ZIP metadata only; Windows updater metadata is
   intentionally unpublished while Windows remains portable-only.
-- About window (`about.html`) — version + GitHub link
 - IPC surface (preload bridge) — see channels in [ipc-handlers.js](../danmu-desktop/main-modules/ipc-handlers.js); do not add new channels without extending preload
 
 ### 4. Packaging
@@ -388,18 +274,19 @@ unpublished while Windows remains portable-only.
 
 ## End-to-end scenarios
 
-These scenarios preserve the v5.0 design baseline. For current roles, interface labels, event-day handoffs and recovery paths, use [user needs and workflows](product/user-flows.md).
+See [user needs and workflows](product/user-flows.md) for event-day handoffs and recovery paths.
 
-### Scenario A — Streamer preparing to go live (v5.0.0)
-1. Launch desktop app → Connection tab accepts host/port → "Test connection" runs `wss://${host}:${port}/ws` against the configured server
-2. Pick display in the Overlay tab → click `開啟 Overlay` → overlay child window spawns on chosen display
-3. Open `/admin/` (browser, not in client) → pick theme → adjust default Color / Speed / FontSize → activate effects
-4. Send a real danmu from `/` (or another viewer) to confirm rendering. **Test danmu UI no longer in client — that moved to admin.**
+### Scenario A — Preparing to go live
+
+1. Apply the server address in the desktop controller, test the connection and open the target display.
+2. Choose defaults in the web admin. Use 試放一則 on the controller to check the selected screen.
+3. Scan the audience QR code and send a real message from a phone. Check the projected result and the OBS output separately.
 
 ### Scenario B — Viewer fires a danmu
-1. Visit `/`
-2. Type text → optional tweaks (color / effects / nickname) within admin-set ranges
-3. Press Fire → danmu appears on overlay within ~100ms
+
+1. Visit `/`, type a message and choose from the options the host enabled.
+2. Send and check the response. Review, paused playback, capacity limits and occupied tracks can all delay appearance.
+3. A render receipt confirms that at least one display reported a visible message. It cannot confirm every output.
 
 ### Scenario C — Admin handles spam
 1. Spot bad danmu in the `#/live` feed
@@ -493,4 +380,64 @@ If a designer wants one of these, it is a **new product scope** and needs explic
 4. **When showing flows**: use the 7 scenarios above as the storyboard backbone.
 5. **When in doubt about what persists**: check the persistence map. Volatile state should not have a "Reset" button unless the data visibly accumulates (fingerprints, history, widgets).
 
-Last sync: 2026-11-19 against the current workspace, `APP_VERSION = 5.13.1`. The desktop-client sections were not re-audited in this pass and still describe v5.0.0 behaviour.
+---
+
+## Release history from 5.1 through 5.14
+
+One line per release, taken from [CHANGELOG.md](../CHANGELOG.md).
+
+- **5.1.0** (2026-05-18) — Polestar pivot: `#/broadcast` becomes `#/overlay`; replay annotations; time-bound viewer bans; polls with multiple questions and per-question images; font subsetting; viewer theme chip.
+- **5.2.0** (2026-05-19) — Audience aggregation service and backup pack/unpack service; webhook event vocabulary v2; `/admin/search` gains `since`/`until`; help drawer; system overview and security page refit.
+- **5.3.0 / 5.3.1** (2026-05-20) — Desktop client finalised; WebSocket delivery consolidated on the Flask `/ws` route; release artifacts are portable-only.
+- **5.4.0** (2026-07-07) — UI/UX polish across desktop, viewer and admin (desktop remembers window position and size, viewer shows a disconnected banner, poll vote confirmation).
+- **5.4.1 / 5.4.2** (2026-10-15/16) — Delivery tracking (displays report rendering; history separates forwarded, confirmed and unconfirmed); queued messages expire after 24 h; optional 30-day remembered admin login; admin password change survives container updates.
+- **5.5.0** (2026-11-14) — Viewer colour palette configurable from admin; per-message "take down" in the live feed; plugin upload accepts `.py` only.
+- **5.6.0** (2026-11-14) — Slido questions become danmu through the bundled Chrome extension (v0.3.0); live feed labels the message source; Fire token bypasses captcha and public rate limits; display controls unified.
+- **5.7.0** (2026-11-14) — Sidebar reduced from 14 to 11 rows: security, backup and extensions become tabs of System.
+- **5.8.0** (2026-11-14) — Viewer image settings (external images, allowed sites and formats); request size caps on public endpoints and WebSocket messages.
+- **5.9.0** (2026-11-15) — Security hardening: `ALLOW_PLUGIN_UPLOAD`, backups exclude secrets by default, outbound webhook address checks, CSV formula escaping.
+- **5.9.1** (2026-11-15) — Plugin upload is enabled by default again, including in production.
+- **5.10.0** (2026-11-15) — Blocked words, temporary rules and the rule library merge into one persisted list; regex rules are test-run under a time limit when saved.
+- **5.11.0** (2026-11-15) — "Viewer" page renamed Danmu style (彈幕樣式 in the sidebar): one page for themes, defaults and viewer-page appearance; theme font and viewer default colour now take effect.
+- **5.12.0** (2026-11-15) — Time limit on regex matching of each message (shared 0.25 s budget; rules that cannot finish fail closed).
+- **5.13.0** (2026-11-19) — Send limits become one form covering seven scopes; saved limits survive a restart; cooldown and on-screen cap get controls; `/fire` traffic is counted; rate-limit 429s carry `Retry-After`.
+- **5.13.1** (2026-11-19) — Event-day fixes: the entry QR and public address no longer silently say `localhost`; the console's message count and clock belong to the running session; the notification bell can reach zero; incoming webhooks honour review rules; the admin panel makes far fewer requests of its own.
+- **5.15.0** (2026-12-13) — Rehearse on selected displays, run a continuous screen wall, moderate live questions and handle queued messages during handoff.
+- **5.14.0** (2026-12-11) — Publish an audience logo, move stickers between packs, broadcast effects and export retained messages by exact time range. Bulk moderation shows actual counts and the audience page follows the configured end-of-session behavior.
+
+
+---
+
+## What's new in 5.0.0 + 2nd-wave (historical, synced 2026-05-05)
+
+Historical snapshot. Several items below have since been renamed, moved or removed (notably the admin IA, see the route map). Full notes in [CHANGELOG.md](../CHANGELOG.md).
+
+### First wave (commit `acca401` and earlier)
+- **Soft Holo HUD design retrofit** across viewer / admin / overlay (10 admin pages: Webhooks, Emojis, Sounds, Scheduler, Stickers, Live Feed, Fonts, Replay, Security, Backup).
+- **Admin bootstrap endpoint** — `GET /admin/bootstrap` replaces the 25-fetch boot wave with a single payload.
+- **Per-rate-limit telemetry** — `/admin/metrics` now reports hits / violations per limiter.
+- **Effects live preview** — inline preview on Effects cards for all 8 built-in `.dme` animations.
+- **Rate Limits live-apply** — `POST /admin/ratelimit/apply` applies new caps without restart.
+- **⌘K command palette** — keyboard navigation between admin routes.
+- **Edge-state pages** — viewer offline, overlay connecting, admin lockout (4 P2 states retrofitted).
+- **P0-0 admin IA consolidation** — (superseded; the current sidebar is 3 groups / 10 rows, see
+  [Server admin route map](#server-admin-route-map--ui-pages).) Legacy route hashes alias into
+  tabs or deeplink-only pages. Dedicated mobile-admin was removed; `/admin/` uses its
+  normal responsive layout on phones.
+- **`admin.js` modularised** — split into login + dashboard modules (since then split further; the admin JS is bundled into `server/static/js/admin.bundle.js`, see [CONTRIBUTING.md](../CONTRIBUTING.md)).
+
+### Second wave (2026-04-25 PM, post-`acca401`)
+
+Triggered by Claude Design fetching a refreshed handoff bundle (5 new admin components: `admin-display-settings`, `admin-polls`, `admin-ratelimits`, `admin-viewer-theme`, `priority-2-pieces`).
+
+- **Polls multi-question session + per-question image upload (P0-1)** — schema bumped to `poll.questions[]`; `POST /admin/poll/<id>/upload-image/<qid>` (≤2 MB, JPG/PNG/WebP, magic-byte check, path-traversal guarded). Public `GET /polls/media/<path>`. Backward-compat preserved for legacy single-question callers.
+- **Polls Live HUD + Results page** — active-state replaces Builder with CountdownRing + leader-gradient bars + queue mini + auto-advance toggle; ended-state shows winner callout + ranked bars + Participation/Timeline tiles + CSV/JSON/copy export rail (per-question Tab pagination).
+- **Display Settings v2 redesign (P0-3)** — full rewrite from `<details>` accordion to `1fr / 340px` two-column grid: 6 flat table-rows (`OPACITY · FONT SIZE · SPEED · COLOR · FONT FAMILY · LAYOUT`) + right-rail PreviewCard (live 2-pill stage) / DeployCard / SummaryCard. FontSize uses 5 monospaced chips, Layout uses 5-tile glyph grid, Color uses prototype 8-color palette.
+- **Stickers multi-pack model (P1-4 backend)** — `StickerPack {id, name, enabled, weight, order}` + `Sticker.pack_id` FK persisted to `runtime/stickers/{packs,stickers}.json`. Idempotent migration assigns existing stickers to a synthetic `default` pack. New endpoints `POST /admin/stickers/packs/{create,<id>/toggle,<id>/rename,<id>/reorder,<id>}` + `POST /admin/stickers/<name>/assign`.
+- **Sounds per-tile inline volume (P1-2)** — per-sound volume 0..1 persisted to `runtime/sounds/sound_volumes.json`; trigger-rule volume cascades over per-sound default. Inline 100-px slider per Sound tile.
+- **Effects user `.dme` live preview (P3-2 follow-up)** — user-uploaded `.dme` cards now animate too (was: builtin-8-only). Lazy-fetches `/admin/effects/<name>/content` + `/admin/effects/preview`, injects keyframes, observes IntersectionObserver for off-screen pause.
+- **Desktop 控制 dedicated admin page (`/admin/#/overlay`, legacy `#/broadcast` alias; sidebar label now 顯示層 / Display)** — state strip with circular cyan dot + `DESKTOP · ON` + uptime/connections/messages meta + `■ 停止顯示` button (toggles to OFF); session lifecycle (start/end/archive) lives in `#/history/sessions`. Polestar 2026-05-18: 2-state Desktop display toggle replaces the legacy 4-state broadcast lifecycle.
+- **Rate Limits enhancements** — LOGIN scope adds LOCKOUT seconds knob; per-scope 24-bar sparkline; `effective_rate = N/W · burst = round(N×1.5)` mono footer; bottom row gains ViolationsFeed (TIME / SCOPE / KEY / UA / HITS / [BLOCK]) + IpPolicyCard (DENY/ALLOW list).
+- **Viewer Theme out-of-scope legend** — card under preview frame links to the right route per scope (彈幕色 → Theme Packs / 字級 → Display Settings / 效果 → Effects / 速率限制 → Moderation).
+- **Viewer prototype parity sweep** — hero 2-col restored (left lockup + right ConnChip stack); single-language form labels; preview gradient + scanline; ConnChip `·` interpunct + `cyanSoft` online state; full-width `？` placeholder; Layout sub `右→左`; Hero font-size `clamp(3.2rem, 8vw, 6rem)` matching `HERO_SIZE.hero`.
+- **Admin Login i18n alignment** — strings now match prototype literally (`管理後台登入` / `管理密碼` / `伺服器上線`); previous placeholder copy invented in commit `249d4bc` was replaced.

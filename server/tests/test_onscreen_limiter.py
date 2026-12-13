@@ -187,3 +187,109 @@ def test_queue_preserves_order_under_concurrency():
     for t in threads:
         t.join()
     assert onscreen_limiter.get_state()["queue_len"] == 20
+
+
+def test_shorter_deadline_wakes_the_same_worker():
+    onscreen_config.set_state(max_onscreen_danmu=2, overflow_mode="queue")
+    received = threading.Event()
+    onscreen_limiter.try_send({"text": "long", "speed": 1}, lambda _: True)
+    worker = onscreen_limiter._sweep_thread
+    short = {"text": "short", "layout": "top_fixed", "layoutConfig": {"duration": 100}}
+    onscreen_limiter.try_send(short, lambda _: True)
+    result = onscreen_limiter.try_send({"text": "next"}, lambda _: received.set() or True)
+    assert result["status"] == "queued"
+    assert received.wait(timeout=1.5)
+    assert onscreen_limiter._sweep_thread is worker
+    assert onscreen_limiter.get_state()["in_flight"] == 2
+
+
+def test_failures_do_not_accumulate_deadlines():
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="drop")
+    for _ in range(100):
+        onscreen_limiter.try_send({"text": "failed"}, lambda _: False)
+    assert onscreen_limiter.get_state()["in_flight"] == 0
+    assert len(onscreen_limiter._deadlines) <= 32
+
+
+def test_queue_keeps_fifo_after_failed_delivery_and_raised_cap():
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="queue")
+    done = threading.Event()
+    seen = []
+
+    def send(data):
+        seen.append(data["text"])
+        if data["text"] == "last":
+            done.set()
+        return data["text"] != "failed"
+
+    first = {"text": "first", "layout": "float", "layoutConfig": {"duration": 250}}
+    onscreen_limiter.try_send(first, send)
+    for text in ("failed", "second", "third", "last"):
+        assert onscreen_limiter.try_send({"text": text}, send)["status"] == "queued"
+    onscreen_config.set_state(max_onscreen_danmu=3, overflow_mode="queue")
+    assert done.wait(2)
+    assert seen == ["first", "failed", "second", "third", "last"]
+    assert onscreen_limiter.get_state()["in_flight"] == 3
+
+
+def test_same_deadline_failed_send_only_releases_its_own_slot(monkeypatch):
+    onscreen_config.set_state(max_onscreen_danmu=2, overflow_mode="drop")
+    now = time.monotonic()
+    monkeypatch.setattr(onscreen_limiter, "_now", lambda: now)
+    onscreen_limiter.try_send({"text": "kept"}, lambda _: True)
+    with pytest.raises(RuntimeError):
+        onscreen_limiter.try_send({"text": "failed"}, MagicMock(side_effect=RuntimeError))
+    assert onscreen_limiter.get_state()["in_flight"] == 1
+    assert onscreen_limiter.try_send({"text": "next"}, lambda _: True)["status"] == "sent"
+    assert onscreen_limiter.try_send({"text": "full"}, lambda _: True)["reason"] == "full"
+
+
+def test_new_send_during_drain_cannot_jump_a_waiting_message():
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="queue")
+    seen = []
+    done = threading.Event()
+
+    def send(data):
+        text = data["text"]
+        seen.append(text)
+        if text == "second":
+            onscreen_config.set_state(max_onscreen_danmu=3, overflow_mode="queue")
+            onscreen_limiter.try_send({"text": "new"}, send)
+        if len(seen) == 4:
+            done.set()
+        return True
+
+    first = {"text": "first", "layout": "float", "layoutConfig": {"duration": 150}}
+    onscreen_limiter.try_send(first, send)
+    for text in ("second", "third"):
+        onscreen_limiter.try_send({"text": text}, send)
+    assert done.wait(2)
+    assert seen == ["first", "second", "third", "new"]
+
+
+def test_pressure_skips_expiries_without_charging_phantom_slots(monkeypatch):
+    from server.services import delivery_tracking, stage
+
+    clock = [100.0]
+    monkeypatch.setattr(onscreen_limiter, "_now", lambda: clock[0])
+    monkeypatch.setattr(onscreen_limiter, "_ensure_sweep_running", lambda: None)
+    monkeypatch.setattr(stage, "adaptive", True)
+    monkeypatch.setattr(stage, "max_age", 5)
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="queue")
+
+    def queue(key):
+        return onscreen_limiter.try_send(
+            {"text": key, "message_id": key, "speed": 0.5}, lambda data: True
+        )
+
+    assert queue("busy")["status"] == "sent"
+    assert queue("short")["status"] == "queued"
+    assert delivery_tracking.snapshot("short")["status"] == "queued"
+    assert onscreen_limiter.pressure() == dict(count=1, seconds=0, expiring=1, cap=1, active=1)
+    monkeypatch.setattr(stage, "max_age", 60)
+    queue("later")
+    assert onscreen_limiter.pressure() == dict(count=2, seconds=20, expiring=1, cap=1, active=1)
+    clock[0] += 5
+    onscreen_limiter._sweep_expired()
+    assert delivery_tracking.snapshot("short")["status"] == "expired"
+    assert onscreen_limiter.pressure() == dict(count=1, seconds=15, expiring=0, cap=1, active=1)

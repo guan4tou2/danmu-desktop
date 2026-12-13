@@ -80,7 +80,7 @@
       accent: T.amber,
     },
     scheduler: {
-      icon: "⏰", titleKey: "emptySchedulerTitle",
+      icon: "◷", titleKey: "emptySchedulerTitle",
       descKey: "emptySchedulerDesc",
       actionLabelKey: "emptySchedulerAction",
       action: () => { location.hash = "#/system/scheduler"; },

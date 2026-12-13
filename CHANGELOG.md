@@ -5,6 +5,40 @@
 格式基於 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.0.0/)，
 版本號遵循 [Semantic Versioning](https://semver.org/lang/zh-TW/)。
 
+## [Unreleased]
+
+## [5.15.0] - 2026-12-13
+
+### 修正
+
+- 多人控場時，舊確認視窗無法解除新的緊急停止或清掉下一場留言。批次審核與投票操作也會核對目前狀態。
+- 撤回提問原文會一併移除公開提問和大字投影。滿載預估會分開顯示可能過期的則數，手機回執與歷史紀錄同步標示未播出的逾期留言。
+
+### 新增
+
+- 顯示層加入彩排回報、主持人公告、緊急停止、待播管理及自動密度調整。結束場次會清除尚未播出的內容、審核佇列、投票與提問板。
+- 觀眾可重試送出、查看呈現回報，在公開提問板按讚。主持人可整合網頁和 Slido 提問、合併重複問題並投影。
+- 桌面端可辨識螢幕、儲存群組與各台投影設定。顯示視窗失聯時提示缺少的螢幕，並嘗試恢復意外關閉的視窗。
+
+### 改善
+
+- 後台顯示層集中顯示播放狀態、待播量和清場操作。公告送出期間防止重複點擊並保留下一則草稿。提問可搜尋和篩選未回答，正在投影的題目會留在最上方。
+- 手機點有待審數字的「審核」可直接開啟佇列。放大通過與拒絕按鈕，倒數更新時保留操作焦點。
+- 桌面端新增選用的跨螢幕連續移動。左右並排時滾動彈幕由右往左，上下排列時滾動和上升彈幕由下往上。保留每台各播一份的預設行為，修正 macOS 選單列與 Dock 導致的投影偏移。
+- Electron 與網頁投影將同一影格收到的彈幕一起量測，再依序選軌。排隊期間先隱藏內容，減少大量訊息同時進來時的排版和繪圖圖層。進場前撤回或清空也會取消待顯示內容。
+- Electron 控制視窗只載入一份翻譯資料，投影視窗負責軌道與特效。修正系統語言載入後已儲存的伺服器位址被提示文字蓋掉的問題。封裝時排除重複的依賴程式碼與圖示原始檔，保留授權文件和離線資源。
+- 後台首次進入素材、小工具、彈幕樣式或系統擴充時才建立相關區塊。切換分頁保留已輸入的內容。素材頁合併音效和規則查詢，彈幕樣式頁的主題和樣式表共用字型清單。
+- 後台顯示層一次取得播放模式、場次與連線數。手機導覽和控制台共用待審數量，切到背景會暫停更新，回到前景再補抓。修正切換語言後顯示層名稱和手機導覽未同步更新的問題。
+- 後台啟動時只建立一次操作介面。控制台場次橫幅與數字共用計時器，離開即停止輪詢。紀錄頁在進入時才讀取場次清單。
+- Electron 由軌道管理和連線控制各自管理狀態，移除未共用的狀態庫與事件匯流排。
+- Slido 設定頁和背景程序共用設定規則。新安裝的本機預設網址改為 `http://localhost:8080`，保留既有自訂網址。
+- 網頁與 Electron 共用彈幕內容渲染。自訂字型載入中撤回單則訊息，載入完成後也不會再出現。
+- 同屏排程移除重複記錄。排隊途中調高同屏上限，先前等待的留言仍依序送出。
+- 開啟防重疊時，浮動和上升彈幕會從能立即進場的軌道等機率抽選，減少訊息集中在連續忙碌軌道旁的情況。固定和滾動的順序不變。
+- OBS 與 Electron 共用彈幕選位、長句換行和呈現確認。滾動彈幕依字寬與速度錯開進場，清空時一併取消等待中的動畫。
+- 伺服器收到訊息後喚醒傳送程序，同屏名額改由共用排程管理。桌面端減少閒置時的畫面更新，兩端內建字型改用 WOFF2。
+- 更新雙語 README、Slido 說明與 [Wiki 投影指南](docs/wiki/Display.md)。新增[顯示端開發指南](docs/DEVELOPMENT.md)與[本機量測紀錄](docs/perf/2026-12-13-display.md)。
+
 ## [5.14.0] - 2026-12-11
 
 ### 新增
@@ -384,7 +418,7 @@ upgrading from 5.1.0 see new admin pages and 2 new backend modules
 - **System Events polish** ([admin-events-log.js](server/static/js/admin-events-log.js)) — category chip row (9 chips: ws/msg/plugin/webhook/rate/system/filter/overlay/backup), LIVE pulse indicator, JSON export action. Per `batch12-system.jsx` SystemEventsPage.
 - **Effects right-rail** ([admin-effects-mgmt.js](server/static/js/admin-effects-mgmt.js) + [admin.js](server/static/js/admin.js)) — LIBRARY STATS card (TOTAL / ACTIVE / CATEGORIES / USER UPLOADS) + STACKING RULES info card, both stacked below the existing YAML inspector. Per `batch12-effects.jsx`.
 - **Overlay Widgets v5 chrome** ([admin-widgets.js](server/static/js/admin-widgets.js)) — KPI strip (TOTAL / ACTIVE / KINDS / OBS URL) + right-rail OBS Browser Source URL card with one-click copy + 16:9 mini preview placeholder. Per-card head gains L# layer chip + URL display + lime left-border when active. Per `batch12-overlay-widgets.jsx`.
-- **Tray Popover refit** ([danmu-desktop/tray-popover.html](danmu-desktop/tray-popover.html)) — status dot header + overlay state line (OVERLAY ON/OFF/PAUSED + uptime) + 3-col stats strip (MSGS/FP/RATE) + primary CTA (啟動/暫停/繼續) + Quick actions row (清空螢幕 / 開啟管理介面 / 關於 / 結束). Window Picker + Disconnected-state UI deferred (need new Electron BrowserWindow + IPC plumbing).
+- **Tray Popover refit** ([danmu-desktop/tray-popover.html](https://github.com/guan4tou2/danmu-desktop/blob/2cabd3047d9644e48e6d8ef55a6c8c9dfdd2fc92/danmu-desktop/tray-popover.html)) — status dot header + overlay state line (OVERLAY ON/OFF/PAUSED + uptime) + 3-col stats strip (MSGS/FP/RATE) + primary CTA (啟動/暫停/繼續) + Quick actions row (清空螢幕 / 開啟管理介面 / 關於 / 結束). Window Picker + Disconnected-state UI deferred (need new Electron BrowserWindow + IPC plumbing).
 - **Yellow batch refit** ([admin-about.js](server/static/js/admin-about.js) + [admin-audit.js](server/static/js/admin-audit.js) + [admin-setup-wizard.js](server/static/js/admin-setup-wizard.js)) — about page becomes full-width version card + system info + changelog + license row; audit log moves to compact toolbar (3 actor + 3 severity chips) + timeline rows; setup wizard rebuilds as 5-step `伺服器基本設定 / 顯示規則 / 審核策略 / 外觀主題 / 完成`. Per `batch10-yellow.jsx`.
 - **Viewer 4-tab + Limits tab redesign** ([admin-display.js](server/static/js/admin-display.js)) — `#/viewer` now hosts `page · fields · defaults · limits` with proper tab isolation (previously all 4 sections rendered simultaneously). Limits tab redesigned per `batch11-viewer-4tab.jsx`: 2 cards (RATE LIMITS amber + CONTENT LIMITS cyan) with hint copy + span-2 CURRENT SESSION strip (AVG RATE / THROTTLED / BLOCKED / DEDUP). Live values pulled from `/admin/metrics.rate_limit_config` (newly exposed) — no more hardcoded numbers.
 - **Plugin upload flow** ([routes/admin/plugins.py](server/routes/admin/plugins.py) + [admin-plugins-upload.js](server/static/js/admin-plugins-upload.js)) — 4-step modal lifecycle (picker → manifest preview → confirm → installing). Manifest parser extracts `# @name` / `# @version` / `# @author` / `# @priority` / `# @permissions` from top-of-file comments. AST-based import extraction + stdlib hint set + `importlib.util.find_spec` for dep classification. Atomic write to `user_plugins/` + `plugin_manager.reload()` for hot-load. Companion `POST /admin/plugins/uninstall` removes user plugins. From Batch 11 design (`batch11-plugin-upload.jsx`).

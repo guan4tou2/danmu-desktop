@@ -2,8 +2,8 @@
  * Admin · Extensions Catalog (整合)
  *
  * v5.2 Sprint 1. Single page replacing the previous .env-only Slido setup.
- * 4 cards in a grid:
- *   - Slido Extension v0.2.0 — fully wired (token display + copy + regen + revoke)
+ * Slido setup and compact rows for upcoming integrations:
+ *   - Slido Extension — fully wired (token display + copy + regen + revoke)
  *   - Discord Bridge        — placeholder (即將支援)
  *   - OBS Plugin            — placeholder (即將支援)
  *   - Bookmarklet           — placeholder (即將支援)
@@ -28,8 +28,6 @@
       // Filled from /admin/integrations/slido/status (read from the zip the
       // server actually serves), so label and download can never disagree.
       version: "—",
-      icon: "▦",
-      color: "var(--color-ink-accent)",
       // D-4：頂層常數，模組 parse 時 ServerI18n 尚未 init——存 key，
       // 渲染時（_cardHtml）才 t()。
       descKey: "extSlidoDesc",
@@ -48,8 +46,6 @@
       id: "discord",
       name: "Discord Bridge",
       version: "—",
-      icon: "✉",
-      color: "var(--color-ink-theme)",
       descKey: "extDiscordDesc",
       status: "soon",
       sourceMatch: "discord",
@@ -58,8 +54,6 @@
       id: "obs",
       name: "OBS Plugin",
       version: "—",
-      icon: "◎",
-      color: "var(--color-ink-success)",
       descKey: "extObsDesc",
       status: "soon",
       sourceMatch: "obs",
@@ -68,8 +62,6 @@
       id: "bookmarklet",
       name: "Bookmarklet",
       version: "—",
-      icon: "✦",
-      color: "var(--color-ink-warning)",
       descKey: "extBookmarkletDesc",
       status: "soon",
       sourceMatch: "bookmarklet",
@@ -108,6 +100,7 @@
       tone: "is-live",
       text: ServerI18n.t("extSlidoStatusWatching", {
         sent: report.sent || 0,
+        queued: report.queued || 0,
         held: report.held || 0,
         blocked: report.blocked || 0,
         skipped: report.late_skipped || 0,
@@ -137,7 +130,6 @@
       : `<span class="admin-ext-flag is-soon">${ServerI18n.t("extFlagSoon")}</span>`;
     const installSection = isReady && ext.install
       ? `<div class="admin-ext-install">
-          <div class="admin-ui-monolabel">${ServerI18n.t("uiSectionInstall")}</div>
           <ol class="admin-ext-install-steps">
             ${ext.install.steps.map((s) => {
               if (s.kind === "download") {
@@ -155,8 +147,8 @@
       : "";
     const tokenSection = ext.hasFireTokenUI
       ? `<div class="admin-ext-token" data-ext-token>
-          <div class="admin-ui-monolabel">
-            Fire token · ${ServerI18n.t("extSecFireToken")}
+          <div class="admin-ext-token-heading">
+            <span>Fire Token</span>
             <a href="#/system/firetoken" class="admin-ext-token-deeplink">${ServerI18n.t("extTokenDeepLink")}</a>
           </div>
           <div class="admin-ext-token-row">
@@ -171,13 +163,12 @@
         </div>`
       : "";
     return `
-      <article class="admin-ext-card" data-ext="${ext.id}">
+      <article class="admin-ext-card ${isReady ? "is-ready" : "is-soon"}" data-ext="${ext.id}">
         <div class="admin-ext-head">
           <span class="admin-ext-status-dot ${dotState}" data-ext-dot></span>
-          <span class="admin-ext-icon" style="color:${ext.color}">${ext.icon}</span>
           <div class="admin-ext-title">
             <div class="name">${escapeHtml(ext.name)}</div>
-            <div class="meta"><span class="ver" data-ext-version>${escapeHtml(ext.version)}</span></div>
+            ${isReady ? `<span class="meta" data-ext-version>${escapeHtml(ext.version)}</span>` : ""}
           </div>
           ${flag}
         </div>
@@ -319,7 +310,7 @@
     const el = document.querySelector("[data-slido-status]");
     if (!el) return;
     const view = slidoStatusView(_state.slidoStatus);
-    el.textContent = view.text;
+    if (el.textContent !== view.text) el.textContent = view.text;
     el.classList.toggle("is-live", view.tone === "is-live");
     el.classList.toggle("is-error", view.tone === "is-error");
 
@@ -329,10 +320,10 @@
     const link = card && card.querySelector("[data-ext-download]");
     const ver = card && card.querySelector("[data-ext-version]");
     if (info && info.download_url && info.version) {
-      if (link) link.setAttribute("href", info.download_url);
-      if (step) step.hidden = false;
-      if (ver) ver.textContent = "v" + info.version;
-    } else if (step) {
+      if (link && link.getAttribute("href") !== info.download_url) link.setAttribute("href", info.download_url);
+      if (step && step.hidden) step.hidden = false;
+      if (ver && ver.textContent !== "v" + info.version) ver.textContent = "v" + info.version;
+    } else if (step && !step.hidden) {
       step.hidden = true;
     }
   }
@@ -375,18 +366,7 @@
 
   window.AdminExtensions = { slidoStatusView };
 
-  document.addEventListener("DOMContentLoaded", () => {
-    if (!window.DANMU_CONFIG || !window.DANMU_CONFIG.session || !window.DANMU_CONFIG.session.logged_in) return;
-    const observer = new MutationObserver(() => {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-      init();
-    }
+  document.addEventListener("admin-route-mount", ({ detail }) => {
+    if (detail.route === "system" && detail.leaf === "integrations") init();
   });
 })();

@@ -117,7 +117,11 @@ def test_create_multi_question_poll():
     assert len(status["options"]) == 2
 
 
-def test_start_then_advance_resets_votes():
+def test_start_then_advance_resets_votes(monkeypatch):
+    from types import SimpleNamespace
+
+    now = 1000.0
+    monkeypatch.setattr("server.services.poll.time", SimpleNamespace(time=lambda: now))
     svc = PollService()
     svc.create_session(
         [
@@ -134,7 +138,11 @@ def test_start_then_advance_resets_votes():
     assert svc.vote("A", "user1") is True
     assert svc.get_status()["questions"][0]["options"][0]["count"] == 1
 
+    now += 30
     advanced = svc.advance()
+    assert started["started_at"] == started["question_started_at"] == 1000.0
+    assert advanced["started_at"] == started["started_at"]
+    assert advanced["question_started_at"] == 1030.0
     assert advanced["current_index"] == 1
     assert advanced["question"] == "Q2?"
     # Q1's vote is preserved on Q1; Q2 starts clean
@@ -467,3 +475,29 @@ def test_status_back_compat_shape(client):
     # New keys also present (back-compat is additive, not replacement)
     assert "questions" in data
     assert "current_index" in data
+
+
+def test_joining_screen_sees_only_the_active_question():
+    svc = PollService()
+    svc.create_session(
+        [
+            {"text": "First?", "options": ["A", "B"], "time_limit_seconds": 30},
+            {"text": "Second?", "options": ["X", "Y"]},
+        ]
+    )
+    assert svc.active_overlay_snapshot() is None
+    started = svc.start()
+    assert svc.vote("B", "viewer")
+    current = svc.active_overlay_snapshot()
+    assert current is not None
+    assert current["question"] == "First?"
+    assert current["options"][1]["count"] == current["total_votes"] == 1
+    assert current["question_started_at"] == started["started_at"]
+    assert current["time_limit_seconds"] == 30
+    assert "questions" not in current and "vote_timeline" not in current
+    svc.advance()
+    second = svc.active_overlay_snapshot()
+    assert second is not None and second["question"] == "Second?"
+    assert second["current_index"] == 1 and second["total_votes"] == 0
+    svc.end()
+    assert svc.active_overlay_snapshot() is None

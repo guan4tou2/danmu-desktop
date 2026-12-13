@@ -28,6 +28,56 @@ describe("console session tiles", () => {
     return window.AdminDashboard.refreshSessionBanner().then(() => jest.useRealTimers());
   });
 
+  test("reapplying the cockpit route keeps one poll and one clock, leaving stops both", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<div id="admin-session-banner"></div>');
+    session = { status: "live", id: "s", name: "QA", started_at: Date.now() / 1000, message_count: 1 };
+    window.AdminDashboard.startSessionPolling();
+    window.AdminDashboard.startSessionPolling();
+    await jest.advanceTimersByTimeAsync(1100);
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+    expect(tile("session")).toBe("00:01");
+    expect(document.querySelector("[data-sess-timer]").textContent).toBe(tile("session"));
+    window.AdminDashboard.stopSessionPolling();
+    await jest.advanceTimersByTimeAsync(11000);
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+    expect(tile("session")).toBe("00:01");
+  });
+
+  test("leaving the cockpit invalidates a slow response before it can restart the clock", async () => {
+    let finish;
+    const original = window.fetch;
+    window.fetch = jest.fn(() => new Promise(resolve => { finish = resolve; }));
+    const pending = window.AdminDashboard.refreshSessionBanner();
+    window.AdminDashboard.stopSessionPolling();
+    finish({ ok: true, json: async () => ({ status: "live", started_at: Date.now() / 1000, message_count: 9 }) });
+    await pending;
+    expect(tile("messages")).toBe("—");
+    expect(jest.getTimerCount()).toBe(0);
+    window.fetch = original;
+  });
+
+  test("idle polling keeps the draft, selection and focus until Enter after composition", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<div id="admin-session-banner"></div>');
+    session = { status: "idle" };
+    await window.AdminDashboard.refreshSessionBanner();
+    const input = document.querySelector("[data-sess-name]");
+    input.focus();
+    input.value = "交流活動";
+    input.setSelectionRange(1, 3);
+    await window.AdminDashboard.refreshSessionBanner();
+    expect(document.activeElement).toBe(input);
+    expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(["交流活動", 1, 3]);
+    window.csrfFetch = jest.fn(async () => ({ ok: false, json: async () => ({}) }));
+    const enter = isComposing => input.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Enter", bubbles: true, isComposing,
+    }));
+    enter(true);
+    expect(window.csrfFetch).not.toHaveBeenCalled();
+    enter(false);
+    expect(window.csrfFetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(window.csrfFetch.mock.calls[0][1].body)).toEqual({ name: "交流活動" });
+  });
+
   test("a live session shows its own message count and a running clock", async () => {
     const startedAt = Date.now() / 1000 - 125; // 2 分 5 秒前開場
     session = { status: "live", id: "sess_1", name: "Friday", started_at: startedAt, message_count: 42 };

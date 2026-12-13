@@ -69,9 +69,9 @@
     { labelKey: "tabExtPlugins", route: "system/plugins", section: "sec-plugins" },
     { labelKey: "tabExtApiKeys", route: "system/api-tokens", section: "sec-api-tokens-overview" },
     { labelKey: "adminRouteTitle_firetoken", route: "system/firetoken", section: "sec-firetoken-overview" },
-    { label: "Emoji",               route: "assets",    section: "sec-emojis" },
-    { label: "Stickers",            route: "assets",    section: "sec-stickers" },
-    { label: "Sounds",              route: "assets",    section: "sec-sounds" },
+    { label: "Emoji",               route: "assets/emojis", section: "sec-emojis" },
+    { label: "Stickers",            route: "assets/stickers", section: "sec-stickers" },
+    { label: "Sounds",              route: "assets/sounds", section: "sec-sounds" },
     // D-4: verbatim reuse of adminRouteTitle_fonts — same exact zh text,
     // no bilingual suffix to reconcile (unlike the Viewer/* rows above).
     { labelKey: "adminRouteTitle_fonts",    route: "fonts",     section: "sec-fonts" },
@@ -359,7 +359,6 @@
         route: id,
         label: r.title,
         sub: groupKey ? ServerI18n.t(groupKey) : "",
-        icon: "◇",
         score,
       };
     }).filter((x) => x.score >= 0);
@@ -390,7 +389,6 @@
         label: _routeTitle(s.route.split("/")[0])
           ? `${_routeTitle(s.route.split("/")[0])} › ${label}` : label,
         sub: "",
-        icon: "⚙",
         score: _fuzzyScore(label, q),
       };
     }).filter((x) => x.score >= 0);
@@ -408,7 +406,6 @@
         type: "message",
         label: `${text}  ·  @${user}`,
         sub: fp ? `${ts} · fp:${fp}` : ts,
-        icon: "💬",
         score: Math.max(_fuzzyScore(text, q), _fuzzyScore(user, q)),
       };
     }).filter((x) => x.score >= 0);
@@ -427,7 +424,6 @@
         id: t.name,
         label: isActive ? ServerI18n.t("cmdkThemeActive", { name: label }) : label,
         sub: desc,
-        icon: "🎨",
         score: Math.max(_fuzzyScore(label, q), _fuzzyScore(t.name || "", q), _fuzzyScore(desc, q)),
       };
     }).filter((x) => x.score >= 0);
@@ -442,7 +438,6 @@
         id: a.id,
         label: label,
         sub: sub,
-        icon: "⚡",
         action: a.action,
         score: Math.max(_fuzzyScore(label, q), _fuzzyScore(a.id, q), _fuzzyScore(sub, q)),
       };
@@ -460,7 +455,6 @@
         type: "user",
         label: nick ? `@${nick}  ·  ${fp.slice(0, 12)}…` : `${fp.slice(0, 12)}…`,
         sub: `user · ${ip || ServerI18n.t("cmdkIpUnknown")}`,
-        icon: "👤",
         score: Math.max(_fuzzyScore(fp, q), _fuzzyScore(ip, q), _fuzzyScore(nick, q)),
       };
     }).filter((x) => x.score >= 0);
@@ -535,19 +529,6 @@
     _renderList();
   }
 
-  // Per-result icon chip glyph by item type. Falls back to the row's own
-  // ``item.icon`` when present (settings/messages/users set their own).
-  function _iconFor(item) {
-    return item.icon || ({
-      route: "◇",
-      setting: "⚙",
-      message: "💬",
-      user: "👤",
-      theme: "🎨",
-      action: "⚡",
-    }[item.type] || "·");
-  }
-
   function _renderList() {
     if (!_items.length) {
       _list.innerHTML = `<li class="admin-cmdk-empty">${ServerI18n.t("cmdkEmptyResults")}</li>`;
@@ -566,7 +547,6 @@
         html.push(`
         <li class="admin-cmdk-row ${isActive ? "is-active" : ""}"
             data-cmdk-idx="${i}" role="option" aria-selected="${isActive}">
-          <span class="admin-cmdk-icon" aria-hidden="true">${_esc(_iconFor(item))}</span>
           <span class="admin-cmdk-label">${_esc(item.label)}</span>
           <span class="admin-cmdk-sub">${_esc(item.sub || "")}</span>
           <span class="admin-cmdk-shortcut" aria-hidden="true">${isActive ? "↵" : ""}</span>

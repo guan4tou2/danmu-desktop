@@ -8,7 +8,7 @@ from werkzeug.exceptions import HTTPException
 from .. import state
 from ..services import danmu_style, fingerprint_tracker
 from ..services import history as history_service
-from ..services import messaging, moderation_bans
+from ..services import messaging, moderation_bans, stage
 from ..services import themes as theme_svc
 from ..services import viewer_images
 from ..services.blacklist import contains_keyword, matched_keyword
@@ -260,7 +260,13 @@ def fire():
     token_state = fire_token_state()
     precheck_fire_limits(token_state)
     enforce_public_body_limit()
+    if stage.stopped() or stage.rehearsing:
+        return _json_response({"status": "dropped", "reason": "stopped"}, 409)
+    return stage.submit_once(_submit, token_state)
 
+
+def _submit(token_state):
+    generation = stage.generation
     try:
         data, error_response = _parse_and_validate(
             FireRequestSchema,
@@ -317,6 +323,20 @@ def fire():
         # Rate-limit chain. Aborts 429 internally; flask converts to response.
         enforce_fire_rate_limits(fingerprint, admin_client)
 
+        with stage.lock:
+            if generation != stage.generation or stage.stopped() or stage.rehearsing:
+                return _json_response({"status": "dropped", "reason": "stopped"}, 409)
+            return _dispatch(
+                data, fingerprint, client_ip, nickname, text_content, integration, user_agent
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        return _log_and_internal_error("Send Error", exc)
+
+
+def _dispatch(data, fingerprint, client_ip, nickname, text_content, integration, user_agent):
+    try:
         # Moderation bans — admin-issued, optionally time-bound. Checked before
         # the filter engine because a banned sender's message should never reach
         # the overlay regardless of content. moderation_bans keeps its own state
@@ -380,6 +400,7 @@ def fire():
                 from ..services.mod_queue import mod_queue
 
                 rule_name = (filter_result.reason or "review")[:60]
+                receipt = uuid.uuid4().hex
                 qid = mod_queue.enqueue(
                     text_content,
                     fingerprint=fingerprint or "",
@@ -387,17 +408,27 @@ def fire():
                     rule_name=rule_name,
                     pattern=rule_name,
                     integration=integration or "",
+                    meta={
+                        "message_id": receipt,
+                        "question": stage.questions_enabled
+                        and request.headers.get("X-Question") == "1",
+                    },
                 )
-                mod_queue.start_reaper()
+                try:
+                    mod_queue.start_reaper()
+                except Exception:
+                    current_app.logger.warning("Review cleanup could not start", exc_info=True)
                 return _json_response(
-                    {"status": "queued_for_review", "queue_id": qid},
+                    {
+                        "status": "queued_for_review",
+                        "queue_id": qid,
+                        **({"receipt": receipt} if request.headers.get("X-Submission-Id") else {}),
+                    },
                     202,
                 )
             except Exception:
-                # Best-effort: if queue insertion fails for any reason,
-                # err on the side of letting the message through rather
-                # than silently dropping it.
-                pass
+                current_app.logger.exception("Review queue unavailable")
+                return _json_response({"error": "Review queue unavailable"}, 503)
 
         # Fallback: also check legacy blacklist（同樣不套用在投票上）
         blocked_keyword = None if is_poll_vote else matched_keyword(text_content)
@@ -477,6 +508,8 @@ def fire():
                 current_app.logger.warning("poll-vote dimming failed", exc_info=True)
 
         data["message_id"] = uuid.uuid4().hex
+        if stage.questions_enabled and request.headers.get("X-Question") == "1":
+            data["_question"] = True
         forward_result = messaging.forward_to_ws_server(data)
         status = forward_result.get("status")
         accepted = status in ("sent", "queued")
@@ -506,6 +539,10 @@ def fire():
                 pass  # webhook failure should never block danmu
 
             response_payload = dict(forward_result)
+            if request.headers.get("X-Submission-Id"):
+                response_payload["receipt"] = (
+                    forward_result.get("merged_into") or data["message_id"]
+                )
             if poll_vote_meta is not None:
                 response_payload["poll_vote"] = poll_vote_meta
             return _json_response(response_payload, 200)
@@ -591,6 +628,7 @@ def _sanitize_poll_for_viewer(status):
         "active": status.get("active"),
         "current_index": status.get("current_index"),
         "started_at": status.get("started_at"),
+        "question_started_at": status.get("question_started_at"),
         "ended_at": status.get("ended_at"),
         "question_count": status.get("question_count"),
         "questions": [_question(q) for q in questions],
@@ -636,7 +674,7 @@ def poll_vote():
     if not key:
         return _json_response({"error": "key is required"}, 400)
 
-    if poll_service.state != "active":
+    if stage.stopped() or stage.rehearsing or poll_service.state != "active":
         return _json_response({"error": "No active poll", "accepted": False}, 409)
 
     if key not in poll_service.get_option_keys():
@@ -649,8 +687,7 @@ def poll_vote():
         return _json_response({"error": "Fingerprint blocked", "accepted": False}, 403)
 
     accepted = poll_service.vote(key, voter_id)
-    # accepted=False 幾乎都是「這題已經投過了」。那不是錯誤，回 200 讓前端
-    # 直接把該選項標成已投——重投的人看到的應該是「你投的是這個」，不是紅字。
+    # 重複投票回 200。key 只是本次請求的選項，前端只能在 accepted 時更新標記。
     return _json_response({"accepted": bool(accepted), "key": key}, 200)
 
 
@@ -821,3 +858,36 @@ def slido_status_report():
     except ValueError:
         return _json_response({"error": "Invalid status report"}, 400)
     return _json_response({"status": "OK", "state": report["state"]}, 200)
+
+
+@api_bp.route("/fire/receipt/<message_id>")
+@rate_limit("fire_receipt", "API_RATE_LIMIT", "API_RATE_WINDOW")
+def fire_receipt(message_id):
+    from ..services import delivery_tracking
+
+    return _json_response(delivery_tracking.snapshot(message_id) or {"status": "unknown"})
+
+
+@api_bp.route("/questions", methods=["GET", "POST"])
+@rate_limit("questions", "API_RATE_LIMIT", "API_RATE_WINDOW")
+@limit_public_body
+def audience_questions():
+    if request.method == "GET":
+        return _json_response(
+            {
+                "questions": (
+                    stage.board()
+                    if stage.questions_enabled and not stage.stopped() and not stage.rehearsing
+                    else []
+                )
+            }
+        )
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
+        return _json_response({"error": "Invalid question"}, 400)
+    voter = str(payload.get("fingerprint") or _extract_client_ip() or "")[:128]
+    if moderation_bans.is_banned("fingerprint", voter) or moderation_bans.is_banned(
+        "ip", _extract_client_ip()
+    ):
+        return _json_response({"accepted": False}, 403)
+    return _json_response({"accepted": stage.vote(payload["id"], voter)})

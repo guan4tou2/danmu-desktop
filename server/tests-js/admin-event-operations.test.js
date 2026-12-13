@@ -19,7 +19,7 @@ test("logo draft survives a failed publish, then publishes and deletes the saved
   window.csrfFetch = jest.fn().mockResolvedValueOnce(json({error:"failed"}, false))
     .mockResolvedValueOnce(json({url:"/admin/logo"})).mockResolvedValueOnce(json({deleted:true}));
   loadScript("admin-viewer-theme.js");
-  document.dispatchEvent(new Event("admin-panel-rendered"));
+  document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "viewer" } }));
   const publish = document.querySelector("[data-vt-logo-publish]");
   publish.click();
   await settle();
@@ -46,8 +46,9 @@ test("moving a sticker restores the previous pack on failure and refreshes both 
     if (accept) pack = JSON.parse(opts.body).pack_id;
     return json(accept ? {} : {error:"failed"}, accept);
   });
+  document.body.innerHTML = '<div id="assets-grid"></div>';
   loadScript("admin-stickers.js");
-  document.dispatchEvent(new Event("DOMContentLoaded"));
+  document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "assets", leaf: "stickers" } }));
   await settle();
   const select = document.querySelector("[data-move-sticker]");
   for (accept of [false, true]) {
@@ -80,7 +81,7 @@ test("broadcast sends the effect on the clicked card and reports forwarding fail
 
 test("history export accepts arbitrary whole hours within the API range and all three formats", () => {
   loadScript("admin-sessions.js");
-  document.dispatchEvent(new Event("admin-panel-rendered"));
+  document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "viewer" } }));
   const form = document.querySelector('form[action="/admin/history/export"]');
   expect(form.method).toBe("get");
   for (const hours of ["0", "169", "1.5"]) {

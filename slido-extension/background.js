@@ -5,34 +5,32 @@ import "./core.js";
 
 const Core = globalThis.SlidoDanmuCore;
 
-const DEFAULTS = {
-  enabled: true,
-  serverUrl: "http://localhost:4000",
-  includeAuthor: true,
-  // 3 s keeps the bridge under the public /fire per-IP ceiling (20/min)
-  // when no fire token is configured.
-  minIntervalMs: 3000,
-  fireToken: "",
-};
 const HEARTBEAT_MS = 30_000;
 
-let settings = { ...DEFAULTS };
+let settings;
 let bridge = null;
 let lastHeartbeatAt = 0;
 let lastReportedState = "";
 
-function intervalOf(s) {
-  return Math.max(500, Number(s.minIntervalMs) || DEFAULTS.minIntervalMs);
+function bridgeOptions() {
+  return {
+    minIntervalMs: settings.minIntervalMs,
+    includeAuthor: settings.includeAuthor,
+    tokenSet: !!settings.fireToken,
+    active: settings.enabled,
+  };
 }
 
 async function loadSettings() {
-  const stored = await chrome.storage.local.get(["settings"]);
-  settings = { ...DEFAULTS, ...(stored.settings || {}) };
-  return settings;
+  if (!settings) {
+    const stored = await chrome.storage.local.get(["settings"]);
+    // An onChanged notification during the read has the newer value.
+    settings ??= Core.normalizeSettings(stored.settings || {});
+  }
 }
 
 function serverBase() {
-  return String(settings.serverUrl || DEFAULTS.serverUrl).replace(/\/+$/, "");
+  return settings.serverUrl.replace(/\/+$/, "");
 }
 
 function headers() {
@@ -62,20 +60,24 @@ async function getBridge() {
   const s = await chrome.storage.session.get(["handled", "tabs"]);
   bridge = Core.createBridge({
     post: postFire,
-    minIntervalMs: intervalOf(settings),
-    includeAuthor: settings.includeAuthor !== false,
+    ...bridgeOptions(),
     handled: s.handled && typeof s.handled === "object" ? s.handled : {},
     tabs: s.tabs && typeof s.tabs === "object" ? s.tabs : {},
-    active: settings.enabled !== false,
-    // Without a token, Slido questions would go out on the public lane:
-    // unlabelled, counted as poll votes, captcha-gated. Observe only.
-    tokenSet: !!settings.fireToken,
   });
   return bridge;
 }
 
+let saved = { handled: 0, tabs: 0 };
 async function persist(b) {
-  await chrome.storage.session.set({ handled: b.handled(), tabs: b.tabs() });
+  // Called through serial(). A failed write leaves the revisions dirty
+  // and a concurrent send finishing during set() is saved on the next pass.
+  const current = b.revisions();
+  if (current.handled === saved.handled && current.tabs === saved.tabs) return;
+  const changed = {};
+  if (current.handled !== saved.handled) changed.handled = b.handled();
+  if (current.tabs !== saved.tabs) changed.tabs = b.tabs();
+  await chrome.storage.session.set(changed);
+  saved = current;
 }
 
 async function heartbeat(force) {
@@ -105,37 +107,43 @@ function serial(fn) {
   return chain;
 }
 
+// A burst can generate hundreds of updates while the same queue drains.
+// Keep one completion handler for that queue, independent of status I/O.
+let watched = null;
+function watchQueue(b) {
+  const idle = b.idle();
+  if (watched === idle) return;
+  watched = idle;
+  idle.then(() => serial(() => persist(b)))
+    .then(() => heartbeat(false))
+    .catch((err) => console.warn("[slido-danmu] queue update failed", err));
+}
+
 async function handleBody(msg, tabId) {
   const kind = Core.classifyUrl(msg.url);
   if (!kind) return;
   const b = await getBridge();
   // Ingested even while switched off: ids are learned, nothing is queued.
-  b.ingest(kind, String(msg.body || ""), String(tabId), msg.url, typeof msg.date === "string" ? msg.date : "");
+  const added = b.ingest(kind, String(msg.body || ""), String(tabId), msg.url, typeof msg.date === "string" ? msg.date : "");
+  if (added) watchQueue(b);
   await persist(b);
-  heartbeat(false)
-    .then(() => b.idle())
-    .then(() => persist(b))
-    .then(() => heartbeat(false))
-    .catch(() => {});
+  void heartbeat(false);
 }
 
 async function handlePageOpen(tabId) {
   const b = await getBridge();
   b.openPage(String(tabId));
   await persist(b);
-  await heartbeat(true);
+  void heartbeat(true);
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !changes.settings) return;
-  settings = { ...DEFAULTS, ...(changes.settings.newValue || {}) };
+  settings = Core.normalizeSettings(changes.settings.newValue || {});
   if (!bridge) return;
-  bridge.configure({
-    minIntervalMs: intervalOf(settings),
-    includeAuthor: settings.includeAuthor !== false,
-    tokenSet: !!settings.fireToken,
-  });
-  bridge.setActive(settings.enabled !== false);
+  bridge.configure(bridgeOptions());
+  // Switching off marks pending IDs as handled, even if no more events arrive.
+  serial(() => persist(bridge)).catch((err) => console.warn("[slido-danmu] settings update failed", err));
 });
 
 // A closed tab's state would otherwise keep its last status (e.g. a
@@ -165,7 +173,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg && msg.type === "slido_ping") {
     // The worker may have been restarted since the last event; rebuild the
     // bridge from session storage so the open tab keeps reporting.
-    getBridge()
+    serial(getBridge)
       .then(() => heartbeat(false))
       .catch(() => {});
     sendResponse({ ok: true });
@@ -184,15 +192,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       try {
         const res = await postFire({ text: "Slido → Danmu connected ✓", fingerprint: "slido:test" });
         const verdict = Core.classifyFireResponse(res.status, res.body);
-        sendResponse(
-          verdict.outcome === "sent"
-            ? { ok: true }
-            : { ok: false, error: verdict.error || `HTTP ${res.status}` },
-        );
+        sendResponse({ ok: verdict.outcome !== "failed" && verdict.outcome !== "blocked", ...verdict });
       } catch (err) {
         sendResponse({ ok: false, error: String(err.message || err) });
       }
-    });
+    }).catch(() => sendResponse({ ok: false, error: "settings_unavailable" }));
     return true;
   }
   return false;

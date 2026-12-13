@@ -145,6 +145,17 @@ class _ModQueue:
                 self._pending.popitem(last=False)
         return qid
 
+    def restore_pending(self, item):
+        """Keep a reviewed item actionable when the output queue refused it."""
+        with self._lock:
+            self._pending[item["id"]] = {
+                k: v
+                for k, v in item.items()
+                if not k.startswith("resolved_") and k != "auto_rejected"
+            }
+            if item in self._approved:
+                self._approved.remove(item)
+
     def approve(self, qid: str) -> Optional[Dict[str, Any]]:
         return self._resolve(qid, action="approve")
 
@@ -156,7 +167,7 @@ class _ModQueue:
         action: str,
         severity: Optional[str] = None,
         *,
-        on_approve: Optional[Callable[[Dict[str, Any]], None]] = None,
+        on_approve: Optional[Callable[[Dict[str, Any]], Optional[bool]]] = None,
     ) -> int:
         """Resolve matching items and forward newly approved ones outside the lock."""
         if action not in ("approve", "reject"):
@@ -173,8 +184,7 @@ class _ModQueue:
             if item is not None:
                 resolved_items.append(item)
         if action == "approve" and on_approve is not None:
-            for item in resolved_items:
-                on_approve(item)
+            return sum(on_approve(item) is not False for item in resolved_items)
         return len(resolved_items)
 
     def _resolve(self, qid: str, *, action: str, auto: bool = False) -> Optional[Dict[str, Any]]:

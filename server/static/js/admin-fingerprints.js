@@ -7,24 +7,14 @@
 (function () {
   "use strict";
 
-  var loadDetailsState = window.AdminUtils.loadDetailsState;
-  var saveDetailsState = window.AdminUtils.saveDetailsState;
   var escapeHtml = window.AdminUtils.escapeHtml;
-
-  var REFRESH_INTERVAL_MS = 10000;
-  var _refreshTimer = null;
-
-  function isOpen(id) {
-    var s = loadDetailsState();
-    return s[id] !== undefined ? s[id] : false;
-  }
 
   function buildSection() {
     // v5 batch10-audience.jsx FingerprintsPage retrofit (2026-05-19).
     // Was a legacy <details> collapse card; now a full v4 page with
     // admin-ui-page-head, toolbar (count + refresh + reset), and 8-col table.
     return `
-      <div id="sec-fingerprints" class="admin-fp-page hud-page-stack lg:col-span-2">
+      <div id="sec-fingerprints" style="display:none" class="admin-fp-page hud-page-stack lg:col-span-2">
         <div class="admin-ui-page-head">
           <h2 class="admin-ui-page-title">${escapeHtml(ServerI18n.t("fingerprintsTitle"))}</h2>
           <p class="admin-ui-page-note">${escapeHtml(ServerI18n.t("fingerprintsDesc"))}</p>
@@ -177,32 +167,13 @@
     }
   }
 
-  function startAutoRefresh() {
-    stopAutoRefresh();
-    _refreshTimer = setInterval(function () {
-      var sec = document.getElementById("sec-fingerprints");
-      // 2026-05-19: section is now a full v4 page (not <details>), so
-      // refresh whenever the page is visible (display ≠ none).
-      if (sec && sec.offsetParent !== null) {
-        fetchAndRender();
-      }
-    }, REFRESH_INTERVAL_MS);
-  }
-
-  function stopAutoRefresh() {
-    if (_refreshTimer) {
-      clearInterval(_refreshTimer);
-      _refreshTimer = null;
-    }
-  }
-
   function init() {
     // 2026-05-19: prefer moderation-grid (sec-fingerprints is the
     // moderation/fingerprints tab leaf) — falls back to settings-grid
     // during bootstrap before moderation-grid is mounted.
     var grid = document.getElementById("moderation-grid")
       || document.getElementById("settings-grid");
-    if (!grid) return;
+    if (!grid || document.getElementById("sec-fingerprints")) return;
 
     grid.insertAdjacentHTML("beforeend", buildSection());
 
@@ -211,29 +182,16 @@
 
     var resetBtn = document.getElementById("adminFingerprintResetBtn");
     if (resetBtn) resetBtn.addEventListener("click", handleReset);
-
-    fetchAndRender();
-    startAutoRefresh();
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    if (!window.DANMU_CONFIG || !window.DANMU_CONFIG.session || !window.DANMU_CONFIG.session.logged_in) return;
-    var observer = new MutationObserver(function () {
-      var grid = document.getElementById("moderation-grid")
-        || document.getElementById("settings-grid");
-      if (grid && !document.getElementById("sec-fingerprints")) {
-        init();
-      }
+    if (!window.DANMU_CONFIG?.session?.logged_in) return;
+    document.addEventListener("admin-panel-rendered", init);
+    init();
+    window.AdminUtils.pollWhileVisible({
+      el: () => document.getElementById("sec-fingerprints"),
+      intervalMs: 10000,
+      tick: fetchAndRender,
     });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    var grid0 = document.getElementById("moderation-grid")
-      || document.getElementById("settings-grid");
-    if (grid0 && !document.getElementById("sec-fingerprints")) {
-      init();
-    }
   });
 })();

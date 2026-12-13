@@ -121,6 +121,10 @@
     }).join("、") || screenLabel();
   }
 
+  function setText(node, text) {
+    if (node && node.textContent !== text) node.textContent = text;
+  }
+
   function renderMainCard() {
     var control = window.OverlayControl || null;
     var running = !!(control && control.isRunning());
@@ -128,31 +132,37 @@
     var showing = connected && diagnostics?.mode === "live";
     if (mainCard) {
       mainCard.classList.toggle("is-running", !!showing);
-      mainCard.dataset.state = running ? "running" : "off";
+      var mode = running ? "running" : "off";
+      if (mainCard.dataset.state !== mode) mainCard.dataset.state = mode;
     }
-    if (dot) dot.dataset.state = showing ? "on" : "off";
+    var nextDot = showing ? "on" : "off";
+    if (dot && dot.dataset.state !== nextDot) dot.dataset.state = nextDot;
     renderDiagnostics(connected);
     if (!statusText) return;
 
     if (running) {
       var screen = targetScreenLabel(diagnostics);
-      statusText.textContent = !connected ? t("clientDiagConnecting", "等待連線")
+      setText(statusText, !connected ? t("clientDiagConnecting", "等待連線")
         : !diagnostics ? t("clientDiagLoading", "已連線 · 等待伺服器顯示狀態")
-        : diagnostics.mode === "standby"
+        : holdReason(diagnostics) || (diagnostics.mode === "standby"
           ? t("clientDisplayPausedCount", "已連線 · 顯示暫停 · {n} 則排隊").replace("{n}", diagnostics.queue_size)
-          : t("clientDisplayReady", "顯示已啟動 · {screen}").replace("{screen}", screen);
+          : t("clientDisplayReady", "顯示已啟動 · {screen}").replace("{screen}", screen)));
     } else if (!hasServer()) {
-      statusText.textContent = t("clientOverlayNoServer", "尚未設定伺服器");
+      setText(statusText, t("clientOverlayNoServer", "尚未設定伺服器"));
     } else {
-      statusText.textContent = t("clientOverlayOff", "未開啟");
+      setText(statusText, t("clientOverlayOff", "未開啟"));
     }
+  }
+
+  function holdReason(state) {
+    return state?.stopped ? t("stageStopped","緊急停止中") : state?.rehearsal ? t("stageRehearsal","彩排中") : "";
   }
 
   function renderDiagnostics(connected) {
     var state = connected ? diagnostics : null;
     var fields = {
       connection: connected ? t("statusConnected", "已連線") : t("disconnected", "未連線"),
-      display: state ? t(state.mode === "live" ? "clientDiagOn" : "clientDiagPaused", state.mode === "live" ? "已啟動" : "已暫停") : t("clientDiagUnknown", "尚未確認"),
+      display: holdReason(state) || (state ? t(state.mode === "live" ? "clientDiagOn" : "clientDiagPaused", state.mode === "live" ? "已啟動" : "已暫停") : t("clientDiagUnknown", "尚未確認")),
       session: state ? (state.session_status === "live" ? state.session_name || t("clientSessionLive", "場次進行中") : t("clientSessionIdle", "未建立場次")) : "—",
       queue: state ? String(state.queue_size) : "—",
       screens: targetScreenLabel(state) || "—",
@@ -160,20 +170,27 @@
     };
     Object.keys(fields).forEach(function (key) {
       var node = $(`[data-diag="${key}"]`);
-      if (node) node.textContent = fields[key];
+      setText(node, fields[key]);
     });
     if (!displayBanner) return;
     var paused = state?.mode === "standby";
     var noSession = state?.session_status === "idle";
-    displayBanner.hidden = !connected || !state || (!paused && !noSession);
+    var hidden = !connected || !state || (!paused && !noSession);
+    if (displayBanner.hidden !== hidden) displayBanner.hidden = hidden;
+    if (hidden) return;
     displayBanner.classList.toggle("is-warning", !!paused);
     displayBanner.classList.toggle("is-info", !paused);
     var title = $("[data-display-banner-title]");
     var body = $("[data-display-banner-text]");
-    if (title) title.textContent = paused ? t("clientDisplayPausedTitle", "已連線，但尚未開始顯示") : t("clientSessionIdle", "未建立場次");
-    if (body) body.textContent = paused
+    if (holdReason(state)) {
+      setText(title, holdReason(state));
+      setText(body, t("stageHold","暫停接收留言，請從後台顯示層恢復活動。"));
+      return;
+    }
+    setText(title, paused ? t("clientDisplayPausedTitle", "已連線，但尚未開始顯示") : t("clientSessionIdle", "未建立場次"));
+    setText(body, paused
       ? t("clientDisplayPausedBody", "請在後台開始或繼續顯示。目前有 {n} 則訊息等待播出。").replace("{n}", state.queue_size)
-      : t("clientSessionIdleBody", "彈幕可正常顯示；可在後台建立場次，方便整理本場活動。");
+      : t("clientSessionIdleBody", "彈幕可正常顯示；可在後台建立場次，方便整理本場活動。"));
   }
 
   window.API?.onOverlayDiagnostics?.(function (data) {
@@ -197,7 +214,10 @@
   });
   var screenSelect = $("#screen-select");
   if (screenSelect) screenSelect.addEventListener("change", renderMainCard);
-  setInterval(renderMainCard, 2000);
+  var serverHost = $("[data-client-server-host]");
+  if (serverHost) new MutationObserver(renderMainCard).observe(serverHost, { childList: true });
+  window.addEventListener("storage", renderMainCard);
+  window.addEventListener("focus", renderMainCard);
   renderMainCard();
 
   // ── S4 · 連線失敗橫幅 ─────────────────────────────────────────────

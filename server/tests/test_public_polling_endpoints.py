@@ -80,6 +80,7 @@ def test_poll_public_status_keeps_renderer_contract(client):
 
     assert body["state"] == "active"
     assert body["current_index"] == 0
+    assert body["question_started_at"] == body["started_at"] > 0
     assert body["questions"][0]["text"] == "Pick one"
     keys = {o["key"] for o in body["questions"][0]["options"]}
     assert keys == {"A", "B"}

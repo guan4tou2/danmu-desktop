@@ -7,7 +7,7 @@
  * 深淺色）。2026-11-14：原本底下的四條導向列（備份／安全／擴充／關於）
  * 移除——它們現在都是同一條分頁列上的分頁，導向列只是第二個入口。
  *
- * Renders into #settings-grid on `admin-panel-rendered`. Reads
+ * Mounts on first visit to the tab. Reads
  * /admin/metrics（uptime / mem / ws_clients / queue）與 /admin/audience/stats
  * （在場觀眾數）。
  *
@@ -243,19 +243,11 @@
     const grid = document.getElementById("settings-grid");
     if (!grid || document.getElementById(SECTION_ID)) return;
     grid.insertAdjacentHTML("beforeend", _renderHtml());
-    if (document.getElementById(SECTION_ID)) _wire();
+    window.ServerI18n.bindLanguageSelector();
+    _wire();
   }
 
-  document.addEventListener("admin-panel-rendered", init);
-  document.addEventListener("DOMContentLoaded", function () {
-    const observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(SECTION_ID)) {
-        init();
-      }
-    });
-    observer.observe(document.getElementById("app-container") || document.body, {
-      childList: true, subtree: true,
-    });
-    init();
+  document.addEventListener("admin-route-applied", ({ detail }) => {
+    if (detail.route === "system" && detail.leaf === "overview") init();
   });
 })();

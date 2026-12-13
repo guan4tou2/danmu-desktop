@@ -23,6 +23,10 @@ describe("send limits page", () => {
   function mount() {
     document.body.innerHTML = '<div id="app-container"><div id="settings-grid"></div></div>';
     document.dispatchEvent(new Event("admin-panel-rendered"));
+    expect(document.getElementById("sec-ratelimit").dataset.bound).toBeUndefined();
+    document.dispatchEvent(new CustomEvent("admin-route-applied", {
+      detail: { route: "moderation", leaf: "ratelimit" },
+    }));
     return document.getElementById("sec-ratelimit");
   }
   const form = (section, id) => section.querySelector(`[data-rl-form="${id}"]`);

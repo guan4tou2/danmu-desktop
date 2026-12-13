@@ -536,3 +536,37 @@ describe("overlay-clear subscription", () => {
     expect(document.querySelector(".danmu-wrapper")).toBeNull();
   });
 });
+
+test("a pending poll stays hidden and an old result cannot dismiss a new poll", () => {
+  const ws = startClient();
+  openAndSettle(ws);
+  const poll = { type: "poll_update", state: "ended", question: "First?" };
+  ws.simulateMessage({ ...poll, current_index: -1 });
+  expect(document.getElementById("poll-panel")).toBeNull();
+  ws.simulateMessage({ ...poll, current_index: 0 });
+  expect(document.getElementById("poll-panel").textContent).toContain("投票結果");
+  ws.simulateMessage({ ...poll, state: "active", current_index: 0, question: "Next?" });
+  jest.advanceTimersByTime(16000);
+  const panel = document.getElementById("poll-panel");
+  expect(panel.textContent).toContain("Next?");
+  expect(panel.style.opacity).not.toBe("0");
+});
+
+test("coalesces last-message diagnostics per second without delaying display state or danmu", () => {
+  jest.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  window.showdanmu = jest.fn();
+  window.API.sendOverlayDiagnostics = jest.fn();
+  const ws = startClient();
+  openAndSettle(ws);
+  ws.simulateMessage({ type: "broadcast_state", state: { mode: "live" } });
+  for (let i = 0; i < 50; i++) ws.simulateMessage({ text: "Message " + i });
+  expect(window.showdanmu).toHaveBeenCalledTimes(50);
+  expect(window.API.sendOverlayDiagnostics).toHaveBeenCalledTimes(2);
+  ws.simulateMessage({ type: "broadcast_state", state: { mode: "standby" } });
+  expect(window.API.sendOverlayDiagnostics).toHaveBeenLastCalledWith({
+    state: { mode: "standby" }, messageReceived: false,
+  });
+  jest.advanceTimersByTime(1000);
+  ws.simulateMessage({ text: "Next" });
+  expect(window.API.sendOverlayDiagnostics).toHaveBeenCalledTimes(4);
+});

@@ -55,6 +55,23 @@ def test_records_survive_a_restart(store):
     assert sorted(texts) == sorted(f"msg-{i}" for i in range(5))
 
 
+def test_restore_keeps_original_order_with_late_receipts_and_legacy_rows(store):
+    make, hist_file, _ = store
+    base = {"timestamp": "2026-12-10T12:00:00+00:00", "status": "forwarded"}
+    rows = [
+        dict(base, message_id="old"),
+        dict(base, message_id="kept"),
+        dict(base, text="legacy"),
+        dict(base, message_id="newest"),
+        dict(base, message_id="old", status="rendered"),
+        dict(base, message_id="kept", status="rendered", delivery_updated_at="2026-12-10T12:01:00"),
+        dict(base, message_id="kept", delivery_updated_at="2026-12-10T12:00:00"),
+    ]
+    hist_file.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    assert list(make(max_records=3)._records) == [rows[5], rows[2], rows[3]]
+    assert not make(max_records=0)._records
+
+
 def test_client_ip_is_not_persisted_by_default(store):
     """IP 留在記憶體給 admin 用，但不寫進磁碟。"""
     make, hist_file, _ = store

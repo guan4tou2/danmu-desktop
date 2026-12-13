@@ -1,88 +1,70 @@
 # 貢獻指南 / Contribution Guide
 
-感謝您對本專案的興趣！以下提供中英雙語的貢獻流程。 / Thank you for contributing.
+請先確認修改影響的端別。要查架構，請看[訊息流程](docs/ARCHITECTURE.md#how-a-message-travels)。要改軌道或動畫，請看[顯示端開發與驗證](docs/DEVELOPMENT.md)。架設活動現場請用[部署指南](DEPLOYMENT.md)。
 
-## 開發環境設定 / Development Environment
+## 開發環境設定 / Development environment
 
-### 前置需求 / Requirements
-- Python 3.11+
-- [uv](https://github.com/astral-sh/uv)
-- Node.js 22.12+ (前端 / renderer；`server/package.json` 與 `danmu-desktop/package.json` 的 `engines` 都是 `>=22.12.0`)
-- Docker (optional for deployment)
+以下使用 Bash 或 zsh，工作目錄是儲存庫根目錄。Python 需要 3.11 以上與 [uv](https://github.com/astral-sh/uv)。兩個 Node.js 專案最低版本皆為 22.12，CI 使用 24。只有使用容器時才需要 Docker Compose。
 
-### 設定步驟 / Setup Steps
-1. **複製專案 / Clone repo**
-   ```bash
-   git clone https://github.com/guan4tou2/danmu-desktop.git
-   cd danmu-desktop
-   ```
-2. **環境變數 / Env config**
-   ```bash
-   cp .env.example .env
-   # Edit .env for passwords / 設定管理員密碼
-   ```
-3. **伺服器依賴 / Server deps**
-   ```bash
-   cd server
-   uv sync
-   ```
-4. **前端依賴 / Frontend deps**
-   ```bash
-   cd ../danmu-desktop
-   npm install
-   ```
-5. **啟動服務 / Run dev servers**
-   - HTTP + WebSocket `/ws`: `PYTHONPATH=.. uv run python -m server.app`
-   - Frontend: `npm run start`
+### 安裝依賴
 
-## 程式碼風格 / Code Style
-- Python: Black, isort, flake8 (PEP 8)。
-- JavaScript: ESLint / Airbnb style (if configured)。
+```bash
+git clone https://github.com/guan4tou2/danmu-desktop.git
+cd danmu-desktop
+(cd server && uv sync --group dev && npm ci)
+(cd danmu-desktop && npm ci)
+(cd server && uv run playwright install chromium)
+```
+
+已經有工作目錄時跳過前兩行。Python Playwright 的 Chromium 用於伺服器瀏覽器測試。桌面端的跨端驗收另用本機 Chrome。
+
+### 啟動與試送
+
+1. 第一次啟動使用 `./setup.sh init` 建立根目錄的 `.env`。已有設定時用 `./setup.sh check`，避免覆蓋現場資料。
+2. 只改網頁可執行 `make run`。預設網址為 `http://127.0.0.1:8080`，若設定了 `PORT` 請換成實際值。在同一個來源打開 `/admin/`、`/overlay` 和 `/`。
+3. 要連 Electron，依[部署指南](DEPLOYMENT.md)啟動 HTTPS 服務，例如 `docker compose --profile https up -d`。另開終端從根目錄執行 `(cd danmu-desktop && npm start)`，連到同一個 HTTPS 入口。桌面端只支援 WSS。
+4. 顯示端連線後確認處於播放狀態，從觀眾頁送一則有辨識度的文字，核對投影與後台紀錄。更多情境見[操作手冊](docs/wiki/Quick-Start.md)。
+
+## 程式碼風格 / Code style
+
+Python 使用 Black、isort、flake8。JavaScript 依同目錄的模組形式與既有測試撰寫。
 
 ## 設計系統 / Design System
 - 單一來源：[`DESIGN.md`](./DESIGN.md) 涵蓋品牌定位、色彩、字型、間距、動效、無障礙、語氣
-- 設計 tokens 於 `shared/tokens.css`（server 與 Electron 兩邊共用，build 時自動同步）
+- 設計 token 以 `shared/tokens.css` 為準。伺服器由符號連結載入，Electron 的 `build:webpack` 會先同步副本。
 - 字型跟隨 DESIGN.md 的語意 token；實際字族與各平台 fallback 定義在 shared/tokens.css。
 - 新色、新間距、新字級 **先加 token**，不要硬寫 hex / rem
 - CSS token 防回歸有 CI lint 把關：`make lint-css`（= `node scripts/check-css-tokens.mjs`，對照
   `scripts/css-token-baseline.json`）。CSS 檔新增裸 hex 色碼會讓 `.github/workflows/test.yml` 失敗。
 - 對比率：所有 user-facing 文字需達 WCAG AA (body 4.5:1, large 3:1)
-- 參考效能 baseline: [`docs/perf/baseline-v4.6.1.md`](./docs/perf/baseline-v4.6.1.md)
-
-Format / 格式化:
-```bash
-cd server
-uv run black .
-uv run isort .
-```
-Lint / 檢查:
-```bash
-uv run flake8 . --max-line-length=100 --extend-ignore=E203,W503
-make lint-css   # CSS 設計 token 防回歸
-```
-
-## Pre-commit Hooks / 預先提交檢查
-```bash
-pip install pre-commit
-pre-commit install
-```
-Hooks 會在每次 commit 時自動執行。
+- 效能比較請看[量測方法與限制](docs/perf/2026-12-13-display.md)。[舊版基準](docs/perf/baseline-v4.6.1.md)僅供歷史參考。
 
 ## 測試 / Testing
-Run tests:
-```bash
-cd server
-PYTHONPATH=.. uv run python -m pytest
-```
-Coverage:
-```bash
-PYTHONPATH=.. uv run python -m pytest --cov=server --cov-report=html
-```
-Place tests in `server/tests/` (use pytest fixtures)。
+
+從下表挑選與改動相符的檢查。指令由根目錄執行。
+
+| 範圍 | 指令 |
+|---|---|
+| Python 服務與隔離瀏覽器測試 | `make test` |
+| Python 覆蓋率 | `make coverage`，報告在 `server/htmlcov/index.html` |
+| 伺服器前端 | `(cd server && npm run test:js -- --runInBand)` |
+| Electron 模組 | `(cd danmu-desktop && npm test -- --runInBand)` |
+| Electron 視窗 | `(cd danmu-desktop && npm run build:webpack && npm run test:e2e -- e2e/visual-quality.spec.js)` |
+| CSS 設計 token | `make lint-css` |
+| Python 格式 | `(cd server && uv run black --check . && uv run isort --check-only . && uv run flake8 .)` |
+
+要安裝專案的提交前檢查，可執行 `uv tool install pre-commit`，再執行 `pre-commit install`。跨端測試會操作場次、發送訊息或變更設定，請使用獨立測試環境，詳見[開發指南](docs/DEVELOPMENT.md)。
+
+## 文件維護 / Documentation
+
+- 入口、安裝與發行說明同步調整 [README.md](README.md) 和 [README-CH.md](README-CH.md)。把尚未發行的變更記在 [CHANGELOG.md](CHANGELOG.md) 的 Unreleased。
+- 操作與畫面名稱更新 [Wiki 原始檔](docs/wiki/Home.md)。新增頁面時同步更新首頁、側欄及[文件索引](docs/README.md)，引用圖片放在 `docs/wiki/images/`。儲存庫內的 Markdown 和 GitHub Wiki 分開維護。
+- 行為、路由或建置入口變更時，對照[功能清單](docs/FEATURES.md)、[架構](docs/ARCHITECTURE.md)與[開發指南](docs/DEVELOPMENT.md)。歷史設計稿保留原始版本脈絡。
+- 修改 Slido 擴充功能的 README 也要[重建下載 ZIP](slido-extension/README.md#開發)。
 
 ## i18n 翻譯 / Translations
 
-翻譯檔案為 JSON，是唯一的修改來源。修改後必須重新生成對應的 `i18n*.js`。**有兩支各自獨立的產生器**（server 與 Electron client），只跑一支會讓 CI 變紅。
+翻譯檔案為 JSON，是唯一的修改來源。修改後必須重新生成對應的 `i18n*.js`。伺服器與 Electron 各有獨立產生器，修改哪一端就重建哪一端。
 
 | 來源 | 產生器（指令） | 生成物（要 commit） |
 |---|---|---|

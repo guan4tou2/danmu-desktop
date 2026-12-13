@@ -1,14 +1,7 @@
-// WebSocket overlay connection management and UI handlers.
-//
-// L3 (2026-07-29): the hidden #start-button/#stop-button proxy chain was
-// removed. The runtime control surface is a direct-call API exposed as
-// window.OverlayControl { start, stop, isRunning, subscribe } — consumed by
-// the non-bundled client-nav.js for the visible
-// [data-client-overlay-button]. State changes are published on the events
-// bus ("overlay:state") instead of being observed off button.disabled
-// mutations.
+// window.OverlayControl publishes state changes to the controller UI.
 const { sanitizeLog } = require("../shared/utils");
-const events = require("./events");
+const { activeGroup } = require("./display-groups");
+const subscribers = new Set();
 
 // Shared UI element references — queried once, reused by both init functions
 let _els = null;
@@ -22,6 +15,7 @@ function getOverlayElements() {
     ipInput: document.getElementById("host-input"),
     portInput: document.getElementById("port-input"),
     wsTokenInput: document.getElementById("ws-token-input"),
+    spanDisplays: document.getElementById("span-displays"),
     screenSelect: document.getElementById("screen-select"),
     syncMultiDisplayCheckbox: document.getElementById("sync-multi-display-checkbox"),
   };
@@ -34,8 +28,8 @@ function isOverlayRunning() {
 
 /** Subscribe to overlay state changes; returns an unsubscribe function. */
 function subscribeOverlayState(fn) {
-  events.on("overlay:state", fn);
-  return () => events.off("overlay:state", fn);
+  subscribers.add(fn);
+  return () => subscribers.delete(fn);
 }
 
 /**
@@ -49,16 +43,25 @@ function setUiState(mode) {
     getOverlayElements();
   const running = mode === "connecting" || mode === "connected" || mode === "reconnecting";
 
+  const manage = document.getElementById("manage-screens");
+  if (manage) manage.disabled = running;
+  if (!running) {
+    const health = document.getElementById("screen-health");
+    if (health) health.hidden = true;
+    document.querySelectorAll(".client-screen-chip.is-missing").forEach(chip=>chip.classList.remove("is-missing"));
+  }
   if (ipInput) ipInput.disabled = running;
   if (portInput) portInput.disabled = running;
   if (wsTokenInput) wsTokenInput.disabled = running;
   if (syncMultiDisplayCheckbox) syncMultiDisplayCheckbox.disabled = running;
+  const { spanDisplays } = getOverlayElements();
+  if (spanDisplays) spanDisplays.disabled = running || spanDisplays.dataset.available === "false";
   if (screenSelect) {
     screenSelect.disabled =
       running || !!(syncMultiDisplayCheckbox && syncMultiDisplayCheckbox.checked);
   }
 
-  events.emit("overlay:state", { running, status: mode });
+  for (const notify of subscribers) notify({ running, status: mode });
 }
 
 /**
@@ -114,6 +117,11 @@ function startOverlay() {
   const wsToken = wsTokenInput ? wsTokenInput.value.trim() : "";
   const displayIndex = parseInt(screenSelect.value);
   const enableSyncMultiDisplay = syncMultiDisplayCheckbox.checked;
+  const group = enableSyncMultiDisplay && activeGroup();
+  if (group && !Array.from(screenSelect.options).some(o=>group.ids.includes(Number(o.dataset.displayId)))) {
+    showToast(t("stageNoTarget"), "error");
+    return;
+  }
   // v5.3.0+: WSS-only deployment uses the same HTTPS/web port with /ws.
   // The legacy split desktop transport was removed.
 
@@ -140,7 +148,8 @@ function startOverlay() {
     console.error("[Renderer] window.API not available");
     return;
   }
-  api.create(IP, PORT, displayIndex, enableSyncMultiDisplay, startupAnimationSettings, wsToken);
+  const span = enableSyncMultiDisplay && !!getOverlayElements().spanDisplays?.checked;
+  api.create(IP, PORT, displayIndex, enableSyncMultiDisplay, startupAnimationSettings, wsToken, span, ...(group ? [group] : []));
 
   state.overlayActive = true;
   state.connectionFailureNotified = false;
@@ -335,7 +344,7 @@ function initConnectionStatusHandler({
       // inputs, state.overlayActive and the status line untouched (no
       // setUiState — subscribers would only re-render the same state).
       showToast(
-        getLocalizedText(
+        data.removed && !data.migrated ? t("toastDisplayRemoved") : getLocalizedText(
           "toastDisplayMigrated",
           "Display disconnected — overlay moved to the primary display",
           "螢幕已拔除，Desktop 已移至主螢幕"

@@ -25,7 +25,6 @@
   // 氣泡與目標的間距、聚光燈往外撐開的留白。
   const GAP = 16;
   const PAD = 8;
-  const BUBBLE_W = 360;
 
   // STEPS 是頂層常數（parse 時 ServerI18n 還沒 init），所以文案只存 key，
   // 渲染當下才 t()。
@@ -58,6 +57,7 @@
 
   let _step = 0;
   let _active = false;
+  let _trigger = null;
 
   // ── public API ───────────────────────────────────────────────────
 
@@ -86,6 +86,11 @@
     setTimeout(() => {
       if (_active || window.AdminOnboarding.isDone() || sessionLive()) return;
       if (!COCKPIT_ROUTES.has(_currentRoute())) return;
+      // 延遲期間主持人可能已開始輸入或開啟工具，保留手動導覽入口。
+      if (document.activeElement?.matches("input, textarea, select, [contenteditable=true]") ||
+          document.querySelector("[data-sess-name]")?.value) return;
+      const dialogs = document.querySelectorAll('dialog[open], [role="dialog"]:not([aria-hidden="true"])');
+      if (Array.from(dialogs).some(el => el.getClientRects().length)) return;
       _start();
     }, 1200);
   }
@@ -104,6 +109,7 @@
 
   function _start() {
     if (_active) return;
+    _trigger = document.activeElement;
     _active = true;
     _step = 0;
     _mount();
@@ -117,6 +123,8 @@
     window.removeEventListener("resize", _renderStep);
     const root = document.getElementById(ROOT_ID);
     if (root) root.remove();
+    if (_trigger?.isConnected) _trigger.focus({ preventScroll: true });
+    _trigger = null;
     if (done) {
       try { localStorage.setItem(DONE_KEY, "1"); } catch (_) {}
     }
@@ -178,6 +186,7 @@
     const rect = _findRect(cur.target);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const bubbleWidth = Math.min(360, vw - 2 * GAP);
 
     // ── 聚光燈 ──
     let spot = "";
@@ -195,7 +204,7 @@
 
     // ── 氣泡位置 ──
     // 高度先量不到（還沒進 DOM），先用估值定位，插入後再照實際高度修一次。
-    let left = (vw - BUBBLE_W) / 2;
+    let left = (vw - bubbleWidth) / 2;
     let top = vh / 2 - 110;
     let arrow = "none";
 
@@ -205,7 +214,7 @@
       // 會被夾在卡片邊緣，看起來像指錯地方。
       const cx = rect.left + rect.width / 2;
       if (cur.side === "top") {
-        left = cx - BUBBLE_W / 2;
+        left = cx - bubbleWidth / 2;
         top = rect.top - GAP;      // 下面用實際高度往上推
         arrow = "bottom";
       } else if (cur.side === "right") {
@@ -213,11 +222,11 @@
         top = rect.top;
         arrow = "left";
       } else {
-        left = cx - BUBBLE_W / 2;
+        left = cx - bubbleWidth / 2;
         top = rect.bottom + GAP + PAD;
         arrow = "top";
       }
-      left = Math.max(GAP, Math.min(vw - BUBBLE_W - GAP, left));
+      left = Math.max(GAP, Math.min(vw - bubbleWidth - GAP, left));
     }
 
     const progress = STEPS.map(function (s, i) {
@@ -229,6 +238,7 @@
       );
     }).join("");
 
+    const focusAction = root.contains(document.activeElement) ? document.activeElement.dataset.obAction : null;
     root.innerHTML =
       spot +
       '<div class="admin-ob-bubble" data-arrow="' + arrow + '" style="left:' + left + "px;top:" + top + 'px">' +
@@ -250,10 +260,20 @@
     // 插入後才量得到實際高度：往上開的氣泡要整個推上去，往下開的要確定
     // 沒有掉出視窗底（掉出去的話翻到上方，箭頭跟著換邊）。
     const bubble = root.querySelector(".admin-ob-bubble");
-    if (!bubble || !rect) return;
+    if (!bubble) return;
+    const focusTarget = bubble.querySelector(focusAction === "skip" ? ".admin-ob-skip" : ".admin-ob-next");
+    focusTarget?.focus({ preventScroll: true });
+    if (bubble.scrollHeight > vh - 2 * GAP) {
+      bubble.style.maxHeight = (vh - 2 * GAP) + "px";
+      bubble.style.overflowY = "auto";
+    }
     const h = bubble.offsetHeight;
+    if (!rect) {
+      bubble.style.top = Math.max(GAP, (vh - h) / 2) + "px";
+      return;
+    }
     if (cur.side === "top") {
-      bubble.style.top = Math.max(GAP, rect.top - GAP - PAD - h) + "px";
+      bubble.style.top = Math.max(GAP, Math.min(vh - GAP - h, rect.top - GAP - PAD - h)) + "px";
     } else if (top + h > vh - GAP) {
       const flipped = rect.top - GAP - PAD - h;
       if (flipped >= GAP) {

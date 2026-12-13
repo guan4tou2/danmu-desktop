@@ -1,6 +1,8 @@
 # Danmu Fire Server
 
-彈幕桌面伺服器端應用程式。
+同一個 Flask 服務提供觀眾頁 `/`、管理後台 `/admin/`、投影頁 `/overlay`、發送 API `POST /fire` 與 WebSocket `/ws`。
+
+[現場試送](../docs/wiki/Quick-Start.md) · [部署](../DEPLOYMENT.md) · [開發環境](../CONTRIBUTING.md) · [投影程式與驗證](../docs/DEVELOPMENT.md)
 
 ## 快速開始
 
@@ -22,17 +24,20 @@ docker compose --profile http up -d      # 本機 HTTP（僅開發，桌面版�
 
 ### 手動安裝
 
+以下在 `server/` 目錄操作。這個啟動方式提供本機 HTTP 與 WS。要連桌面客戶端請使用 HTTPS 入口。
+
 1. 安裝依賴：
    ```bash
-   uv sync
+   uv sync --group dev
+   npm ci
    ```
 
 2. 設定環境變數：
    ```bash
-   cp ../.env.example ../.env
+   test -f ../.env || cp ../.env.example ../.env
    # 編輯 ../.env，至少設定 ADMIN_PASSWORD 或 ADMIN_PASSWORD_HASHED 其中一個
    ```
-   可用 `python scripts/hash_password.py` 產生 bcrypt 雜湊並填入 `ADMIN_PASSWORD_HASHED`。
+   可用 `uv run python scripts/hash_password.py` 產生 bcrypt 雜湊並填入 `ADMIN_PASSWORD_HASHED`。
 
 3. 啟動服務：
    ```bash
@@ -80,10 +85,14 @@ server/
 ### 執行測試
 
 ```bash
+uv run playwright install chromium
 PYTHONPATH=.. uv run python -m pytest
+npm run test:js -- --runInBand
 ```
 
 ### 前端建置
+
+投影頁直接載入 `static/js/` 下的 `overlay-message.js`、`overlay-layout.js` 和 `overlay-render-confirmation.js`。若修改這些共用檔案，請同時驗證網頁並從專案根目錄執行 `(cd danmu-desktop && npm run build:webpack)`，更新桌面端投影視窗。
 
 改了 `static/locales/` 或後台 JS 之後要重新生成產物（`npm run build:i18n`、`npm run build:admin-js`，或一次 `npm run build`）；細節見 [`../CONTRIBUTING.md`](../CONTRIBUTING.md)。
 

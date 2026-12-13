@@ -88,7 +88,7 @@ _FONT_CATALOG = [
 ]
 
 # Names that are enabled by default when the allowlist is empty.
-# NotoSansTC (bundled OTF) is always the server default; catalog fonts are
+# NotoSansTC (bundled WOFF2) is always the server default; catalog fonts are
 # ON by default. System fonts (Arial/Verdana) are OFF by default but
 # the admin can toggle them on.
 _DEFAULT_ENABLED = frozenset(e["name"] for e in _FONT_CATALOG if e["type"] in ("catalog",)) | {
@@ -427,7 +427,7 @@ def list_available_fonts(include_disabled: bool = False):
     # --- Bundled NotoSansTC (always present, always the fallback default) ---
     bundled = {
         "name": "NotoSansTC",
-        "url": url_for("static", filename="NotoSansTC-Regular.otf"),
+        "url": url_for("static", filename="NotoSansTC-Regular.woff2"),
         "type": "default" if default_name == "NotoSansTC" else "catalog",
         "foundry": "Google / Noto",
         "weight": "400–900",

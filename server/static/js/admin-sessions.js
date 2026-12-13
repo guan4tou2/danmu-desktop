@@ -386,36 +386,27 @@
   // ── visibility management ─────────────────────────────────────────────────
 
   function syncVisibility() {
-    var shell = document.querySelector(".admin-dash-grid");
-    var page = document.getElementById(PAGE_ID);
-    if (!shell || !page) return;
-    var route = shell.dataset.activeLeaf || "dashboard";
-    page.style.display = route === "sessions" ? "" : "none";
+    const page = document.getElementById(PAGE_ID);
+    if (!page) return;
+    const visible = document.querySelector(".admin-dash-grid")?.dataset.activeLeaf === "sessions";
+    page.style.display = visible ? "" : "none";
+    // Route notifications also fire after DOM updates. Fetch once per visit.
+    if (visible && !page.dataset.active) _fetchSessions();
+    page.dataset.active = visible ? "1" : "";
   }
 
   function inject() {
-    var grid = document.getElementById("settings-grid");
+    const grid = document.getElementById("settings-grid");
     if (!grid || document.getElementById(PAGE_ID)) return;
     grid.insertAdjacentHTML("beforeend", buildSection());
     _bind();
-    _fetchSessions();
     syncVisibility();
   }
 
   function boot() {
     if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    var observer = new MutationObserver(function () {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        inject();
-      }
-      syncVisibility();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("hashchange", syncVisibility);
-    document.addEventListener("admin-panel-rendered", function () {
-      inject();
-      syncVisibility();
-    });
+    document.addEventListener("admin-panel-rendered", inject);
+    document.addEventListener("admin-route-applied", syncVisibility);
     inject();
   }
 

@@ -1,0 +1,52 @@
+:root {
+  color-scheme: light dark;
+  background: var(--color-bg-base);
+  color: var(--color-text-strong);
+  font: 14px/1.5 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box; }
+body { font: inherit; margin: 0; padding: var(--space-3); width: 348px; max-width: 100vw; }
+header, .row, .toggle, .actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+header, .row { justify-content: space-between; }
+header { border-bottom: 1px solid var(--color-border); }
+h1 { margin: 0; font-size: var(--text-title3, 18px); }
+form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+form > :is(.row, .toggle, .actions) { grid-column: 1 / -1; }
+@media (max-width: 300px) {
+  form { grid-template-columns: minmax(0, 1fr); }
+  .actions { flex-wrap: wrap; }
+}
+label { font-weight: 500; }
+.toggle, button { cursor: pointer; }
+input, button { color: inherit; font: inherit; }
+input:not([type="checkbox"]), button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-deep);
+}
+input[type="url"], input[type="password"] { width: 100%; }
+input[type="number"] { width: 7rem; }
+input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--color-ink-accent); }
+button { flex: 1 0 auto; font-weight: 600; }
+#save { background: var(--color-ink-accent); border-color: transparent; color: var(--color-ink-on-accent); }
+button:hover:enabled { filter: brightness(.94); }
+button:disabled { cursor: default; opacity: .58; }
+:focus-visible { outline: 2px solid var(--color-ink-accent); outline-offset: 3px; }
+p { font-size: var(--text-footnote); color: var(--color-text-secondary); margin: var(--space-2) 0 0; }
+.status { overflow-wrap: anywhere; white-space: pre-line; min-height: 3em; }
+.status.ok { color: var(--color-ink-success); }
+.status.err { color: var(--color-ink-error); }

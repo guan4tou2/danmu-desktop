@@ -115,7 +115,7 @@ def test_sender_grants_before_yielding_send_and_revokes_failure(receipts):
             pass
 
     outbox = Queue()
-    outbox.put(json.dumps({"text": "test", "message_id": "one"}))
+    outbox.put(flask_ws._frame({"text": "test", "message_id": "one"}))
     outbox.put(flask_ws._STOP)
     flask_ws._sender_loop(Socket(), outbox)
     assert store.get_records()[0]["status"] == "rendered"
@@ -127,7 +127,7 @@ def test_sender_grants_before_yielding_send_and_revokes_failure(receipts):
             raise OSError("closed")
 
     failed = FailedSocket()
-    outbox.put(json.dumps({"text": "test", "message_id": "fail"}))
+    outbox.put(flask_ws._frame({"text": "test", "message_id": "fail"}))
     flask_ws._sender_loop(failed, outbox)
     assert not delivery.is_eligible("fail", failed)
 
@@ -232,3 +232,29 @@ def test_admin_search_can_filter_render_results_and_returns_reason(client, recei
     exported = client.get(f"/admin/sessions/{session_id}/export?format=json").get_json()
     unknown_row = next(r for r in exported["records"] if r["message_id"] == "unknown")
     assert (unknown_row["status"], unknown_row["delivery_reason"]) == ("unconfirmed", "timeout")
+
+
+def test_queued_then_forwarded_gets_a_fresh_ack_deadline(receipts):
+    store, clock = receipts
+    delivery.queue_status("one", "queued")
+    clock[0] += 75
+    delivery.sweep()
+    assert delivery.snapshot("one")["status"] == "queued"
+    prepare(store)
+    assert delivery.snapshot("one")["status"] == "forwarded"
+    ws = object()
+    delivery.sent_to("one", ws)
+    assert delivery.acknowledge("one", ws)
+    assert delivery.snapshot("one")["status"] == "rendered"
+
+
+def test_expired_receipts_are_bounded_and_short_lived(receipts, monkeypatch):
+    _, clock = receipts
+    monkeypatch.setattr(delivery, "MAX_TRACKED", 2)
+    for key in ("one", "two", "three"):
+        delivery.queue_status(key, "expired")
+    assert delivery.snapshot("one") is None
+    assert delivery.snapshot("two")["status"] == "expired"
+    clock[0] += 61
+    delivery.sweep()
+    assert not delivery._queue_results

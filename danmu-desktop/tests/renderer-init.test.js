@@ -59,6 +59,11 @@ describe("renderer entry init", () => {
     // re-emit path) — konami.js no longer touches this channel.
     expect(window.API.onUpdateDisplayOptions).toHaveBeenCalledTimes(1);
 
+    // Projection handlers and the per-window track manager belong to child.html.
+    expect(window.API.onKonamiEffect).not.toHaveBeenCalled();
+    expect(window.API.onShowStartupAnimation).not.toHaveBeenCalled();
+    expect(window.showdanmu).toBeUndefined();
+
     // app-shell meta sits right after the once-crashing initWindowPicker call
     expect(document.querySelector("[data-client-version]").textContent).toBe(
       "v5.4.0"

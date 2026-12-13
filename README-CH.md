@@ -4,7 +4,7 @@
 
 讓任何一場演講都能有彈幕：觀眾用手機送出訊息，訊息飄過講者的螢幕。
 
-[English README](README.md)
+[English README](README.md) · [快速開始](docs/wiki/Quick-Start.md) · [主持人手冊](docs/wiki/Host-Guide.md) · [投影位置](docs/wiki/Display.md) · [開發指南](CONTRIBUTING.md)
 
 ![彈幕飄過簡報](img/overlay.png)
 
@@ -48,7 +48,7 @@
 **觀眾**
 
 - 任何瀏覽器都能送出；可選暱稱、顏色、大小與效果——哪些可以改由主持人決定。
-- 五種排版：滾動、頂部、底部、浮動、上升。
+- 可依活動設定選擇滾動、頂部固定、底部固定、浮動或上升。
 - 八種內建效果（縮放、發光、彈跳、旋轉、震動、波浪、閃爍、彩虹），可以疊加。
 - 送出選項代號（A／B／C…）就能投票。觀眾永遠看不到票數。
 - 四種介面語言：English、繁體中文、日本語、한국어。
@@ -128,11 +128,12 @@ docker compose --profile http up -d          # IP／localhost + HTTP，僅供開
 <summary>手動安裝，不用 Docker</summary>
 
 ```bash
-cp .env.example .env
-./setup.sh gen-secret                # 寫入 SECRET_KEY
+if [ ! -f .env ]; then
+  cp .env.example .env && ./setup.sh gen-secret
+fi
 # 編輯 .env：設定 ADMIN_PASSWORD
 
-cd server && uv venv && uv sync
+cd server && uv sync
 PYTHONPATH=.. uv run python -m server.app    # HTTP 與 /ws 都由這裡提供
 ```
 
@@ -153,6 +154,18 @@ Mac 更新：下載新的 arm64 ZIP、結束應用程式，用解壓後的版本
 保留在使用者設定檔裡。這些是 ad-hoc 簽署的套件，提供的是下載而不是自動
 安裝。Windows 維持 portable-only 時不發布更新 metadata；macOS 的更新 metadata
 指向 ZIP 套件。
+
+### 投影前先試送
+
+在桌面端選定螢幕，按「開啟」和「試放一則」。使用 OBS 時，確認瀏覽器來源已連上 `/overlay`。接著從觀眾網路掃入場 QR，送出一句帶暱稱的長句，在指定螢幕確認文字完整出現。
+
+使用多台螢幕時，先在系統設定中排好延伸螢幕。桌面端開啟「所有螢幕同步顯示」會在每台各播一份。再勾選「跨螢幕連續移動」，滾動彈幕就會沿左右排列由右往左，或沿上下排列由下往上移動。
+
+若筆電只供主持人操作，到「螢幕設定」按「顯示編號」，只勾選觀眾看得到的投影機，存成群組。開場前可從後台「顯示層」試播 1、10、30 或 50 則，核對每台的呈現回報。彩排內容會出現在已連線的投影及 OBS，請先確認直播狀態。
+
+現場可開放提問與按讚、投影單一問題、插播公告或調整留言密度。暫停時仍能收件，緊急停止會停收並清場。詳見[主持人指南](docs/wiki/Host-Guide.md)及[螢幕配置](docs/wiki/Display.md)。
+
+後台 **顯示層 → 大螢幕設定** 可以調整行數、防重疊、顯示範圍與安全區。要限制整體訊息量，請到 **審核 → 發送上限**。操作範例見[投影與彈幕位置](docs/wiki/Display.md)。
 
 ### Slido 橋接
 
@@ -197,7 +210,7 @@ token 填進擴充功能的 popup。細節與限制見
 server/            Flask 後端、觀眾頁、後台、/overlay、/ws
 danmu-desktop/     Electron 桌面客戶端（控制視窗＋overlay 視窗）
 slido-extension/   Chrome 擴充功能：Slido 提問 → 彈幕
-shared/            兩邊共用的設計 token 與彈幕繪製程式
+shared/            兩邊共用的設計 token、文字效果與背景工具
 scripts/           repo 工具（CSS token 檢查、版本號、備份、部署）
 nginx/ traefik/    各 compose profile 用的反向代理設定
 docs/              文件（索引：docs/README.md）
@@ -209,15 +222,15 @@ img/               README 截圖
 
 ## 開發
 
-Node.js 24（最低 22.12）與已提交的 lockfile；Python 用 `uv`。
+請先依[開發環境設定](CONTRIBUTING.md)安裝 Python 3.11+、uv、Node.js 24（最低 22.12）和兩端依賴。以下在專案根目錄執行。
 
 ```bash
 make help                                    # 列出所有 target
 make run                                     # 在本機跑伺服器
 make test                                    # 伺服器測試（pytest）
 make lint-css                                # CSS token 檢查（CI 也會跑）
-(cd server && npm ci && npm run test:js -- --runInBand)        # 後台／觀眾頁腳本測試
-(cd danmu-desktop && npm ci && npm test -- --runInBand)        # 桌面客戶端測試
+(cd server && npm run test:js -- --runInBand)        # 後台／觀眾頁腳本測試
+(cd danmu-desktop && npm test -- --runInBand)        # 桌面客戶端測試
 ```
 
 生成檔要一起提交，CI 會檢查。改了後台腳本要跑
@@ -249,6 +262,8 @@ make lint-css                                # CSS token 檢查（CI 也會跑�
 
 | 文件 | 內容 |
 |---|---|
+| [操作手冊](docs/wiki/Home.md) · [常見問題](docs/wiki/FAQ.md) | 架設、試送、投影、現場排查 |
+| [顯示端開發與驗證](docs/DEVELOPMENT.md) | 共用排版、建置、測試、效能量測 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 專案結構、訊息流程、狀態存放位置 |
 | [使用需求與操作流程](docs/product/user-flows.md) | 角色分工、現場流程、UX 問題與驗收情境 |
 | [docs/FEATURES.md](docs/FEATURES.md) | 功能清單、後台路由對照、持久化對照 |

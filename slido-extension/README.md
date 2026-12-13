@@ -10,7 +10,7 @@
 ## 從 v0.2 升級
 
 升級到這一版（server 與擴充功能 v0.3.0）後，**之前在後台產生的 Fire token 一律失效**，
-v0.2 擴充功能送出的請求會收到 401。請到後台「整合」頁重新產生 token，下載新版擴充功能、
+v0.2 擴充功能送出的請求會收到 401。請到後台「系統 → 擴充」重新產生 token，下載新版擴充功能、
 重新載入，並把新 token 貼進 popup。v0.3 起沒有 token 就不會送出任何提問。
 
 ## 原理
@@ -39,22 +39,27 @@ v0.2 擴充功能送出的請求會收到 401。請到後台「整合」頁重�
   對它只能撤下或封鎖關鍵字，不能「封鎖此人」。具名提問帶 `slido:<參與者 id>`，
   可以只封鎖那一位。
 - 每則間隔預設 3 秒、待送佇列上限 10 則（滿了丟最舊的、計數，且之後不會再送）。
-  送出的提問在伺服器給出結果（送出／待審／擋下）後才記為已處理；失敗的會在串流
+  送出的提問在伺服器給出結果（送出／排隊／待審／擋下）後才記為已處理；失敗的會在串流
   再次出現它時重試。
 - 送到 `/fire` 時帶 `X-Fire-Source: slido`；有有效 Fire token 時後台訊息流會標出「Slido」。
   黑名單、過濾規則、審核佇列、封鎖與同屏上限都照常套用。
 
 ## 安裝
 
-1. 後台「整合」頁的 Slido 卡片按「下載擴充功能（.zip）」，解壓縮。
+1. 在後台「系統 → 擴充」的 Slido 卡片按「下載擴充功能（.zip）」，解壓縮。
 2. 打開 `chrome://extensions/`，右上角打開「開發人員模式」，點「載入未封裝項目」，
    選解壓出來的 `slido-extension/` 目錄。
 
 ## 使用
 
+初次開啟會帶入本機開發網址 `http://localhost:8080`。已儲存的網址會保留。活動現場請使用後台顯示的實際網址。
+
 1. Slido 卡片產生 Fire token。在擴充功能 popup 填入卡片上顯示的本站網址與 token，按 Save。
 2. 在同一個瀏覽器打開 Slido 活動頁（`app.sli.do/event/…`）。
-3. 之後的新提問會變成彈幕；卡片上的狀態列顯示「已送出／待審／已擋下」或錯誤。
+3. 之後的新提問會變成彈幕；卡片上的狀態列顯示「已送出／曾排隊／待審／已擋下」或錯誤。
+
+按 Send test message 會真的送出一則測試彈幕。顯示端待命時，測試訊息會排隊，恢復播放後可能上螢幕。螢幕已滿、待審或被擋下時，請依 popup 的提示處理，避免重複送測。
+v0.3.1 起「曾排隊」統計伺服器接收時排隊的提問，播放後不扣回。測試訊息不計入提問數。
 
 帶了 token 但 token 無效（重新產生、撤銷、停用、或升級前產生的舊 token）時，
 server 會回 401，popup 與卡片都會顯示「Fire token 無效」。沒填 token 時擴充功能
@@ -64,8 +69,8 @@ server 會回 401，popup 與卡片都會顯示「Fire token 無效」。沒填 
 
 - 後台 Slido 卡片的狀態列：等待回報／接收中／錯誤（token 無效、需要 captcha、限流、
   螢幕已滿、沒有 overlay、伺服器拒收、讀不懂 Slido 格式、超過追蹤上限）。接收中時
-  列出已送出／待審／已擋下／略過。錯誤會同時寫進 server log（`[slido]`）。
-- popup 顯示本機計數：sent / held / blocked / failed / dropped / skipped
+  列出已送出／曾排隊／待審／已擋下／略過。錯誤會同時寫進 server log（`[slido]`）。
+- popup 顯示本機計數：sent / queued / held / blocked / failed / dropped / skipped
   （skipped ＝ 起算點之後才看到、被當成舊提問略過的）。
 
 ## 已知限制
@@ -90,10 +95,12 @@ server 會回 401，popup 與卡片都會顯示「Fire token 無效」。沒填 
 
 ## 開發
 
-改了這個目錄後要重新打包下載檔（提交生成的 zip）：
+從專案根目錄執行。ZIP 也包含本說明檔，修改後請重新打包並檢查內容。
 
 ```
-python server/scripts/build_slido_extension_zip.py
+(cd server && uv run python scripts/build_slido_extension_zip.py)
+(cd server && PYTHONPATH=.. uv run python -m pytest -q tests/test_slido_extension_zip.py tests/test_slido_bridge.py)
+(cd server && npm run test:js -- --runInBand slido)
 ```
 
 `core.js` 的規則在 `server/tests-js/slido-extension-core.test.js` 離線測試；

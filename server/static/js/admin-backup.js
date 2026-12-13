@@ -733,32 +733,24 @@
     const shell = document.querySelector(".admin-dash-grid");
     const page = document.getElementById(PAGE_ID);
     if (!shell || !page) return;
-    const route = shell.dataset.activeLeaf || "dashboard";
-    page.style.display = route === "backup" ? "" : "none";
+    const visible = (shell.dataset.activeLeaf || shell.dataset.activeRoute) === "backup";
+    page.style.display = visible ? "" : "none";
+    if (!visible || page.dataset.bound) return;
+    page.dataset.bound = "1";
+    bind();
   }
 
   function inject() {
     const grid = document.getElementById("settings-grid");
     if (!grid || document.getElementById(PAGE_ID)) return;
     grid.insertAdjacentHTML("beforeend", pageTemplate());
-    bind();
     syncVisibility();
   }
 
   function boot() {
     if (!window.DANMU_CONFIG?.session?.logged_in) return;
-    const observer = new MutationObserver(() => {
-      if (document.getElementById("settings-grid") && !document.getElementById(PAGE_ID)) {
-        inject();
-      }
-      syncVisibility();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("hashchange", syncVisibility);
-    document.addEventListener("admin-panel-rendered", () => {
-      inject();
-      syncVisibility();
-    });
+    document.addEventListener("admin-panel-rendered", inject);
+    document.addEventListener("admin-route-applied", syncVisibility);
     inject();
   }
 

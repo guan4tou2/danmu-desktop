@@ -31,7 +31,10 @@ function bootWithQuery(query) {
   document.dispatchEvent(new Event("DOMContentLoaded"));
 }
 
+const zh = require("../../server/static/locales/zh/translation.json");
+
 beforeEach(() => {
+  window.ServerI18n = { t: key => zh[key] ?? key };
   document.body.innerHTML = "";
   delete document.body.dataset.viewerState;
 });

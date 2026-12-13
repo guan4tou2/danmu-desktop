@@ -53,6 +53,20 @@ describe("notification bell", () => {
     filterEvents = [];
   });
 
+  test("display updates use translated titles and keep keyboard focus across refresh", async () => {
+    audit = [{ ...event(300, "broadcast", "mode_changed"), meta: { to: "standby" } }];
+    const bell = document.getElementById("admin-notif-bell");
+    await refresh();
+    expect(bell.getAttribute("aria-expanded")).toBe("true");
+    expect(panel().querySelector(".admin-notif__text").textContent).toBe("uiDisplayOff");
+    panel().querySelector("[data-notif-go]").focus();
+    await refresh();
+    expect(document.activeElement).toBe(panel().querySelector("[data-notif-go]"));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(bell);
+    expect(bell.getAttribute("aria-expanded")).toBe("false");
+  });
+
   test("your own sign-ins are not notifications; a failed one is", async () => {
     audit = [
       event(300, "auth", "login"),

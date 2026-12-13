@@ -8,11 +8,13 @@ dedicated endpoints.
 """
 
 import re
+from functools import wraps
 from pathlib import Path
 
 import magic
 from flask import current_app, g, request, send_from_directory
 
+from ...services import stage
 from ...services.poll import poll_service
 from ...services.security import rate_limit
 from ...services.validation import PollCreateSchema, PollSessionCreateSchema, validate_request
@@ -44,10 +46,26 @@ _QUESTION_ID_RE = re.compile(r"^q_[a-f0-9]{8}$")
 # ─── Routes ─────────────────────────────────────────────────────────────────
 
 
+def _current_poll(fn):
+    """A stale tab or auto-advance timer must not change the replacement poll."""
+
+    @wraps(fn)
+    @stage.serialized
+    def call():
+        payload = request.get_json(silent=True)
+        if isinstance(payload, dict) and "expected_poll_id" in payload:
+            if payload["expected_poll_id"] != poll_service.get_status().get("poll_id"):
+                return _json_response({"error": "Poll changed"}, 409)
+        return fn()
+
+    return call
+
+
 @admin_bp.route("/poll/create", methods=["POST"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@stage.serialized
 def create_poll():
     """Create a new poll.
 
@@ -106,6 +124,7 @@ def create_poll():
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@_current_poll
 def start_poll():
     """Flip ``active=True`` and ``current_index=0`` on a pending session."""
     try:
@@ -118,6 +137,7 @@ def start_poll():
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@_current_poll
 def advance_poll():
     """Move to the next question. Returns updated status."""
     try:
@@ -130,6 +150,7 @@ def advance_poll():
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@_current_poll
 def end_poll():
     """End the active poll."""
     poll_service.end()
@@ -150,6 +171,7 @@ def broadcast_poll():
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf
 @require_login
+@_current_poll
 def reset_poll():
     """Reset the poll."""
     poll_service.reset()

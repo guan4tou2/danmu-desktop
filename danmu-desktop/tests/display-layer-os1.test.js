@@ -19,6 +19,20 @@ beforeEach(() => {
   delete window.OverlayDisplayLayer;
 });
 
+test("後台調整軌道與顯示範圍，保留之前的部分設定", () => {
+  const dl = freshModule();
+  window.updateDanmuTrackSettings = jest.fn();
+  try {
+    dl.apply({ max_tracks: 4, area_top: 30, area_height: 50 });
+    dl.apply({ avoid_overlap: false });
+    expect(window.updateDanmuTrackSettings).toHaveBeenLastCalledWith(4, false);
+    expect(dl.insetArea()).toEqual({ top: 30, height: 50 });
+    expect(dl.insetArea({ top: 10, height: 30 })).toEqual({ top: 10, height: 30 });
+  } finally {
+    delete window.updateDanmuTrackSettings;
+  }
+});
+
 describe("--overlay-safe", () => {
   test("admin 設的安全區寫進 CSS 變數（child.css 的 idle/poll 吃它）", () => {
     const dl = freshModule();

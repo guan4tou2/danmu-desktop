@@ -5,7 +5,7 @@
 Live danmu (bullet comments) for any talk. The audience sends messages from
 their phones; the messages fly across the presenter's screen.
 
-在桌面直接顯示彈幕 · [中文說明](README-CH.md)
+[繁體中文](README-CH.md) · [Quick start](#quick-start) · [Operator handbook (中文)](docs/wiki/Home.md) · [Development](CONTRIBUTING.md)
 
 ![Danmu flying across a slide](img/overlay.png)
 
@@ -130,11 +130,12 @@ Multi-arch (`linux/amd64` + `linux/arm64/v8`). Tags: `latest`, `main`,
 <summary>Manual, no Docker</summary>
 
 ```bash
-cp .env.example .env
-./setup.sh gen-secret                # writes SECRET_KEY
+if [ ! -f .env ]; then
+  cp .env.example .env && ./setup.sh gen-secret
+fi
 # Edit .env: set ADMIN_PASSWORD
 
-cd server && uv venv && uv sync
+cd server && uv sync
 PYTHONPATH=.. uv run python -m server.app    # HTTP + /ws both run from here
 ```
 
@@ -156,6 +157,18 @@ previous app with the extracted copy. Settings stay in your user profile.
 These ad-hoc signed packages offer a download rather than automatic
 installation. Windows updater metadata is not published while the Windows
 channel stays portable-only; macOS update metadata targets the ZIP package.
+
+### Check the projection
+
+Select the target screen and open the desktop overlay, or connect the OBS browser source to `/overlay`. Send a long message with a nickname from a phone on the audience network. Confirm it appears on the intended display. The desktop test button checks the local display only.
+
+For multiple monitors, **Show on every screen** plays a copy on each display. Turn on **Move across screens** before starting to send scrolling messages right to left across a row, or bottom to top across a stack. Arrange the extended displays in your operating system first.
+
+To keep the presenter laptop private, open **Screens**, identify the projectors and save only those displays as a group. Before opening a session, run a rehearsal from the admin display page. Check how many displays reported rendering the first sample. Rehearsal reaches connected projectors and OBS sources and stays out of message history.
+
+During a show you can collect and merge questions, let viewers vote, spotlight a question, send priority announcements and adjust crowd density. Pause keeps accepting submissions. Emergency stop blocks submissions and clears the screen and queues. Closing a session clears outstanding messages, reviews, questions and polls. See the [host guide](docs/wiki/Host-Guide.md) and [display guide](docs/wiki/Display.md).
+
+Use **Admin → Display** for row count, overlap avoidance, placement and safe margins. Use **Moderation → Send limits** for message volume. The [projection guide](docs/wiki/Display.md) includes screenshots and troubleshooting in Traditional Chinese.
 
 ### Slido bridge
 
@@ -206,7 +219,7 @@ the admin panel wins over the environment variable.
 server/            Flask backend, viewer page, admin panel, /overlay, /ws
 danmu-desktop/     Electron desktop client (control window + overlay window)
 slido-extension/   Chrome extension: Slido questions → danmu
-shared/            design tokens and the danmu renderer both sides load
+shared/            design tokens, text effects and background utilities
 scripts/           repo tooling (CSS token lint, version bump, backup, deploy)
 nginx/ traefik/    reverse-proxy configs for the compose profiles
 docs/              documentation (index: docs/README.md)
@@ -218,15 +231,15 @@ stored: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 ## Development
 
-Node.js 24 (minimum 22.12) and the committed lockfiles; Python via `uv`.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) to install Python 3.11+, uv, Node.js 24 (minimum 22.12) and both sets of dependencies. Run these commands from the repository root.
 
 ```bash
 make help                                    # every target
 make run                                     # run the server locally
 make test                                    # server tests (pytest)
 make lint-css                                # CSS token lint (also runs in CI)
-(cd server && npm ci && npm run test:js -- --runInBand)        # admin / viewer script tests
-(cd danmu-desktop && npm ci && npm test -- --runInBand)        # desktop client tests
+(cd server && npm run test:js -- --runInBand)        # admin / viewer script tests
+(cd danmu-desktop && npm test -- --runInBand)        # desktop client tests
 ```
 
 Generated files are committed and checked in CI. After editing admin
@@ -259,6 +272,8 @@ Coverage: `make coverage` (HTML report at `server/htmlcov/index.html`).
 
 | Document | What it covers |
 |---|---|
+| [Operator handbook](docs/wiki/Home.md) · [FAQ](docs/wiki/FAQ.md) | Setup, projection and troubleshooting (中文) |
+| [Display development](docs/DEVELOPMENT.md) | Layout, builds, tests and profiling (中文) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Project layout, how a message travels, where state lives |
 | [User needs and workflows](docs/product/user-flows.md) | Audience, host and display tasks, UX gaps and acceptance scenarios |
 | [docs/FEATURES.md](docs/FEATURES.md) | Feature inventory, admin route map, persistence map |
