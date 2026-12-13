@@ -144,25 +144,15 @@
     timeSpan.textContent = fmtTime(entry.ts);
     row.appendChild(timeSpan);
 
-    // Layout tag — 只在「非預設排版」時出現。整條訊息流每列都掛同一個
-    // "SCROLL" chip 是純噪音（2026-07-30 場中審查）；預設值不標記。
-    const layoutVal = (d.layout || "scroll").toLowerCase();
-    if (layoutVal !== "scroll") {
+    // Layout and integration share one grid cell. Omit the default scrolling mode.
+    const tags = [INTEGRATION_LABELS[d.integration]];
+    if (d.layout && d.layout.toLowerCase() !== "scroll") tags.push(d.layout);
+    const label = tags.filter(Boolean).join(" · ");
+    if (label) {
       const badge = document.createElement("span");
       badge.className = "admin-ui-chip admin-live-feed-tag";
-      badge.textContent = d.layout;
+      badge.textContent = label;
       row.appendChild(badge);
-    }
-
-    // Integration (e.g. Slido) — server only sets it for token-verified
-    // senders. Same chip as the layout tag; brand names stay in English.
-    // Anything not in the list gets no chip rather than a raw code.
-    const integrationLabel = INTEGRATION_LABELS[d.integration];
-    if (integrationLabel) {
-      const src = document.createElement("span");
-      src.className = "admin-ui-chip admin-live-feed-tag";
-      src.textContent = integrationLabel;
-      row.appendChild(src);
     }
 
     // Text preview
