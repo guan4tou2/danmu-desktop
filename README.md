@@ -154,7 +154,7 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP + /ws both run from here
 For Mac updates, quit the app and replace it with the extracted copy. Settings
 stay in your user profile. v5.15.0 used an ad-hoc Mac signature without
 notarization and shipped an unsigned Windows executable. The new release checks
-apply to future builds. Windows remains portable with no updater metadata.
+apply to future builds. Windows updater metadata is not published for the portable EXE.
 
 ### Check the projection
 

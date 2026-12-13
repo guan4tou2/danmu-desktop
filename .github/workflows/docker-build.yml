@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       LOCAL_IMAGE: danmu-server:test
-      DOCKERHUB_USERNAME: ${{ github.event_name == 'push' && secrets.DOCKERHUB_USERNAME || '' }}
+      DOCKERHUB_USERNAME: ${{ github.event_name == 'push' && secrets.DOCKERHUB_TOKEN != '' && secrets.DOCKERHUB_USERNAME || '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -57,9 +57,9 @@ jobs:
         id: images
         run: |
           IMAGES="ghcr.io/${{ github.repository_owner }}/danmu-server"
-          if [ -n "${{ env.DOCKERHUB_USERNAME }}" ]; then
+          if [ -n "$DOCKERHUB_USERNAME" ]; then
             IMAGES="$IMAGES
-          ${{ env.DOCKERHUB_USERNAME }}/danmu-server"
+          $DOCKERHUB_USERNAME/danmu-server"
           fi
           echo "list<<EOF" >> $GITHUB_OUTPUT
           echo "$IMAGES" >> $GITHUB_OUTPUT

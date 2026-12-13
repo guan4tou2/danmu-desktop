@@ -98,10 +98,10 @@ jobs:
           name: Electron-App-${{ matrix.os }}
           if-no-files-found: error
           path: |
-            danmu-desktop/pack/Danmu-Desktop-*.AppImage
-            danmu-desktop/pack/Danmu-Desktop-*.deb
-            danmu-desktop/pack/Danmu-Desktop-*.exe
-            danmu-desktop/pack/Danmu-Desktop-*.zip
+            danmu-desktop/pack/Danmu-Desktop*-linux-x86_64.AppImage
+            danmu-desktop/pack/Danmu-Desktop*-linux-amd64.deb
+            danmu-desktop/pack/Danmu-Desktop*-win-x64.exe
+            danmu-desktop/pack/Danmu-Desktop*-mac-arm64.zip
             danmu-desktop/pack/latest-linux.yml
             danmu-desktop/pack/latest-mac.yml
 

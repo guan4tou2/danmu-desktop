@@ -148,7 +148,7 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP 與 /ws 都由這裡提供
 3. 啟動應用程式，輸入設定精靈印出的伺服器主機與 HTTPS 連接埠。
 
 更新 Mac 版時，請先結束應用程式，再用解壓後的版本取代舊版。使用者設定會保留。
-v5.15.0 的 Mac 版採 ad-hoc 簽署、未經公證，Windows 版未簽署。新版發布檢查只適用於後續建置。Windows 維持可攜版，不提供自動更新清單。
+v5.15.0 的 Mac 版採 ad-hoc 簽署、未經公證，Windows 版未簽署。新版發布檢查只適用於後續建置。Windows 維持可攜版，不發布更新 metadata。
 
 ### 投影前先試送
 
