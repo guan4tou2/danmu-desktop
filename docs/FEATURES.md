@@ -1,6 +1,6 @@
 # Danmu Fire — Feature Specification
 
-**Status** · Working tree on 2026-12-13. Check the [changelog](../CHANGELOG.md) for released versions.
+**Status** · Working tree on 2026-12-15. Check the [changelog](../CHANGELOG.md) for released versions.
 
 **Audience** · Designers, product managers and developers.
 
@@ -402,6 +402,7 @@ One line per release, taken from [CHANGELOG.md](../CHANGELOG.md).
 - **5.12.0** (2026-11-15) — Time limit on regex matching of each message (shared 0.25 s budget; rules that cannot finish fail closed).
 - **5.13.0** (2026-11-19) — Send limits become one form covering seven scopes; saved limits survive a restart; cooldown and on-screen cap get controls; `/fire` traffic is counted; rate-limit 429s carry `Retry-After`.
 - **5.13.1** (2026-11-19) — Event-day fixes: the entry QR and public address no longer silently say `localhost`; the console's message count and clock belong to the running session; the notification bell can reach zero; incoming webhooks honour review rules; the admin panel makes far fewer requests of its own.
+- **5.15.1** (2026-12-15) — Update server and build dependencies. Ship an unsigned Windows EXE and an ad-hoc signed macOS app without notarization. Verify GitHub build provenance and checksums before publication.
 - **5.15.0** (2026-12-13) — Rehearse on selected displays, run a continuous screen wall, moderate live questions and handle queued messages during handoff.
 - **5.14.0** (2026-12-11) — Publish an audience logo, move stickers between packs, broadcast effects and export retained messages by exact time range. Bulk moderation shows actual counts and the audience page follows the configured end-of-session behavior.
 

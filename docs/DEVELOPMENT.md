@@ -109,7 +109,9 @@
 
 ### 簽章設定
 
-在 GitHub 儲存庫的 Settings → Secrets and variables → Actions 設定下列 repository secrets。只透過受管的憑證流程提供，請勿寫入版本庫、討論串或建置紀錄。
+**僅 v5.15.1 例外**。Windows 建置須確認 EXE 未簽章，macOS 建置須解壓並驗證 ad-hoc 簽章，未經 Apple 公證。[該版發行說明](../.github/release-notes-5.15.1.md) 會標明兩平台限制。其他版本缺少正式憑證時會停止發布。
+
+其他版本請在 GitHub 儲存庫的 Settings → Secrets and variables → Actions 設定下列 repository secrets。只透過受管的憑證流程提供，請勿寫入版本庫、討論串或建置紀錄。
 
 | 平台 | 名稱 | 用途 |
 | --- | --- | --- |
@@ -122,8 +124,8 @@
 ### 驗證與重試
 
 1. 每週檢視 [Dependabot](../.github/dependabot.yml) 的更新。兩個 npm 專案各用 `npm ci` 及 `npm run build`，伺服器端用 `uv sync --locked --group dev`。更新打包依賴後以 `npm run pack` 和 Electron 端對端測試確認成品可用。
-2. [完整性檢查](../scripts/release_integrity.py) 核對四個桌面套件、兩個更新清單和 SHA-512，產生 `SHA256SUMS`。上傳草稿後，比對 GitHub 回傳的七份附件與本機 SHA-256。核對失敗時保留草稿，請勿直接公開。
+2. [完整性檢查](../scripts/release_integrity.py) 核對四個桌面套件、兩個更新清單和 SHA-512，產生 `SHA256SUMS`。為七份附件建立 GitHub 建置來源證明，逐一核對儲存庫、`main` 分支及本次提交。上傳草稿後，比對 GitHub 回傳的七份附件與本機 SHA-256。核對失敗時保留草稿，請勿直接公開。
 3. 檢查失敗時先修正根因。若已有同名草稿，先核對來源與上傳狀態，再由維護者處理。重試未發行版可在 Actions → Tests → Run workflow 選 `main` 並勾選 `release`。已有標籤的版本請改用新版本號。
-4. 在發行頁核對標籤、提交與摘要。下載目錄含全部附件時，Linux 可用 `sha256sum -c SHA256SUMS`，macOS 可用 `shasum -a 256 -c SHA256SUMS`。雜湊驗證檔案一致性，發行者身分另由平台簽章驗證。
+4. 在發行頁核對標籤、提交與摘要。下載目錄含全部附件時，Linux 可用 `sha256sum -c SHA256SUMS`，macOS 可用 `shasum -a 256 -c SHA256SUMS`。以 `gh attestation verify 檔名 --repo guan4tou2/danmu-desktop --source-digest 提交完整雜湊` 核對建置來源。雜湊和來源證明無法取代平台簽章或 Apple 公證。
 
 [回文件索引](README.md)

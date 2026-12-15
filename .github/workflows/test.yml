@@ -337,6 +337,8 @@ jobs:
     if: needs.publish-plan.outputs.desktop == 'true'
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.publish-plan.outputs.version }}
