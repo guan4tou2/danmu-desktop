@@ -152,9 +152,12 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP + /ws both run from here
 3. Launch the app and enter the server host and HTTPS port printed by the setup wizard.
 
 For Mac updates, quit the app and replace it with the extracted copy. Settings
-stay in your user profile. v5.15.0 used an ad-hoc Mac signature without
-notarization and shipped an unsigned Windows executable. The new release checks
-apply to future builds. Windows updater metadata is not published for the portable EXE.
+stay in your user profile. Windows updater metadata is not published for the portable EXE.
+
+**v5.15.1 and v5.15.0** ship an unsigned Windows EXE and an ad-hoc signed Mac app
+without Apple notarization. Your OS may block launch. For v5.15.1, verify the
+GitHub build provenance of any download with
+`gh attestation verify FILENAME --repo guan4tou2/danmu-desktop`.
 
 ### Check the projection
 
@@ -253,7 +256,7 @@ Coverage: `make coverage` (HTML report at `server/htmlcov/index.html`).
 
 - [Tests](.github/workflows/test.yml) runs Python, JavaScript, Electron and build checks. Desktop releases and server image pushes require the same commit to pass those checks, `pip-audit` and the full OSV job.
 - [Docker Build](.github/workflows/docker-build.yml) tests relevant PRs and publishes the server image after checks on `main`.
-- [Build Electron App](.github/workflows/build.yml) checks Windows signing, macOS signing and notarization, updater metadata and draft asset digests before publishing.
+- [Build Electron App](.github/workflows/build.yml) checks the version's signing policy, updater metadata, GitHub build provenance and draft asset digests before publishing.
 - [Dependabot](.github/dependabot.yml) checks both npm projects, uv, Actions and Docker weekly. See the [release checklist](docs/DEVELOPMENT.md#release).
 
 ## Security notes

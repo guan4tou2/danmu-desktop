@@ -2,6 +2,8 @@ import json
 import tomllib
 from pathlib import Path
 
+import yaml
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -227,3 +229,47 @@ def test_desktop_artifact_names_match_updater_metadata_urls():
     assert data["build"]["artifactName"] == "Danmu-Desktop-${version}-${os}-${arch}.${ext}"
     assert "Danmu-Desktop*-mac-arm64.zip" in body
     assert "Danmu-Desktop*-win-x64.exe" in body
+
+
+def workflow_jobs(name):
+    path = REPO_ROOT / ".github" / "workflows" / f"{name}.yml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+
+
+def test_only_5151_uses_the_disclosed_signing_exception():
+    jobs = workflow_jobs("build")
+    steps = jobs["build"]["steps"]
+    for platform, marker in (("Windows", "NotSigned"), ("macOS", "--mac --arm64")):
+        condition = f"runner.os == '{platform}' && inputs.version"
+        (special,) = [s for s in steps if s.get("if") == f"{condition} == '5.15.1'"]
+        (signed,) = [s for s in steps if s.get("if") == f"{condition} != '5.15.1'"]
+        assert marker in special["run"]
+        assert "env" not in special
+        assert "electron-builder.release.cjs" in signed["run"]
+        assert "CSC_LINK" in signed["env"]
+    verify = next(s["run"] for s in steps if "codesign --verify" in s.get("run", ""))
+    assert 'if [[ "$APP_VERSION" == 5.15.1 ]]' in verify
+    assert "Signature=adhoc" in verify
+    assert "xcrun stapler validate" in verify
+    assert "spctl --assess" in verify
+    notes = (REPO_ROOT / ".github/release-notes-5.15.1.md").read_text(encoding="utf-8")
+    assert all(label in notes for label in ("未簽章", "ad-hoc", "未經 Apple 公證"))
+
+
+def test_desktop_release_attests_and_verifies_all_files_before_upload():
+    jobs = workflow_jobs("build")
+    for job in (workflow_jobs("test")["desktop-release"], jobs["release"]):
+        assert job["permissions"]["id-token"] == "write"
+        assert job["permissions"]["attestations"] == "write"
+    steps = jobs["release"]["steps"]
+    attest = next(s for s in steps if s.get("uses", "").startswith("actions/attest@"))
+    assert attest["with"]["subject-path"] == "artifacts/*"
+    before = "\n".join(s.get("run", "") for s in steps[: steps.index(attest)])
+    assert "scripts/release_integrity.py" in before
+    after = "\n".join(s.get("run", "") for s in steps[steps.index(attest) + 1 :])
+    check, publish = after.split("gh release create")
+    assert "for file in artifacts/*" in check
+    assert 'gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"' in check
+    assert '--source-digest "$GITHUB_SHA" --source-ref refs/heads/main' in check
+    assert ".github/release-notes-5.15.1.md" in check
+    assert publish.index("scripts/release_integrity.py") < publish.index("gh release edit")

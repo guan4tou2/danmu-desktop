@@ -148,7 +148,9 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP 與 /ws 都由這裡提供
 3. 啟動應用程式，輸入設定精靈印出的伺服器主機與 HTTPS 連接埠。
 
 更新 Mac 版時，請先結束應用程式，再用解壓後的版本取代舊版。使用者設定會保留。
-v5.15.0 的 Mac 版採 ad-hoc 簽署、未經公證，Windows 版未簽署。新版發布檢查只適用於後續建置。Windows 維持可攜版，不發布更新 metadata。
+Windows 維持可攜版，不發布更新 metadata。
+
+**v5.15.1 和 v5.15.0** 的 Windows 版未簽章，Mac 版採 ad-hoc 簽章、未經 Apple 公證，系統可能阻擋執行。v5.15.1 可用 `gh attestation verify 檔名 --repo guan4tou2/danmu-desktop` 驗證各附件的 GitHub 建置來源。
 
 ### 投影前先試送
 
@@ -240,7 +242,7 @@ make lint-css                                # CSS token 檢查（CI 也會跑�
 
 - [Tests](.github/workflows/test.yml) 執行 Python、JavaScript、Electron 和建置檢查。桌面版發布與伺服器映像推送都要求同一個提交通過這些檢查、`pip-audit` 和完整 OSV 檢查。
 - [Docker Build](.github/workflows/docker-build.yml) 驗證相關 PR，合併到 `main` 且檢查通過後推送伺服器映像。
-- [Build Electron App](.github/workflows/build.yml) 在公開前驗證 Windows 簽章、macOS 簽章與公證、更新清單及草稿附件的雜湊。
+- [Build Electron App](.github/workflows/build.yml) 在公開前核對該版的簽章要求、更新清單、GitHub 建置來源證明及草稿附件的雜湊。
 - [Dependabot](.github/dependabot.yml) 每週檢查兩個 npm 專案、uv、Actions 與 Docker。詳見[發布檢查清單](docs/DEVELOPMENT.md#release)。
 
 ## 安全注意事項
