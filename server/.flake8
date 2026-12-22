@@ -8,4 +8,5 @@ exclude =
     dist
 per-file-ignores =
     app.py: E402
+    tests/conftest.py: E402
     scripts/hash_password.py: E402
