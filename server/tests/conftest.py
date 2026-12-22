@@ -1,7 +1,17 @@
 # pyright: reportMissingImports=false
 
-import logging
 import os
+
+# 測試不能被開發者自己的 server/.env 左右。server.app 在匯入時就會建一次
+# app，而本機的 .env 常是正式環境設定（ENV=production）；只要那份 .env 的
+# SECRET_KEY 是空的，整個測試套件在收集階段就炸掉。2026-12-22 python-dotenv
+# 1.2.4 修正了「空值後面接註解」的解析（舊版把註解文字當成值），舊範本產
+# 生的 .env 因此一夕之間變成空值。這裡先放一個測試用的值；load_dotenv 用
+# override=False，環境變數已有的值優先。需要測正式環境檢查的測試自己會改。
+os.environ.setdefault("SECRET_KEY", "test-secret-from-conftest")
+
+# isort: split
+import logging
 import socket
 import threading
 import time
