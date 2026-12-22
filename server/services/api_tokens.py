@@ -17,6 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .atomic_file import write_atomic
+
 logger = logging.getLogger(__name__)
 
 _TOKENS_FILE = os.path.join(os.path.dirname(__file__), "..", "runtime", "api_tokens.json")
@@ -37,12 +39,9 @@ def _load() -> List[Dict]:
 
 
 def _save(tokens: List[Dict]) -> None:
-    path = Path(_TOKENS_FILE)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = str(path) + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(tokens, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, str(path))
+    # 檔案裡是金鑰的雜湊：只給擁有者讀，暫存檔名每次都不同。
+    payload = json.dumps(tokens, ensure_ascii=False, indent=2).encode("utf-8")
+    write_atomic(Path(_TOKENS_FILE), payload, 0o600)
 
 
 def _hash(raw: str) -> str:

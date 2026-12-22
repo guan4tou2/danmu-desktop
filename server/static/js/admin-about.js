@@ -349,15 +349,7 @@
       `User-Agent: ${ua}`,
       `URL: ${location.origin}`,
     ].join("\n");
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => {
-        window.showToast && window.showToast(ServerI18n.t("aboutToastCopied"), true);
-      }).catch(() => {
-        window.showToast && window.showToast(ServerI18n.t("aboutToastCopyDenied"), false);
-      });
-    } else {
-      window.showToast && window.showToast(ServerI18n.t("aboutToastNoClipboard"), false);
-    }
+    window.AdminUtils.copyText(text, ServerI18n.t("aboutToastCopied"));
   }
 
   function init() {

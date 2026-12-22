@@ -195,3 +195,84 @@ def test_create_invalid_repeat_count_raises(svc, bad_repeat):
 def test_create_negative_start_delay_raises(svc):
     with pytest.raises(ValueError, match="start_delay"):
         svc.create(SAMPLE_MESSAGES, interval_sec=5, start_delay=-1)
+
+
+# ─── 持久化：重啟後排程不該消失 ─────────────────────────────────────────────
+
+
+@patch("server.services.scheduler.SchedulerService._send_message")
+def test_jobs_survive_restart(mock_send, svc):
+    """之前排程只存在記憶體，伺服器重啟就全部消失，畫面也沒有提示。"""
+    active_id = svc.create(SAMPLE_MESSAGES, interval_sec=60, repeat_count=5)
+    paused_id = svc.create(SAMPLE_MESSAGES, interval_sec=60)
+    cancelled_id = svc.create(SAMPLE_MESSAGES, interval_sec=60)
+    svc.pause(paused_id)
+    svc.cancel(cancelled_id)
+    svc.shutdown()  # 模擬程序結束：shutdown 只停計時器，不清檔案
+
+    fresh = SchedulerService(max_jobs=20)
+    try:
+        assert fresh.restore() == 2
+        jobs = {j["id"]: j for j in fresh.list_jobs()}
+        assert set(jobs) == {active_id, paused_id}
+        assert jobs[active_id]["state"] == "active"
+        assert jobs[active_id]["remaining"] == 5
+        assert jobs[paused_id]["state"] == "paused"
+        assert active_id in fresh._timers and paused_id not in fresh._timers
+        # 呼叫兩次不會重複排程
+        assert fresh.restore() == 0
+    finally:
+        fresh.shutdown()
+
+
+@patch("server.services.scheduler.SchedulerService._send_message")
+def test_restored_overdue_job_sends_once_then_keeps_interval(mock_send, svc):
+    import time as _t
+
+    job_id = svc.create([{"text": "a"}], interval_sec=0.05, repeat_count=2, start_delay=30)
+    svc.shutdown()
+    # 停機期間錯過了下一次發送時間
+    from server.services import scheduler as mod
+
+    saved = mod._state.get()
+    saved["jobs"][0]["next_run_at"] = _t.time() - 600
+    mod._state.update(saved)
+
+    fresh = SchedulerService(max_jobs=20)
+    try:
+        fresh.restore()
+        deadline = _t.time() + 2
+        while mock_send.call_count < 2 and _t.time() < deadline:
+            _t.sleep(0.01)
+        assert mock_send.call_count == 2  # 不補發錯過的，只照剩餘次數送
+        _t.sleep(0.15)
+        assert mock_send.call_count == 2
+        assert fresh.list_jobs() == []
+        assert mod._state.get()["jobs"] == []  # 完成的工作也從檔案移除
+        assert job_id not in {j["id"] for j in fresh.list_jobs()}
+    finally:
+        fresh.shutdown()
+
+
+def test_unreadable_rows_are_dropped_not_fatal(tmp_path):
+    from server.services.scheduler import _normalize
+
+    out = _normalize(
+        {
+            "jobs": [
+                {"id": "x", "messages": [], "interval_sec": 5, "state": "active"},
+                "garbage",
+                {
+                    "id": "ok",
+                    "messages": [{"text": "hi"}],
+                    "interval_sec": 5,
+                    "repeat_count": -1,
+                    "remaining": -1,
+                    "current_index": 7,
+                    "state": "paused",
+                },
+            ]
+        }
+    )
+    assert [j["id"] for j in out["jobs"]] == ["ok"]
+    assert out["jobs"][0]["current_index"] == 0

@@ -43,7 +43,7 @@ def isolated_backup_dirs(tmp_path, monkeypatch):
     (user_plugins / "user_one.py").write_text("# @name user_one\n", encoding="utf-8")
 
     monkeypatch.setattr(
-        backup_svc,
+        backup_svc.areas,
         "_INCLUDE_DIRS",
         [
             ("runtime", runtime, "runtime", "*.json"),

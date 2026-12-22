@@ -187,7 +187,7 @@ def backup_dirs(tmp_path, monkeypatch):
     for d in dirs.values():
         d.mkdir()
     monkeypatch.setattr(
-        backup_svc,
+        backup_svc.areas,
         "_INCLUDE_DIRS",
         [
             ("runtime", dirs["runtime"], "runtime", "*.json"),

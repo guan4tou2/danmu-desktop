@@ -378,6 +378,16 @@
     await refreshDisplayState();
   }
 
+  // 定時刷新才看這個：顯示層頁（admin-broadcast.js）在控制台也會跑，每次拿到
+  // 新狀態都發 admin-overlay-state；最近收過就不必自己再抓。操作後的立即刷新
+  // 仍然直接呼叫 refreshCockpitOverlay。
+  let _overlayEventAt = 0;
+  const OVERLAY_EVENT_FRESH_MS = 35000;
+  function pollCockpitOverlay() {
+    if (Date.now() - _overlayEventAt < OVERLAY_EVENT_FRESH_MS) return;
+    refreshCockpitOverlay();
+  }
+
   let _displayRequest = 0;
   async function refreshDisplayState(allowFallback = true) {
     const rev = _cockpitRev;
@@ -409,6 +419,7 @@
   }
 
   document.addEventListener("admin-overlay-state", (e) => {
+    _overlayEventAt = Date.now();
     const d = (e && e.detail) || {};
     if (d.session && d.session.id !== _sessionState?.id) {
       _nextSessionTicket();
@@ -440,7 +451,7 @@
     refreshDashboardKpi();
     if (document.getElementById("admin-session-banner")) startSessionPolling();
     refreshCockpitOverlay();
-    _cockpitTimer = setInterval(refreshCockpitOverlay, 5000);
+    _cockpitTimer = setInterval(pollCockpitOverlay, 5000);
   }
 
   document.addEventListener("admin-panel-rendered", () => syncPolling(null));

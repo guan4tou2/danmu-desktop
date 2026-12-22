@@ -51,7 +51,7 @@ def runtime(tmp_path, monkeypatch):
     for name in ("runtime", "effects", "plugins", "user_plugins"):
         (root / name).mkdir(parents=True)
     monkeypatch.setattr(
-        backup_svc,
+        backup_svc.areas,
         "_INCLUDE_DIRS",
         backup_svc._build_areas(
             runtime=root / "runtime",
@@ -222,7 +222,7 @@ def _during_apply_merge(monkeypatch, action):
     still be waiting when the merge returns; it finishes after the restore.
     Returns the thread and a list that records whether it was blocked.
     """
-    real = backup_svc._merge_credential
+    real = backup_svc.credentials._merge_credential
     calls = []
     blocked = []
     worker = threading.Thread(target=action)
@@ -235,7 +235,7 @@ def _during_apply_merge(monkeypatch, action):
             blocked.append(worker.is_alive())
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(backup_svc, "_merge_credential", merge)
+    monkeypatch.setattr(backup_svc.credentials, "_merge_credential", merge)
     return worker, blocked
 
 
@@ -434,7 +434,7 @@ def test_unreadable_copies_in_the_same_second_do_not_overwrite_each_other(runtim
         def now(cls, tz=None):
             return real_datetime(2026, 11, 14, 12, 0, 0, tzinfo=tz)
 
-    monkeypatch.setattr(backup_svc, "datetime", FrozenDatetime)
+    monkeypatch.setattr(backup_svc.credentials, "datetime", FrozenDatetime)
     target = runtime / "ws_auth.json"
     target.write_text("first{", encoding="utf-8")
     first = backup_svc._preserve_unreadable(target)

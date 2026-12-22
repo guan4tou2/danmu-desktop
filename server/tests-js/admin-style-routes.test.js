@@ -18,6 +18,9 @@ function boot(hash) {
     updateUI() { if (window._adminNavigateTo) window._adminNavigateTo(); },
   };
   loadScript("admin-tabs.js");
+  loadScript("admin-routes.js");
+  loadScript("admin-router.js");
+  loadScript("admin-shell.js");
   loadScript("admin.js");
   document.dispatchEvent(new Event("DOMContentLoaded"));
 }

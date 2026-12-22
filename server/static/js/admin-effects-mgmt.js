@@ -1151,5 +1151,137 @@
   });
   _inspectorObserver.observe(document.body, { childList: true, subtree: true });
 
-  window.AdminEffects = { init: initEffectsManagement };
+  // ── 特效頁外殼與總開關 ─────────────────────────────────────────────
+  // 2026-12-22 從 admin.js 搬來：markup 與行為放同一處。admin.js 每次重建
+  // 控制台外殼時呼叫 renderPage，接著在閒置時呼叫 init 載入效果庫。
+
+  function _masterToggleHtml(enabled) {
+    const t = (k) => ServerI18n.t(k);
+    // Effects master switch — TPL-B 細開關列（2026-07-30 版型樣板頁 1）。
+    // 總開關是頁面第一列的全寬細列，開關狀態文字就地顯示。
+    return `
+      <div id="sec-effects" class="admin-ui-group admin-master-toggle admin-master-toggle--slim lg:col-span-2">
+        <div class="admin-ui-group-row is-tall admin-master-toggle__row">
+          <span class="lbl">${t("effectsSetting")}
+            <span class="sub admin-master-toggle__state" data-on="${enabled}">${enabled ? t("effectsEnabledMsg") : t("effectsDisabledMsg")}</span>
+          </span>
+          <span class="admin-master-toggle__spacer"></span>
+          <div class="relative inline-block w-12 align-middle select-none transition duration-200 ease-in flex-shrink-0">
+            <input type="checkbox" name="Effects" id="toggle-Effects" role="switch" aria-checked="${enabled}" aria-label="${t("effectsSetting")}" class="toggle-checkbox absolute block w-7 h-7 rounded-full bg-white border-4 appearance-none cursor-pointer" ${enabled ? "checked" : ""} />
+            <label for="toggle-Effects" class="toggle-label block overflow-hidden h-7 rounded-full cursor-pointer" style="background:var(--color-bg-elevated)"></label>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function _libraryHtml() {
+    const t = (k) => ServerI18n.t(k);
+    // Effects Management — AdminEffectsPage layout (1fr + 340px YAML inspector)
+    // v8（設計稿 07 · R5）：頁首只用一句「N / M 開放給觀眾」；data-eflib-*
+    // 契約保留在那一句裡。上傳是工具列動作（label 觸發 #effectUploadInput），
+    // 拖放目標是整個 main 區。
+    return `
+      <div id="sec-effects-mgmt" class="hud-page-stack lg:col-span-2" data-tpl="B">
+        <div class="admin-ui-page-head">
+          <h2 class="admin-ui-page-title">${t("adminRouteTitle_effects")}</h2>
+          <p class="admin-ui-page-note">${t("fxPageNote")}</p>
+          <div class="admin-ui-page-actions">
+            <span class="admin-ui-summary"><span data-eflib-active>—</span> / <span data-eflib-total>—</span> ${t("fxOpenToAudience")}</span>
+            <span hidden data-eflib-cats>—</span><span hidden data-eflib-user>—</span>
+          </div>
+        </div>
+        <div class="hud-page-grid-2">
+          <div class="hud-page-stack" style="gap:16px">
+            <div class="hud-filter-row admin-effects-toolbar" id="effectsFilterRow">
+              <span class="hud-filter-chip is-active" data-effect-filter="ALL">${t("fxChipAll")} —</span>
+              <span class="admin-effects-toolbar__spacer" data-toolbar-spacer></span>
+              <label for="effectUploadInput" class="admin-ui-action is-primary admin-effects-action admin-effects-upload-btn" title="${t("fxUploadTitle")}">${t("fxUploadBtn")}</label>
+              <input type="file" id="effectUploadInput" accept=".dme" class="hidden">
+              <button id="effectReloadBtn" class="admin-ui-action admin-effects-action" type="button">${t("reload")}</button>
+            </div>
+            <div id="effectsList" class="hud-effects-grid">
+              <span class="text-xs" style="color:var(--admin-text-dim);grid-column:1 / -1">${t("loadingEffectsAdmin")}</span>
+            </div>
+          </div>
+
+          <aside class="hud-page-stack" style="gap:14px;position:sticky;top:0">
+            <div class="hud-inspector" id="effectsInspector">
+              <div class="hud-inspector-head">
+                <span id="effectsInspectorTitle" style="font-size:13px;font-weight:600;color:var(--color-text-strong)">—</span>
+              </div>
+              <pre class="hud-inspector-body" id="effectsInspectorBody"># ${t("fxYamlIdle")}</pre>
+              <div class="hud-inspector-foot">
+                <button type="button" class="admin-ui-action admin-effects-inspector-action" id="effectsInspectorReload" style="flex:1" disabled>${t("uiReload")}</button>
+                <button type="button" class="admin-ui-action is-primary admin-effects-inspector-action" id="effectsInspectorEdit" style="flex:1" disabled>${t("lbEdit")}</button>
+              </div>
+            </div>
+
+            <div class="admin-ui-group admin-eflib-card">
+              <div class="admin-eflib-label">${t("fxStackingRulesLabel")}</div>
+              <ul class="admin-eflib-rules">
+                <li>· ${t("fxStackSameType")}</li>
+                <li>· ${t("fxStackCrossType")}</li>
+                <li>· ${t("fxStackViewerPick")}</li>
+                <li>· ${t("fxStackPriority")}</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </div>`;
+  }
+
+  function _setMasterState(input, enabled) {
+    input.checked = enabled;
+    input.setAttribute("aria-checked", String(enabled));
+    const state = document.querySelector("#sec-effects .admin-master-toggle__state");
+    if (state) {
+      state.dataset.on = String(enabled);
+      state.textContent = ServerI18n.t(enabled ? "effectsEnabledMsg" : "effectsDisabledMsg");
+    }
+  }
+
+  // 成功時就地更新狀態文字。之前會重建整個控制台外殼（所有模組重新注入），
+  // 只為了換這一行字。
+  function _wireMasterToggle(settings) {
+    const input = document.getElementById("toggle-Effects");
+    if (!input) return;
+    input.addEventListener("change", async () => {
+      const enabled = input.checked;
+      // 狀態文字就在開關旁邊，提示只說「設定已更新」。
+      const done = ServerI18n.t("settingsUpdated");
+      try {
+        const response = await window.csrfFetch("/admin/Set", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: "Effects", enabled }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          _setMasterState(input, !enabled);
+          window.showToast(result.error || ServerI18n.t("updateFailed"), false);
+          return;
+        }
+        if (settings) {
+          if (!Array.isArray(settings.Effects)) settings.Effects = [false, "", "", ""];
+          settings.Effects[0] = enabled;
+        }
+        _setMasterState(input, enabled);
+        window.showToast(done, true);
+      } catch (error) {
+        console.error("Effects toggle failed:", error);
+        _setMasterState(input, !enabled);
+        window.showToast(ServerI18n.t("updateFailed"), false);
+      }
+    });
+  }
+
+  function renderPage(grid, settings) {
+    if (!grid) return;
+    const enabled = settings && settings.Effects ? settings.Effects[0] !== false : true;
+    grid.insertAdjacentHTML("beforeend", _masterToggleHtml(enabled));
+    grid.insertAdjacentHTML("beforeend", _libraryHtml());
+    _wireMasterToggle(settings);
+  }
+
+  window.AdminEffects = { init: initEffectsManagement, renderPage };
 })();

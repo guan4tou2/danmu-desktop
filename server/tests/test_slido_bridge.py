@@ -403,12 +403,16 @@ def test_pre_upgrade_token_restored_from_backup_is_ignored(tmp_path, monkeypatch
     new_host.mkdir()
     (old_host / "fire_token.json").write_text(json.dumps(LEGACY_STATE))
     monkeypatch.setattr(fire_token, "_STATE_FILE", old_host / "fire_token.json")
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", old_host, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", old_host, "runtime", "*.json")]
+    )
     blob = backup_svc.pack(include_credentials=True)
 
     monkeypatch.setattr(fire_token, "_STATE_FILE", new_host / "fire_token.json")
     fire_token.reset_for_tests()
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", new_host, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", new_host, "runtime", "*.json")]
+    )
     result = backup_svc.unpack(blob, dry_run=False)
     assert result["applied"] >= 1, result
     # The old token counts as "no token in this backup": it is not restored.
@@ -440,7 +444,9 @@ def test_restoring_a_backup_reloads_the_token_immediately(tmp_path, monkeypatch)
     monkeypatch.setattr(fire_token, "_STATE_FILE", old_host / "fire_token.json")
     fire_token.reset_for_tests()
     backed_up = fire_token.regenerate()["token"]
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", old_host, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", old_host, "runtime", "*.json")]
+    )
     blob = backup_svc.pack(include_credentials=True)
 
     # The live server has since rotated to another token (and cached it).
@@ -449,7 +455,9 @@ def test_restoring_a_backup_reloads_the_token_immediately(tmp_path, monkeypatch)
     current = fire_token.regenerate()["token"]
     assert fire_token.verify(current) is True
 
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", new_host, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", new_host, "runtime", "*.json")]
+    )
     backup_svc.unpack(blob, dry_run=False)
     # No reset_for_tests() here: the restore itself must refresh the cache.
     assert fire_token.verify(backed_up) is True

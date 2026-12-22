@@ -207,7 +207,7 @@ class Config:
 
     # Filter engine configuration. Same runtime/ pattern as SETTINGS_FILE and
     # WEBHOOKS_PATH — all user state consolidated in one backup-friendly dir.
-    # Migration: services/filter_engine.py checks the legacy location
+    # Migration: services/filter_engine/ checks the legacy location
     # (server/filter_rules.json) and moves the file on first load.
     FILTER_RULES_FILE = os.getenv(
         "FILTER_RULES_FILE",

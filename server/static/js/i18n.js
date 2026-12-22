@@ -136,6 +136,10 @@
         i18next.changeLanguage(lang);
         self._syncHtmlLang();
         self.updateUI();
+        // 用 JS 組字的模組（不是 data-i18n 屬性）靠這個事件重畫。
+        try {
+          document.dispatchEvent(new CustomEvent("i18n:changed", { detail: { lang: lang } }));
+        } catch (_) {}
       });
     },
 

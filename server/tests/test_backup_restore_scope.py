@@ -45,7 +45,7 @@ def dirs(tmp_path, monkeypatch):
     for p in d.values():
         p.mkdir(parents=True)
     monkeypatch.setattr(
-        backup_svc,
+        backup_svc.areas,
         "_INCLUDE_DIRS",
         backup_svc._build_areas(
             runtime=d["runtime"],

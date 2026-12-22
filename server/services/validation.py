@@ -344,7 +344,7 @@ def _safe_compile_regex(pattern: str) -> None:
         raise ValidationError("Too many regex checks are running; try again shortly.")
 
 
-# 封鎖規則（services/filter_engine.py）的型別、動作與期限。
+# 封鎖規則（services/filter_engine/）的型別、動作與期限。
 #   word        封鎖字：關鍵字包含＋封鎖，在其他規則之後比對（原本的字串黑名單）
 #   keyword     關鍵字包含＋放行／送審（keyword＋block 一律存成 word）
 #   regex       正規式；replace 是「正規式＋替換」

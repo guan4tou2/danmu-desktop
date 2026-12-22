@@ -41,6 +41,9 @@ function boot(hash) {
     },
   };
   loadScript("admin-tabs.js");
+  loadScript("admin-routes.js");
+  loadScript("admin-router.js");
+  loadScript("admin-shell.js");
   loadScript("admin.js");
   document.dispatchEvent(new Event("DOMContentLoaded"));
 }

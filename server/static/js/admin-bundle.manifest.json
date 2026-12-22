@@ -9,8 +9,9 @@
   "files": [
     "toast.js",
     "admin-utils.js",
-    "admin-breadcrumb.js",
     "admin-tabs.js",
+    "admin-routes.js",
+    "admin-router.js",
     "admin-quick-action.js",
     "admin-hud-modal.js",
     "admin-moderation-actions.js",
@@ -33,6 +34,7 @@
     "admin-login.js",
     "admin-dashboard.js",
     "admin-display.js",
+    "admin-shell.js",
     "admin.js",
     "admin-poll.js",
     "admin-history-v2.js",

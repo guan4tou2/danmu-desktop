@@ -550,25 +550,12 @@
     const raw = _state.newTokenRaw;
     if (!raw) return;
     const copyBtn = document.getElementById("adminAtCopyBtn");
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(raw).then(function () {
-        if (copyBtn) {
-          copyBtn.textContent = ServerI18n.t("apiTokensCopiedLabel");
-          setTimeout(function () { copyBtn.textContent = ServerI18n.t("apiTokensCopyBtn"); }, 2500);
-        }
-        window.showToast && window.showToast(ServerI18n.t("apiTokensToastCopied"), true);
-      }).catch(function () {
-        window.showToast && window.showToast(ServerI18n.t("apiTokensToastCopyFailed"), false);
-      });
-    } else {
-      // Fallback: select the input
-      const display = document.getElementById("adminAtTokenDisplay");
-      if (display) { display.select(); document.execCommand("copy"); }
-      if (copyBtn) {
-        copyBtn.textContent = ServerI18n.t("apiTokensCopiedLabel");
-        setTimeout(function () { copyBtn.textContent = ServerI18n.t("apiTokensCopyBtn"); }, 2500);
-      }
-    }
+    // 非安全連線（http 區網位址）沒有 navigator.clipboard，copyText 會退回 execCommand。
+    window.AdminUtils.copyText(raw, ServerI18n.t("apiTokensToastCopied")).then(function (ok) {
+      if (!ok || !copyBtn) return;
+      copyBtn.textContent = ServerI18n.t("apiTokensCopiedLabel");
+      setTimeout(function () { copyBtn.textContent = ServerI18n.t("apiTokensCopyBtn"); }, 2500);
+    });
   }
 
   // ── event wiring ──────────────────────────────────────────────────────────

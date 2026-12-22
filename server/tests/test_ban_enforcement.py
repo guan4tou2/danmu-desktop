@@ -99,3 +99,16 @@ def test_ban_state_survives_a_restart(client):
 def test_ip_ban_blocks_fire(client):
     moderation_bans.add_ban("ip", "127.0.0.1", duration_s=0, reason="abuse")
     assert _fire(client).status_code == 403
+
+
+def test_nickname_ban_blocks_fire(client):
+    """後台可以建立「暱稱」封鎖；/fire 之前只查裝置與 IP，存得進去卻擋不了人。"""
+    moderation_bans.add_ban("nick", "spammer", duration_s=0, reason="spam")
+    resp = client.post(
+        "/fire", json={"text": "hi", "fingerprint": "fp_other_device", "nickname": " spammer "}
+    )
+    assert resp.status_code == 403, "暱稱封鎖沒有擋下 /fire"
+    ok = client.post(
+        "/fire", json={"text": "hi", "fingerprint": "fp_other_device", "nickname": "someone"}
+    )
+    assert ok.status_code == 200

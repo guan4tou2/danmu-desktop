@@ -678,9 +678,7 @@
               });
               return `Q${i + 1}: ${qq.text}\n${lines.join("\n")}`;
             }).join("\n\n");
-            (navigator.clipboard?.writeText(text) || Promise.resolve())
-              .then(() => showToast && showToast(ServerI18n.t("pollBuilderToastResultsCopied"), true))
-              .catch(() => showToast && showToast(ServerI18n.t("pollBuilderToastCopyFailed"), false));
+            window.AdminUtils.copyText(text, ServerI18n.t("pollBuilderToastResultsCopied"));
           } else if (a === "csv") {
             downloadBlob(`poll_${(snap.poll_id || "results").slice(-8)}.csv`, "text/csv;charset=utf-8", buildResultsCsv(snap));
           } else if (a === "json") {
