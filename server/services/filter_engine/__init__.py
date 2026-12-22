@@ -44,13 +44,7 @@ RuleSaveError，API 回 500 ``save_failed``。
 """
 
 from .engine import FilterEngine, filter_engine, restore_rules_file
-from .models import (
-    META_FIELDS,
-    FilterResult,
-    FilterRule,
-    RuleSaveError,
-    RuleValidationError,
-)
+from .models import META_FIELDS, FilterResult, FilterRule, RuleSaveError, RuleValidationError
 from .storage import LEGACY_BACKUP_SUFFIX, UNREADABLE_BACKUP_SUFFIX
 
 __all__ = [

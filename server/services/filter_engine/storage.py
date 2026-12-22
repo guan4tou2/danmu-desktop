@@ -15,13 +15,7 @@ import tempfile
 from typing import Optional
 
 from . import sessions
-from .models import (
-    _REGEX_TYPES,
-    FilterRule,
-    RuleSaveError,
-    _is_legacy_keyword_block,
-    _parse_entry,
-)
+from .models import _REGEX_TYPES, FilterRule, RuleSaveError, _is_legacy_keyword_block, _parse_entry
 
 # 與拆分前同一個 logger 名稱（server.services.filter_engine）。
 logger = logging.getLogger(__package__)
