@@ -55,7 +55,7 @@
     { labelKey: "overlayLayoutFoldTitle",    route: "overlay", section: "sec-overlay-layout" },
     // 2026-11-14：黑名單與過濾規則合成一份清單，⌘K 也只剩一個入口。
     { labelKey: "cmdkSettingBlacklist",   route: "moderation/blacklist", section: "sec-blacklist" },
-    { labelKey: "cmdkSettingRatelimit",   route: "moderation", tab: "ratelimit", section: "sec-ratelimit" },
+    { labelKey: "cmdkSettingRatelimit",   route: "moderation/ratelimit", section: "sec-ratelimit" },
     { labelKey: "cmdkSettingEffects",       route: "effects",   section: "sec-effects" },
     { labelKey: "cmdkSettingEffectsMgmt", route: "effects", section: "sec-effects-mgmt" },
     // 2026-10-29：安全不再是獨立的 ADMIN_ROUTES 條目（改成 system 的分頁），
@@ -74,16 +74,12 @@
     { label: "Sounds",              route: "assets/sounds", section: "sec-sounds" },
     // D-4: verbatim reuse of adminRouteTitle_fonts — same exact zh text,
     // no bilingual suffix to reconcile (unlike the Viewer/* rows above).
-    { labelKey: "adminRouteTitle_fonts",    route: "fonts",     section: "sec-fonts" },
-    // Phase A IA reorg (2026-05-06): webhooks/scheduler/plugins live
-    // under the automation tab strip; fingerprints lives under the
-    // moderation tab strip. `#/system` does NOT own these `sec-*` IDs,
-    // so jumping there leaves the section hidden. Use the deep-link
-    // alias slugs — `_routeAliases` resolves each to the correct
-    // {nav, tab} pair, which AdminTabs.applyTabSectionVisibility honors.
+    { labelKey: "adminRouteTitle_fonts",    route: "assets/fonts", section: "sec-fonts" },
+    // 一律寫正式網址（路由／分頁或區塊）：舊網址的轉址表已移除，
+    // tests-js/admin-internal-routes.test.js 會擋下不是正式網址的 route。
     { labelKey: "tabExtWebhooks",   route: "system/webhooks",  section: "sec-webhooks" },
     { labelKey: "tabExtScheduler",  route: "system/scheduler", section: "sec-scheduler" },
-    { label: "Fingerprints",        route: "fingerprints", section: "sec-fingerprints" },
+    { label: "Fingerprints",        route: "moderation/bans", section: "sec-fingerprints" },
     { labelKey: "cmdkSettingSystemOverview", route: "system",    section: "sec-system-overview" },
   ];
 
@@ -304,10 +300,11 @@
       close();
     } else if (item.type === "message") {
       // Jump to messages route — palette can't deep-link to a record id.
-      window.location.hash = "#/messages";
+      window.location.hash = "#/live";
       close();
     } else if (item.type === "user") {
-      window.location.hash = "#/system";
+      // 裝置指紋在「審核 › 封鎖對象」分頁裡；以前跳到 #/system，那裡沒有這一塊。
+      window.location.hash = "#/moderation/bans";
       setTimeout(() => {
         const el = document.getElementById("sec-fingerprints");
         if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });

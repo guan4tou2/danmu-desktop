@@ -330,7 +330,7 @@ describe("cockpit timer skips fetching while the shared state is fresh", () => {
       </div></section>`;
       const overlayCalls = () => window.fetch.mock.calls.filter(([u]) => String(u).includes("/overlay_status")).length;
 
-      document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route: "dashboard" } }));
+      document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route: "live" } }));
       document.dispatchEvent(new CustomEvent("admin-overlay-state", { detail: { live: true, count: 1 } }));
       const before = overlayCalls();
       jest.advanceTimersByTime(30000); // 6 次定時刷新，全部跳過

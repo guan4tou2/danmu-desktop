@@ -1668,7 +1668,7 @@
     // each with 4 numeric rows + hint copy, plus a span-2 status strip
     // showing this-session AVG RATE / THROTTLED / BLOCKED / DEDUP. The
     // numeric values are read-only summaries; the rate side links out to
-    // #/ratelimit (which owns the actual editor + audit trail), and the
+    // #/moderation/ratelimit (which owns the actual editor + audit trail), and the
     // content side will gain inline editors once SettingUpdateSchema is
     // extended (BE TODO — see ratelimit/audience briefs).
     // v8（2026-08-19 設計稿 07）：第二參數 en 不再渲染——第一參數已經是
@@ -1739,7 +1739,7 @@
           '<span class="admin-vc-limit-status__metric-val is-mute" data-vc-deduped>—</span>' +
         '</div>' +
         '<span class="admin-vc-limit-status__spacer"></span>' +
-        '<a href="#/audit" class="admin-vc-limit-status__detail">' + escapeHtml(t("displayAuditLogLink")) + '</a>' +
+        '<a href="#/history/audit" class="admin-vc-limit-status__detail">' + escapeHtml(t("displayAuditLogLink")) + '</a>' +
       '</div>' +
       '</div>';
 

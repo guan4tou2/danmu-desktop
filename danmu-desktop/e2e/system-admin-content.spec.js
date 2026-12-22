@@ -217,11 +217,11 @@ test.describe("場前佈置 · 內容管理（真 UI 操作）", () => {
     }
   });
 
-  // ─── 主題包 #/themes ─────────────────────────────────────────────────
-  // 2026-11-14 彈幕樣式合一：#/themes 落在 #/viewer/themes（彈幕樣式頁的主題區塊）。
+  // ─── 主題包 #/viewer/themes ──────────────────────────────────────────
+  // 2026-11-14 彈幕樣式合一：主題是彈幕樣式頁（#/viewer）最上面的一塊。
 
   test("主題包：點『啟用』切換 active 主題 → /themes 反映 → 切回 default", async () => {
-    await gotoRoute("#/themes", "#themesList");
+    await gotoRoute("#/viewer/themes", "#themesList");
     expect((await publicJson("/themes")).active).toBe("default");
 
     try {

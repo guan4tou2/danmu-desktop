@@ -145,7 +145,7 @@
           </div>
           <div class="admin-ui-group-row">
             <span class="lbl">${t("security2CardAuditTitle")}</span>
-            <span class="val"><a href="#/audit" class="admin-ui-action">${t("security2ViewFullLogLink")}</a></span>
+            <span class="val"><a href="#/history/audit" class="admin-ui-action">${t("security2ViewFullLogLink")}</a></span>
           </div>
         </div>
 

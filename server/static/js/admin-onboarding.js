@@ -74,7 +74,7 @@
   // ── trigger ──────────────────────────────────────────────────────
 
   // cockpit slug 是 `live`；`dashboard` 是保留的別名，書籤還會指過來。
-  const COCKPIT_ROUTES = new Set(["live", "dashboard"]);
+  const COCKPIT_ROUTES = new Set(["live"]);
 
   function _tryAutoStart() {
     if (_active || window.AdminOnboarding.isDone()) return;

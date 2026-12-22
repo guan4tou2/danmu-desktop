@@ -47,12 +47,11 @@ beforeEach(() => {
 
 test.each([
   // [網址, 改寫後的網址, 晚到的區塊, 是不是 <details>]
-  ["#/themes", "#/viewer/themes", "sec-themes", false],
-  ["#/appearance", "#/viewer/themes", "sec-themes", false],
-  ["#/display", "#/viewer/defaults", "sec-viewer-config-defaults", false],
+  ["#/viewer/themes", "#/viewer/themes", "sec-themes", false],
+  ["#/viewer/defaults", "#/viewer/defaults", "sec-viewer-config-defaults", false],
   ["#/viewer/fields", "#/viewer/fields", "sec-viewer-config-defaults", false],
   ["#/viewer/page", "#/viewer/page", "sec-viewer-theme", true],
-  ["#/viewer-config/limits", "#/viewer/limits", "sec-viewer-config-limits", true],
+  ["#/viewer/limits", "#/viewer/limits", "sec-viewer-config-limits", true],
 ])("%s → %s, %s opened and scrolled to", async (hash, finalHash, id, isFold) => {
   boot(hash);
   await settle(); await settle();

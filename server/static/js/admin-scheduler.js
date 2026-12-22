@@ -245,49 +245,6 @@
       rowsHtml;
   }
 
-  function renderCalendar(jobs) {
-    const host = document.querySelector("[data-sch-calendar]");
-    if (!host) return;
-    const dayNames = [ServerI18n.t("schDayMon"), ServerI18n.t("schDayTue"), ServerI18n.t("schDayWed"), ServerI18n.t("schDayThu"), ServerI18n.t("schDayFri"), ServerI18n.t("schDaySat"), ServerI18n.t("schDaySun")];
-    const today = new Date();
-    const todayIdx = (today.getDay() + 6) % 7; // Mon=0, Sun=6
-    const startDate = new Date(today);
-    startDate.setDate(today.getDate() - todayIdx);
-
-    const headHtml = dayNames.map(function (d, i) {
-      const date = new Date(startDate);
-      date.setDate(startDate.getDate() + i);
-      const isToday = i === todayIdx;
-      return (
-        '<div class="admin-sch-calendar-day-head' + (isToday ? " is-today" : "") + '">' +
-          escapeHTML(d) +
-          '<span class="date">' + date.getDate() + "</span>" +
-        "</div>"
-      );
-    }).join("");
-
-    // For now project every job into today's column (no per-day scheduling
-    // in backend yet); future BE work: cron expression + per-day fan-out.
-    const bodyHtml = [0, 1, 2, 3, 4, 5, 6].map(function (i) {
-      const chips = i === todayIdx
-        ? (jobs || []).slice(0, 5).map(function (job) {
-            const t = _eventType(job);
-            const ic = _eventIcon(t);
-            return (
-              '<span class="admin-sch-cal-chip is-' + t + '">' +
-                escapeHTML(_jobTimeLabel(job)) + " " + ic +
-              "</span>"
-            );
-          }).join("")
-        : "";
-      return '<div class="admin-sch-calendar-cell">' + chips + "</div>";
-    }).join("");
-
-    host.innerHTML =
-      '<div class="admin-sch-calendar-head">' + headHtml + "</div>" +
-      '<div class="admin-sch-calendar-body">' + bodyHtml + "</div>";
-  }
-
   async function fetchJobs() {
     const list = document.getElementById("schedulerJobsList");
     const count = document.getElementById("schedulerJobsCount");
@@ -312,9 +269,8 @@
       }
       if (count) count.textContent = ServerI18n.t("schItemCount", { n: data.jobs.length });
 
-      // v4 P1-4 — render timeline + calendar from job list (2026-05-19).
+      // v4 P1-4 — render timeline from job list (2026-05-19).
       renderTimeline(data.jobs);
-      renderCalendar(data.jobs);
       const meta = document.querySelector("[data-sch-meta]");
       if (meta) {
         const today = new Date().toISOString().slice(0, 10);
@@ -409,23 +365,13 @@
           </p>
         </div>
 
-        <!-- v4 P1-4 view toggle (2026-05-19) — 24H TIMELINE / 7-DAY CALENDAR.
-             Visualizes active jobs against time so conflicts and load
-             spread are obvious at a glance. Falls back to job list below. -->
+        <!-- 今天的 24 小時時間軸：看得出排程在一天裡的分布與重疊。
+             2026-12-22「7 天行事曆」退場——後端沒有逐日排程，它只是把
+             所有排程畫在今天那一欄。只剩一種檢視，切換鈕也一併拿掉。 -->
         <div class="admin-ui-toolbar admin-sch-toolbar">
-          <div class="admin-ui-chip-group admin-sch-view-toggle" role="tablist">
-            <button type="button" class="admin-ui-chip admin-sch-view-btn is-active" data-sch-view="timeline" role="tab" aria-selected="true">${ServerI18n.t("schTimeline24h")}</button>
-            <button type="button" class="admin-ui-chip admin-sch-view-btn" data-sch-view="calendar" role="tab" aria-selected="false">${ServerI18n.t("schCalendar7d")}</button>
-          </div>
-          <span class="admin-ui-spacer"></span>
           <span class="admin-ui-summary admin-sch-meta" data-sch-meta>—</span>
         </div>
-
-        <!-- 24H TIMELINE view (rendered by renderTimeline()) -->
         <div class="admin-sch-timeline" data-sch-timeline></div>
-
-        <!-- 7-DAY CALENDAR view (hidden until view toggles) -->
-        <div class="admin-sch-calendar" data-sch-calendar hidden></div>
 
         <!-- Create job form -->
         <div class="admin-ui-card">
@@ -466,23 +412,6 @@
       </details>
     `
     );
-
-    // Bind view toggle (v4 P1-4 timeline/calendar) — renderTimeline /
-    // renderCalendar both run from fetchJobs() result.
-    const viewToggle = document.querySelectorAll("[data-sch-view]");
-    viewToggle.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const view = btn.dataset.schView;
-        viewToggle.forEach((b) => {
-          b.classList.toggle("is-active", b === btn);
-          b.setAttribute("aria-selected", b === btn ? "true" : "false");
-        });
-        const tl = document.querySelector("[data-sch-timeline]");
-        const cal = document.querySelector("[data-sch-calendar]");
-        if (tl) tl.hidden = view !== "timeline";
-        if (cal) cal.hidden = view !== "calendar";
-      });
-    });
 
     // Add initial empty message row
     addMessageRow("", "#ffffff", 48);

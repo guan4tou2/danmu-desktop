@@ -55,36 +55,6 @@
     { route: "system",       icon: "◫", labelKey: "adminNavSystem", descKey: "mnavDescSystem" },
   ];
 
-  // 舊 slug → 現行路由。底部導覽的「目前在哪」必須用**解析後**的路由判斷，
-  // 否則 #/security（現在是 system/security）會被當成未知路由。
-  // 與 admin.js 的 _routeAliases 對齊，只列行動端可能遇到的那幾條。
-  const ROUTE_ALIAS = {
-    dashboard: "live",
-    messages: "live",
-    broadcast: "overlay",
-    "viewer-config": "viewer",
-    display: "viewer",
-    themes: "viewer",
-    appearance: "viewer",
-    security: "system",
-    backup: "system",
-    integrations: "system",
-    extensions: "system",
-    firetoken: "system",
-    webhooks: "system",
-    plugins: "system",
-    "api-tokens": "system",
-    scheduler: "system",
-    automation: "system",
-    modqueue: "moderation",
-    modbans: "moderation",
-    fingerprints: "moderation",
-    ratelimit: "moderation",
-    audit: "history",
-    replay: "history",
-    fonts: "assets",
-  };
-
   let _overflowOpen = false;
 
   function _template() {
@@ -124,8 +94,8 @@
   }
 
   function _activeFromHash() {
-    const raw = (location.hash || "").replace(/^#\//, "").split("/")[0] || "";
-    const slug = ROUTE_ALIAS[raw] || raw;
+    // 路由器會把網址列改寫成正式網址，第一段就是目前的路由。
+    const slug = (location.hash || "").replace(/^#\//, "").split(/[/?]/)[0] || "";
     if (TABS.some((t) => t.id === slug)) return slug;
     if (OVERFLOW.some((o) => o.route === slug)) return "more";
     // 2026-10-29：以前這裡 `return "live"`。任何不在清單上的路由

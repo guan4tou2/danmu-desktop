@@ -221,16 +221,12 @@ Plugins, API keys and Scheduler are collapsed blocks inside it
 (`#/system/webhooks`, `#/system/plugins`, `#/system/api-tokens`,
 `#/system/scheduler` open the tab and expand that block).
 
-Legacy hashes still resolve through the alias tables in `admin.js`
-(`_bareLegacyRedirects`, `_routeAliases`) and are scheduled for removal; they log a
-console notice once per slug. Examples: `#/dashboard` / `#/messages` → `#/live`,
-`#/themes` / `#/appearance` / `#/viewer-config` / `#/display` → `#/viewer`,
-`#/ratelimit` / `#/filters` / `#/modqueue` / `#/modbans` / `#/fingerprints` →
-`#/moderation/...`, `#/fonts` → `#/assets/fonts`, `#/audit` → `#/history/audit`,
-`#/security` / `#/backup` / `#/integrations` / `#/extensions` / `#/firetoken` /
-`#/automation` / `#/mobile` → `#/system/...`, `#/broadcast` → `#/overlay`.
-`#/replay` still resolves to `#/history` but the replay tab no longer exists
-(replay controls are a global pause/stop bar).
+Only canonical hashes route. The legacy alias tables (`_bareLegacyRedirects`,
+`_routeAliases`, `SYSTEM_LEGACY_LEAF_HOMES`) were removed in 5.15.2: an old
+bookmark such as `#/security`, `#/themes` or `#/dashboard` lands on the console and
+the address bar is rewritten to `#/live`. Canonical equivalents: `#/live`,
+`#/viewer/<block>`, `#/moderation/<tab>`, `#/assets/fonts`, `#/history/audit`,
+`#/system/<tab or block>`, `#/overlay`.
 
 Deeplink-only routes (not in the sidebar) remain in `ADMIN_ROUTES`:
 `#/notifications` (opens the bell panel), `#/setup`, `#/poll-deepdive`,
@@ -437,7 +433,7 @@ Triggered by Claude Design fetching a refreshed handoff bundle (5 new admin comp
 - **Stickers multi-pack model (P1-4 backend)** — `StickerPack {id, name, enabled, weight, order}` + `Sticker.pack_id` FK persisted to `runtime/stickers/{packs,stickers}.json`. Idempotent migration assigns existing stickers to a synthetic `default` pack. New endpoints `POST /admin/stickers/packs/{create,<id>/toggle,<id>/rename,<id>/reorder,<id>}` + `POST /admin/stickers/<name>/assign`.
 - **Sounds per-tile inline volume (P1-2)** — per-sound volume 0..1 persisted to `runtime/sounds/sound_volumes.json`; trigger-rule volume cascades over per-sound default. Inline 100-px slider per Sound tile.
 - **Effects user `.dme` live preview (P3-2 follow-up)** — user-uploaded `.dme` cards now animate too (was: builtin-8-only). Lazy-fetches `/admin/effects/<name>/content` + `/admin/effects/preview`, injects keyframes, observes IntersectionObserver for off-screen pause.
-- **Desktop 控制 dedicated admin page (`/admin/#/overlay`, legacy `#/broadcast` alias; sidebar label now 顯示層 / Display)** — state strip with circular cyan dot + `DESKTOP · ON` + uptime/connections/messages meta + `■ 停止顯示` button (toggles to OFF); session lifecycle (start/end/archive) lives in `#/history/sessions`. Polestar 2026-05-18: 2-state Desktop display toggle replaces the legacy 4-state broadcast lifecycle.
+- **Desktop 控制 dedicated admin page (`/admin/#/overlay`; sidebar label now 顯示層 / Display)** — state strip with circular cyan dot + `DESKTOP · ON` + uptime/connections/messages meta + `■ 停止顯示` button (toggles to OFF); session lifecycle (start/end/archive) lives in `#/history/sessions`. Polestar 2026-05-18: 2-state Desktop display toggle replaces the legacy 4-state broadcast lifecycle.
 - **Rate Limits enhancements** — LOGIN scope adds LOCKOUT seconds knob; per-scope 24-bar sparkline; `effective_rate = N/W · burst = round(N×1.5)` mono footer; bottom row gains ViolationsFeed (TIME / SCOPE / KEY / UA / HITS / [BLOCK]) + IpPolicyCard (DENY/ALLOW list).
 - **Viewer Theme out-of-scope legend** — card under preview frame links to the right route per scope (彈幕色 → Theme Packs / 字級 → Display Settings / 效果 → Effects / 速率限制 → Moderation).
 - **Viewer prototype parity sweep** — hero 2-col restored (left lockup + right ConnChip stack); single-language form labels; preview gradient + scanline; ConnChip `·` interpunct + `cyanSoft` online state; full-width `？` placeholder; Layout sub `右→左`; Hero font-size `clamp(3.2rem, 8vw, 6rem)` matching `HERO_SIZE.hero`.

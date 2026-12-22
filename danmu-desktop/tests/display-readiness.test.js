@@ -47,7 +47,7 @@ test("no active session is informational while display is live", () => {
   expect(banner.classList.contains("is-info")).toBe(true);
   expect(document.querySelector("[data-client-main-card]").classList.contains("is-running")).toBe(true);
   document.querySelector("[data-display-open-admin]").click();
-  expect(window.API.openExternal).toHaveBeenCalledWith("https://example.com:443/admin#/dashboard");
+  expect(window.API.openExternal).toHaveBeenCalledWith("https://example.com:443/admin#/live");
 });
 
 test("diagnostics show actual target screens and message receive time", () => {

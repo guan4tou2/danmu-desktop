@@ -152,8 +152,8 @@ describe("fold deep links survive a full page load", () => {
     expect(window.location.hash).toBe("#/system/security");
   });
 
-  test("an old block URL loaded directly also opens once the block arrives", async () => {
-    boot("#/integrations/webhooks");
+  test("a block URL loaded directly also opens once the block arrives", async () => {
+    boot("#/system/webhooks");
     await settle(); await settle();
     expect(window.location.hash).toBe("#/system/webhooks");
     injectWebhooksFold();
@@ -197,7 +197,7 @@ describe("full page load in a tab where requestAnimationFrame never fires", () =
     // [hash, 晚到的 section, 它最後該在的容器, 要展開的區塊]
     ["#/system/integrations", "sec-extensions-overview", "settings-grid", null],
     ["#/system/scheduler", "sec-extensions-overview", "settings-grid", "sec-scheduler"],
-    ["#/plugins", "sec-extensions-overview", "settings-grid", "sec-plugins"],
+    ["#/system/plugins", "sec-extensions-overview", "settings-grid", "sec-plugins"],
     ["#/system/security", "admin-security-v2-page", "settings-grid", null],
     ["#/system/backup", "admin-backup-v2-page", "settings-grid", null],
     ["#/system/overview", "sec-system-overview", "settings-grid", null],

@@ -170,7 +170,7 @@
         accent: "var(--color-ink-success)",
         actionLabel: ServerI18n.t("modqueueEmptyAction"),
         action: function () { location.hash = "#/live"; },
-        extra: '<a href="#/audit" style="color: var(--color-ink-accent); text-decoration:underline">' + ServerI18n.t("modqueueEmptyAuditLink") + '</a>',
+        extra: '<a href="#/history/audit" style="color: var(--color-ink-accent); text-decoration:underline">' + ServerI18n.t("modqueueEmptyAuditLink") + '</a>',
       }));
     }
   }

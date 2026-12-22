@@ -13,7 +13,7 @@ const FOLDS = [
   ["admin-api-tokens.js", "sec-api-tokens-overview", "tabExtApiKeys",
     ["#adminAtSubmitBtn", "#adminAtFormError", "[data-at-table-wrap]", "input[name='adminAtExpiry']"]],
   ["admin-scheduler.js", "sec-scheduler", "tabExtScheduler",
-    ["[data-sch-view='calendar']", "#schedulerJobsList", "[data-sch-meta]"]],
+    ["[data-sch-timeline]", "#schedulerJobsList", "[data-sch-meta]"]],
 ];
 
 describe("system › extensions folds", () => {

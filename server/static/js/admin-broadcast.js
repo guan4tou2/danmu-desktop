@@ -1,8 +1,7 @@
 /**
  * Admin · 顯示層頁 (#/overlay) 的上半部：暫停／繼續顯示、清空畫面、所屬場次。
  *
- * 模組檔名沿用 `admin-broadcast.js`（歷史名稱）；舊的 `#/broadcast` 書籤由
- * admin.js 的 _routeAliases 轉到 `#/overlay`。後端是真相來源
+ * 模組檔名沿用 `admin-broadcast.js`（歷史名稱）。後端是真相來源
  * （services/broadcast.py · routes/admin/broadcast.py）：只有 live／standby
  * 兩態，standby 期間 /fire 一律排隊、回到 live 時排空——有沒有場次都一樣，
  * 所以前端也只有一顆「暫停顯示 ↔ 繼續顯示」。

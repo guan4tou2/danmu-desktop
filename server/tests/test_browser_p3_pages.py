@@ -6,24 +6,10 @@ is rendered + visible + has at least one expected element. Keeps
 coverage shallow (smoke / regression-detector) since Jest infra would
 be a sizable add for ~10 small helpers in new modules.
 
-Routes covered (post-v5.0.0 these route through alias redirects to new
-P0-0 nav, but the section IDs are unchanged so the tests still match
-on `#sec-*-overview` visibility):
-
-    #/about         → #/system/about      — AdminAboutPage
-    #/notifications →                       — AdminNotificationsPage (no alias)
-    #/audit         → #/system/audit      — AdminAuditLogPage
-    #/audience      → #/system/audience   — AdminAudiencePage
-    #/mobile        → #/system            — deprecated; admin uses responsive layout
-    #/poll-deepdive →                       — AdminPollDeepDivePage (no alias)
-    #/setup         →                       — AdminSetupWizard overlay (no alias)
-
-The legacy URLs above still work via _routeAliases — `_go_to_route`
-sets the legacy hash, admin.js applyRoute resolves it to the new nav+
-tab/accordion home, and the section's visibility is governed by
-applyTabSectionVisibility (tabbed) or AdminSystemAccordion (system).
-Slice 8 also added `dataset.activeLeaf` so admin-*.js modules check
-the leaf slug instead of the route name.
+Routes covered (canonical URLs only — the legacy redirect tables were
+removed 2026-12-22 and old bookmarks land on #/live):
+    #/about, #/history/audit, #/audience, #/notifications,
+    #/poll-deepdive, #/setup (overlay), #/mobile (removed page → #/live)
 
 Viewer states (ViewerBanned / ViewerPollThankYou) tested via URL
 preview flag on /fire.
@@ -181,7 +167,7 @@ def test_audit_page_renders(admin_page):
     # The page module fetches on boot, before the test seeds its isolated log.
     admin_page.reload()
     admin_page.wait_for_selector("#logoutButton", timeout=8000)
-    _go_to_route(admin_page, "audit")
+    _go_to_route(admin_page, "history/audit")
     admin_page.wait_for_selector("#sec-audit-overview", state="visible", timeout=5000)
     admin_page.wait_for_selector(".admin-audit-timeline-row", timeout=5000)
     # v5 yellow: compact toolbar filters + timeline rows
@@ -207,23 +193,14 @@ def test_audience_page_renders(admin_page):
 
 
 def test_mobile_admin_dedicated_page_removed(admin_page):
-    """#/mobile is alias-redirected to system. v5 IA preserves the
-    user-typed slug in the URL (for sidebar highlight after alias
-    redirect — see admin.js applyRoute wantedHash branch), so we
-    verify the canonical state via shell.dataset, not via location.hash.
-    """
+    """#/mobile 是已移除頁面的舊網址。2026-12-22 轉址表移除後，舊網址一律
+    落到控制台，網址列改寫成 #/live。"""
     _go_to_route(admin_page, "mobile")
-    # v7 S3: system is an AdminTabs route; the legacy `system` leaf slug
-    # translates to the overview tab.
-    admin_page.wait_for_selector("#sec-system-overview", state="visible", timeout=5000)
+    admin_page.wait_for_function("() => location.hash === '#/live'", timeout=5000)
     shell_route = admin_page.evaluate(
         '() => document.querySelector(".admin-dash-grid").dataset.activeRoute'
     )
-    shell_leaf = admin_page.evaluate(
-        '() => document.querySelector(".admin-dash-grid").dataset.activeLeaf'
-    )
-    assert shell_route == "system", f"alias should resolve to system, got {shell_route}"
-    assert shell_leaf == "overview", f"alias should land on overview tab, got {shell_leaf}"
+    assert shell_route == "live", f"old URL should land on the console, got {shell_route}"
     # Dedicated mobile-admin UI is gone — these are the real removal asserts
     assert admin_page.locator("#sec-mobile-admin-overview").count() == 0
     assert admin_page.locator("[data-mobile-frame]").count() == 0
@@ -303,7 +280,7 @@ def test_setup_wizard_step_flow_matches_f1(admin_page):
 
 def test_session_detail_falls_back_to_archive_endpoint(admin_page):
     """Regression (P0-2): lifecycle session detail should fallback to archive API."""
-    _go_to_route(admin_page, "dashboard")
+    _go_to_route(admin_page, "live")
     admin_page.wait_for_selector("#logoutButton", state="visible", timeout=5000)
 
     # Create a lifecycle session with no history records, then close it so
@@ -414,16 +391,16 @@ def test_viewer_pollthankyou_state_url_preview(browser_session, live_url):
 # ─── v5.0.0 P0-0 IA migration coverage ─────────────────────────────────────
 
 
-def test_ia_alias_redirect_audit_to_history_tab(admin_page):
+def test_ia_audit_lives_in_history_tab(admin_page):
     """v7 IA (2026-07-28): audit folded back into the history tabbed nav
-    （側欄「紀錄 & 匯出」）— #/audit bare-redirects to history with the
-    audit tab active, and sec-audit-overview stays the visible body."""
-    _go_to_route(admin_page, "audit")
+    （側欄「紀錄 & 匯出」）— #/history/audit shows the audit tab, and
+    sec-audit-overview stays the visible body."""
+    _go_to_route(admin_page, "history/audit")
     shell_route = admin_page.evaluate(
         '() => document.querySelector(".admin-dash-grid").dataset.activeRoute'
     )
     assert shell_route == "history", f"expected history (audit tab), got {shell_route}"
-    # The audit tab's section is the visible body after the redirect.
+    # The audit tab's section is the visible body.
     admin_page.wait_for_selector("#sec-audit-overview", state="visible", timeout=5000)
 
 
@@ -471,9 +448,10 @@ def test_ia_system_tab_strip_renders(admin_page):
     assert sec_display == "none"
 
 
-def test_ia_system_legacy_leaf_deeplinks_rehome(admin_page):
-    """v7 S3: old #/system/<leaf> deep links for rehomed leaves translate to
-    the leaf's new home instead of dumping on the overview tab."""
+def test_ia_system_leaf_deeplinks(admin_page):
+    """#/system/<分頁或收合區塊> 直接打開那一塊。2026-12-22 舊的 leaf 轉址
+    （#/system/audit 等）移除：不認得的分頁留在系統頁（上次看的分頁，沒有
+    記憶時是總覽），不再轉到紀錄頁。"""
     # 2026-09-07 設計稿 08 · X1：webhooks 併進「擴充」的分段，舊 deep link
     # 要落到那個分段，而不是一條已經不存在的路由。
     # 2026-11-14 側欄收斂：備份與還原、擴充回到系統頁當分頁；webhooks 是擴充
@@ -481,7 +459,6 @@ def test_ia_system_legacy_leaf_deeplinks_rehome(admin_page):
     cases = {
         "backup": ("system", "backup"),
         "webhooks": ("system", "integrations"),
-        "audit": ("history", "audit"),
     }
     for leaf, (want_route, want_leaf) in cases.items():
         admin_page.evaluate(f'() => {{ window.location.hash = "#/system/{leaf}"; }}')
@@ -498,6 +475,12 @@ def test_ia_system_legacy_leaf_deeplinks_rehome(admin_page):
             assert admin_page.evaluate(
                 '() => document.getElementById("sec-webhooks").open'
             ), "#/system/webhooks 應該展開 Webhook 那一塊"
+    admin_page.evaluate('() => { window.location.hash = "#/system/audit"; }')
+    admin_page.wait_for_timeout(400)
+    got_route = admin_page.evaluate(
+        '() => document.querySelector(".admin-dash-grid").dataset.activeRoute'
+    )
+    assert got_route == "system", f"#/system/audit → route {got_route}, want system"
 
 
 def test_ia_deep_link_preserves_tab(admin_page):

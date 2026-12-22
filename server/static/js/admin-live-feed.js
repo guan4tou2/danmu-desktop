@@ -699,7 +699,7 @@
       sync(initial);
     }
     document.addEventListener("admin-route-applied", ({ detail }) => {
-      setOnScreen(detail.route === "live" || detail.route === "dashboard");
+      setOnScreen(detail.route === "live");
     });
     // 面板掛載後路由會在同一個 task 套用，獨立使用訊息流時則預設可見。
     queueMicrotask(() => { if (_onScreen === null) setOnScreen(true); });

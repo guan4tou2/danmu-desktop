@@ -99,7 +99,7 @@
 
         <!-- vs audit explainer -->
         <div class="admin-ev-v4__explain">
-          ${ServerI18n.t("evInfoLine", { link: `<a href="#/audit">${ServerI18n.t("evAuditLinkText")}</a>` })}
+          ${ServerI18n.t("evInfoLine", { link: `<a href="#/history/audit">${ServerI18n.t("evAuditLinkText")}</a>` })}
         </div>
 
         <!-- v5 Batch 12-4 (2026-05-19): added category chip row + LIVE
