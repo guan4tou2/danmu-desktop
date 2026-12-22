@@ -25,7 +25,7 @@
   "license": "CC0-1.0",
   "devDependencies": {
     "@babel/core": "^8.1.9",
-    "@babel/parser": "^8.1.9",
+    "@babel/parser": "^7.29.21",
     "@babel/preset-env": "^8.1.5",
     "@babel/traverse": "^7.29.14",
     "@jest/globals": "^30.5.2",
