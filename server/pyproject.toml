@@ -75,3 +75,5 @@ omit = ["tests/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
+# 只准升：2026-12-22 本機全套（不含瀏覽器測試）實測 83.54%。
+fail_under = 83

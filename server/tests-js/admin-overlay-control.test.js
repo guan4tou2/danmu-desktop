@@ -316,3 +316,32 @@ test("a normal pause confirmation cannot authorize emergency resume", async () =
   expect(body).toMatchObject({expected_version:"A",resume:false});
   expect(window.showToast).toHaveBeenCalledWith("stageChanged",false);
 });
+
+// 控制台上顯示層頁（admin-broadcast.js）也在跑，每次拿到新狀態都發事件；
+// 最近收過，卡片的 5 秒定時刷新就不再自己抓 /overlay_status。
+describe("cockpit timer skips fetching while the shared state is fresh", () => {
+  test("no /overlay_status fetch within 35s of an admin-overlay-state event", async () => {
+    jest.useFakeTimers();
+    try {
+      jest.spyOn(HTMLElement.prototype, "offsetParent", "get")
+        .mockImplementation(function () { return this.parentElement; });
+      document.body.innerHTML = `<section><div data-cockpit-overlay>
+        <span data-cockpit-status></span><button data-cockpit-action="toggle"></button>
+      </div></section>`;
+      const overlayCalls = () => window.fetch.mock.calls.filter(([u]) => String(u).includes("/overlay_status")).length;
+
+      document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route: "dashboard" } }));
+      document.dispatchEvent(new CustomEvent("admin-overlay-state", { detail: { live: true, count: 1 } }));
+      const before = overlayCalls();
+      jest.advanceTimersByTime(30000); // 6 次定時刷新，全部跳過
+      expect(overlayCalls()).toBe(before);
+
+      jest.advanceTimersByTime(10000); // 事件已超過 35 秒：恢復自己抓
+      expect(overlayCalls()).toBeGreaterThan(before);
+    } finally {
+      document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route: "moderation" } }));
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    }
+  });
+});

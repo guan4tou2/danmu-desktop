@@ -1,6 +1,6 @@
 """封鎖字的薄轉接層。
 
-封鎖字現在是封鎖規則清單裡 ``type == "word"`` 的那些規則（services/filter_engine.py），
+封鎖字現在是封鎖規則清單裡 ``type == "word"`` 的那些規則（services/filter_engine/），
 這裡只把舊的呼叫方式（/admin/blacklist/*、/admin/live/block、/check_blacklist、/fire
 的第 2 段比對）轉過去。引擎每次都從模組屬性取，測試替換單例時才跟得上。
 """

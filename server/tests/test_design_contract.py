@@ -26,6 +26,19 @@ def _read(rel: str) -> str:
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 
+# 後台外殼 2026-12-22 從 admin.js 拆成四支：路由表、路由套用、外殼 HTML、開機流程。
+_ADMIN_CORE = (
+    "server/static/js/admin.js",
+    "server/static/js/admin-shell.js",
+    "server/static/js/admin-routes.js",
+    "server/static/js/admin-router.js",
+)
+
+
+def _read_admin_core() -> str:
+    return "\n".join(_read(rel) for rel in _ADMIN_CORE)
+
+
 def _strip_comments(src: str) -> str:
     """註解裡提到舊詞彙是「說明它為什麼被拿掉」，不算殘留。
 
@@ -273,7 +286,7 @@ def test_cockpit_is_three_blocks():
     卡長高 60px）、Quick Actions F1–F4（⌘K 一步就到）、My Actions（稽核用的
     回顧，家在「紀錄與匯出 › 操作紀錄」）。
     """
-    admin = _strip_comments(_read("server/static/js/admin.js"))
+    admin = _strip_comments(_read_admin_core())
     dash = _strip_comments(_read("server/static/js/admin-dashboard.js"))
     css = _strip_comments(_read("server/static/css/style.css"))
 
@@ -296,7 +309,7 @@ def test_cockpit_is_three_blocks():
 
 def test_sidebar_brand_is_icon_plus_name():
     """設計稿 06：側欄頂端是 icon 28 ＋ 名稱一行，不是 Bebas 大標 ＋ 版本副標。"""
-    admin = _strip_comments(_read("server/static/js/admin.js"))
+    admin = _strip_comments(_read_admin_core())
     assert "admin-dash-brand-icon" in admin
     assert "admin-dash-brand-hero" not in admin
 
@@ -452,7 +465,7 @@ def test_shortcut_sheet_lists_only_keys_that_are_bound(zh):
     assert "data-help-shortcuts" in drawer  # 改成指向 KS1 的一列
 
     # 抽屜要有滑鼠入口——在這之前它只有 F1 能開，等於對滑鼠使用者不存在
-    assert "data-open-help" in _read("server/static/js/admin.js")
+    assert "data-open-help" in _read_admin_core()
 
     # 那三個假的 i18n key 一併退場
     for dead in (
@@ -594,7 +607,7 @@ def test_page_primary_action_has_a_home_in_the_shell(zh):
     .admin-ui-page-actions 會被搬進去，換路由時搬回原位。搬 DOM 節點不會
     弄丟 listener，所以不能改用 clone。
     """
-    js = _strip_comments(_read("server/static/js/admin.js"))
+    js = _strip_comments(_read_admin_core())
     assert "data-route-action" in js
     assert "_adminHomeHead" in js
     assert ".admin-ui-page-actions" in js
@@ -739,7 +752,7 @@ def test_notifications_is_a_popover_not_a_page(zh):
     )
 
     # 舊書籤 #/notifications 還要能用——route 保留但沒有 section
-    admin = _strip_comments(_read("server/static/js/admin.js"))
+    admin = _strip_comments(_read_admin_core())
     assert 'notifications: { title: "通知", sections: [] }' in admin
 
 
@@ -1120,7 +1133,7 @@ def test_assets_is_four_segments_with_counts(zh):
     assert '"assets", "stickers"' in _strip_comments(_read("server/static/js/admin-stickers.js"))
     assert zh["tabCountPacks"] == "{n} 包"
 
-    admin = _strip_comments(_read("server/static/js/admin.js"))
+    admin = _strip_comments(_read_admin_core())
     assert "sec-assets-overview" not in admin
     assert not (REPO / "server/static/js/admin-assets.js").exists(), "admin-assets.js 應已退場"
 
@@ -1251,7 +1264,7 @@ def test_replay_controls_are_global_while_a_replay_runs(zh):
 
     tabs = _strip_comments(_read("server/static/js/admin-tabs.js"))
     assert '{ slug: "replay"' not in tabs
-    admin = _strip_comments(_read("server/static/js/admin.js"))
+    admin = _strip_comments(_read_admin_core())
     for gone in ("sec-history-tabs", "sec-history-list", '"sec-history"', "replayStartBtn"):
         assert gone not in admin, gone
     assert not (REPO / "server/static/js/admin-replay.js").exists()
@@ -1300,7 +1313,7 @@ def test_timeline_export_lives_on_the_backup_page(zh):
     # 改用 sec- 前綴之後可見性交給 shell，模組不再自己算一份 route guard
     assert "_applyRouteGuard" not in js
 
-    admin = _strip_comments(_read("server/static/js/admin.js"))
+    admin = _strip_comments(_read_admin_core())
     assert '"admin-backup-v2-page", "sec-timeline-export"' in admin
     # 紀錄路由與重播分頁都放掉它
     assert "history-v2-section" not in admin

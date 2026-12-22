@@ -199,7 +199,9 @@
   function _jobDesc(job) {
     const id = job.id || "job";
     const count = Array.isArray(job.messages) ? job.messages.length : null;
-    return "Job #" + id + (count != null ? " · " + count + " messages" : "");
+    return count != null
+      ? ServerI18n.t("schJobDesc", { id: id, n: count })
+      : "#" + id;
   }
 
   function renderTimeline(jobs) {
@@ -239,9 +241,8 @@
         '<div class="admin-sch-timeline-head-label">' + ServerI18n.t("schHour") + '</div>' +
         '<div class="admin-sch-timeline-hours">' + hours.join("") + "</div>" +
       "</div>" +
-      (rowsHtml || (window.AdminEmpty
-        ? window.AdminEmpty.renderCustom({ icon: "◷", title: ServerI18n.t("noActiveJobs") }).outerHTML
-        : '<div style="padding:24px;text-align:center">' + escapeHTML(ServerI18n.t("noActiveJobs")) + "</div>"));
+      // 沒有排程時只留時刻表頭：下方任務清單已經有空狀態，這裡不再放第二個。
+      rowsHtml;
   }
 
   function renderCalendar(jobs) {
@@ -433,7 +434,7 @@
             <div>
               <div class="admin-ui-monolabel" style="margin-bottom:6px">${ServerI18n.t("schMessages")}</div>
               <div id="schedulerMessages" class="admin-scheduler-message-stack"></div>
-              <button type="button" id="schedulerAddMsg" class="admin-ui-action admin-sch-add-msg">+ ${escapeHTML(ServerI18n.t("addMessageBtn"))}</button>
+              <button type="button" id="schedulerAddMsg" class="admin-ui-action admin-sch-add-msg">${escapeHTML(ServerI18n.t("addMessageBtn"))}</button>
             </div>
             <div class="admin-scheduler-config">
               <label>

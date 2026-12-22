@@ -40,11 +40,18 @@ from pathlib import Path
 import pytest
 
 ADMIN_JS = Path(__file__).resolve().parent.parent / "static" / "js" / "admin.js"
+# 2026-12-22 admin.js 拆成四支：側欄 markup 在 admin-shell.js，路由表與轉址表在
+# admin-routes.js，套用路由在 admin-router.js。這份測試掃的是它們合起來的內容。
+_ADMIN_CORE = ("admin.js", "admin-shell.js", "admin-routes.js", "admin-router.js")
+
+
+def _read_admin_core() -> str:
+    return "\n".join((ADMIN_JS.parent / name).read_text(encoding="utf-8") for name in _ADMIN_CORE)
 
 
 @pytest.fixture(scope="module")
 def admin_js() -> str:
-    return ADMIN_JS.read_text(encoding="utf-8")
+    return _read_admin_core()
 
 
 # ─── Sidebar order ────────────────────────────────────────────────────────────
@@ -114,7 +121,7 @@ def test_dev_group_is_gone():
     """v8 IA (2026-08-19): 開發擴充 可收合群組退場。五個開發列收進「擴充」
     hub 後，側欄不再有需要收合的群組——連帶 _setDevGroupCollapsed 與
     admin:navgroup:dev 這個 localStorage key 都沒有消費者。"""
-    admin_js = ADMIN_JS.read_text(encoding="utf-8")
+    admin_js = _read_admin_core()
     assert 'data-nav-group="dev"' not in admin_js, "開發擴充 收合群組應已移除"
     assert "admin:navgroup:dev" not in admin_js, "dev group 的 localStorage key 應已移除"
     assert "_setDevGroupCollapsed" not in admin_js, "收合函式應已移除"

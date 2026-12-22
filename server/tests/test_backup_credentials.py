@@ -52,7 +52,7 @@ def _point_at(monkeypatch, root, webhooks_name="webhooks.json"):
     for name in ("effects", "plugins", "user_plugins"):
         (root / name).mkdir(exist_ok=True)
     monkeypatch.setattr(
-        backup_svc,
+        backup_svc.areas,
         "_INCLUDE_DIRS",
         backup_svc._build_areas(
             runtime=root / "runtime",

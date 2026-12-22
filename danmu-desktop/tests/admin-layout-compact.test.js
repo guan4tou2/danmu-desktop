@@ -2,11 +2,20 @@ const { test, expect } = require("@jest/globals");
 const fs = require("fs");
 const path = require("path");
 
+// 2026-12-22 admin.js 拆成四支：開機流程（admin.js）、外殼 HTML（admin-shell.js）、
+// 路由表（admin-routes.js）、路由套用（admin-router.js）。這份測試掃的是後台外殼
+// 的原始碼，所以讀它們合起來的內容。
+function readAdminCore(staticDir) {
+  return ["admin.js", "admin-shell.js", "admin-routes.js", "admin-router.js"]
+    .map((name) => fs.readFileSync(path.join(staticDir, name), "utf8"))
+    .join("\n");
+}
+
 // Design v2 handoff alignment: the visible sidebar keeps security out of
 // the top-level nav while the router still exposes a direct security route.
 test("admin panel uses design-v2 dash grid + Phase A IA sections", () => {
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
 
   // Shell + router anchors — these stay in admin.js.
   expect(adminSrc).toContain("admin-dash-grid");
@@ -126,13 +135,13 @@ test("admin Viewer field inventory matches the canonical viewer spec", () => {
 
 test("admin Viewer surface exposes language/copy and defaults/limits guidance", () => {
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
   const displaySrc = fs.readFileSync(path.join(staticDir, "admin-display.js"), "utf8");
   const tabsSrc = fs.readFileSync(path.join(staticDir, "admin-tabs.js"), "utf8");
 
-  // F-101（design audit 2026-08-02）：kicker 不再傾倒分頁名（與分頁列
-  // 重複、會過時、把頂欄控制項擠到第二行），改短用途描述詞。
-  expect(adminSrc).toContain("VIEWER · 觀眾端設定");
+  // 2026-12-22：路由的 kicker 整個退場——頁首的 kicker 節點 2026-08 就拿掉了，
+  // 這個欄位已經沒有任何顯示點，只剩混在中文介面裡的大寫英文代號。
+  expect(adminSrc).not.toMatch(/\bkicker:\s*"/);
   // 2026-05-16: viewer language is system-driven — admin-controlled
   // override lives in Viewer › Page Theme. Fields panel labels this
   // section ADMIN CONTROLLED (no in-viewer toggle) instead of the
@@ -187,7 +196,7 @@ test("admin Viewer surface exposes language/copy and defaults/limits guidance", 
 test("editable defaults and the audience switches share one row per attribute", () => {
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
   const displaySrc = fs.readFileSync(path.join(staticDir, "admin-display.js"), "utf8");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
 
   // 2026-11-14 彈幕樣式合一：值與「觀眾可改」在同一列；不再分兩種模式、
   // 不再鏡射分頁狀態。顯示層頁只剩大螢幕排版的收合區。
@@ -222,7 +231,7 @@ test("Viewer entry points use the canonical viewer route instead of legacy viewe
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
   const paletteSrc = fs.readFileSync(path.join(staticDir, "admin-command-palette.js"), "utf8");
   const tabsSrc = fs.readFileSync(path.join(staticDir, "admin-tabs.js"), "utf8");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
 
   // v7 S1 (2026-07-28): palette 不再有 ROUTES 複本，開啟時讀 window.ADMIN_ROUTES。
   expect(paletteSrc).toContain('window.ADMIN_ROUTES');
@@ -259,7 +268,7 @@ test("Viewer entry points use the canonical viewer route instead of legacy viewe
 
 test("admin shell cleanup does not reach into replay-controls private timers", () => {
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
   const replaySrc = fs.readFileSync(path.join(staticDir, "admin-replay-controls.js"), "utf8");
 
   expect(replaySrc).toContain("let _replayPollTimer = null");
@@ -860,13 +869,15 @@ test("admin Poll Builder session and editor actions compose shared controls", ()
 test("admin shell and Viewer Theme residual controls compose shared primitives", () => {
   const rootDir = path.join(__dirname, "..", "..");
   const staticDir = path.join(rootDir, "server", "static", "js");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
   const viewerThemeSrc = fs.readFileSync(path.join(staticDir, "admin-viewer-theme.js"), "utf8");
 
   expect(adminSrc).toContain('id="logoutButton" class="admin-dash-account-logout"');
-  expect(adminSrc).toContain('id="effectReloadBtn" class="admin-ui-action admin-effects-action"');
-  expect(adminSrc).toContain('class="admin-ui-action admin-effects-inspector-action" id="effectsInspectorReload"');
-  expect(adminSrc).toContain('class="admin-ui-action is-primary admin-effects-inspector-action" id="effectsInspectorEdit"');
+  // 2026-12-22：特效頁的版面搬進 admin-effects-mgmt.js（markup 與行為同一處）。
+  const effectsPageSrc = fs.readFileSync(path.join(staticDir, "admin-effects-mgmt.js"), "utf8");
+  expect(effectsPageSrc).toContain('id="effectReloadBtn" class="admin-ui-action admin-effects-action"');
+  expect(effectsPageSrc).toContain('class="admin-ui-action admin-effects-inspector-action" id="effectsInspectorReload"');
+  expect(effectsPageSrc).toContain('class="admin-ui-action is-primary admin-effects-inspector-action" id="effectsInspectorEdit"');
   // 2026-11-14：主題區塊的版面搬進 admin-themes.js（彈幕樣式頁的第一塊）。
   const themesSrc = fs.readFileSync(path.join(staticDir, "admin-themes.js"), "utf8");
   expect(themesSrc).toContain('id="themeReloadBtn" class="admin-ui-action admin-theme-reload-action"');
@@ -894,7 +905,7 @@ test("admin CSS does not retain legacy private control primitives", () => {
 
 test("admin router hides empty route containers so leaf pages do not keep vertical gaps", () => {
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
 
   expect(adminSrc).toContain("function syncRouteContainerVisibility()");
   expect(adminSrc).toContain('shell.querySelectorAll(".admin-route-sections").forEach');
@@ -914,7 +925,7 @@ test("admin router hides empty route containers so leaf pages do not keep vertic
 
 test("admin router re-applies route visibility for late-injected sections without rAF only", () => {
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
-  const adminSrc = fs.readFileSync(path.join(staticDir, "admin.js"), "utf8");
+  const adminSrc = readAdminCore(staticDir);
 
   expect(adminSrc).toContain("function scheduleRouteVisibilitySync()");
   expect(adminSrc).toContain('typeof requestAnimationFrame === "function"');

@@ -341,13 +341,10 @@ def _dispatch(data, fingerprint, client_ip, nickname, text_content, integration,
         # the filter engine because a banned sender's message should never reach
         # the overlay regardless of content. moderation_bans keeps its own state
         # map, so this is a dict lookup rather than a scan.
-        if fingerprint and moderation_bans.is_banned("fingerprint", fingerprint):
-            fingerprint_tracker.record(
-                fingerprint, client_ip, user_agent, blocked=True, nickname=nickname
-            )
-            _record_history_if_enabled(data, fingerprint, client_ip, blocked_by="ban")
-            return _json_response({"error": "You are currently banned"}, 403)
-        if client_ip and moderation_bans.is_banned("ip", client_ip):
+        # 暱稱封鎖也要在這裡擋：後台可以建立 nick 封鎖，之前這裡只查裝置與 IP，
+        # 存得進去卻擋不了人。
+        ban_targets = (("fingerprint", fingerprint), ("ip", client_ip), ("nick", nickname))
+        if any(t and moderation_bans.is_banned(k, t) for k, t in ban_targets):
             fingerprint_tracker.record(
                 fingerprint, client_ip, user_agent, blocked=True, nickname=nickname
             )

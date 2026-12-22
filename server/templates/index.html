@@ -673,9 +673,19 @@
     <script src="{{ url_for('static', filename='js/i18n.' ~ i18n_lang ~ '.js') }}"></script>
     <script src="{{ url_for('static', filename='js/i18n.js') }}"></script>
   <script nonce="{{ csp_nonce }}">
-    // 2026-05-16: viewer is system-driven — sweep any stale user-saved
-    // language so detectLang() falls through to navigator.language.
-    try { localStorage.removeItem("danmu-server-lang"); } catch (_) {}
+    // 觀眾自己選過語言（viewer.lang.override）就用它，沒選過才跟瀏覽器語言。
+    // 之前這裡一律清掉 danmu-server-lang，init() 於是非同步補載瀏覽器語言，
+    // 把觀眾剛選的語言蓋回去。
+    // 管理者強制語言時不讀觀眾的選擇：否則 init() 會非同步補載那個語言，
+    // 載完再切過去，蓋掉強制的語言。
+    try {
+      var forcedMode = (document.body && document.body.dataset.viewerLangMode) || "auto";
+      var viewerLang = forcedMode === "auto"
+        ? localStorage.getItem("viewer.lang.override")
+        : forcedMode.replace(/^force-/, "");
+      if (viewerLang) localStorage.setItem("danmu-server-lang", viewerLang);
+      else localStorage.removeItem("danmu-server-lang");
+    } catch (_) {}
     ServerI18n.init();
     // Apply admin's ViewerLangMode override (force-zh / force-en / ...)
     // if set. `auto` keeps the navigator.language pick from detectLang().

@@ -16,7 +16,9 @@ test("admin.js uses shared utilities from AdminUtils", () => {
   const filePath = path.join(__dirname, "..", "..", "server", "static", "js", "admin.js");
   const src = fs.readFileSync(filePath, "utf8");
 
-  expect(src).toContain("AdminUtils.loadDetailsState");
-  expect(src).toContain("AdminUtils.saveDetailsState");
-  expect(src).toContain("details[id^='sec-']");
+  // 2026-12-22：admin.js 不再自己存 <details> 開合狀態——那段監聽在外殼注入後
+  // 立刻執行，而外殼裡沒有任何 details[id^='sec-']（各頁區塊是之後才注入的），
+  // 所以從來沒有掛上過。escapeHtml 仍沿用 AdminUtils，不自己複製一份。
+  expect(src).toContain("AdminUtils.escapeHtml");
+  expect(src).not.toMatch(/function escapeHtml\b/);
 });

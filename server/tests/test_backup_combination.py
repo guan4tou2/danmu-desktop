@@ -67,7 +67,7 @@ def site(tmp_path, monkeypatch):
     for name in ("runtime", "effects", "plugins", "user_plugins"):
         (root / name).mkdir(parents=True)
     monkeypatch.setattr(
-        backup_svc,
+        backup_svc.areas,
         "_INCLUDE_DIRS",
         backup_svc._build_areas(
             runtime=root / "runtime",

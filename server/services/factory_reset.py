@@ -169,6 +169,13 @@ def reset_runtime_state(*, confirm: str) -> Dict[str, Any]:
     if confirm != "reset":
         raise ValueError("confirmation must be reset")
 
+    # 先停排程再刪檔：還在跑的排程每送一則就會把整份清單寫回檔案。
+    try:
+        from .scheduler import scheduler_service
+
+        scheduler_service.stop_for_reset()
+    except Exception as exc:  # pragma: no cover
+        logger.warning("factory reset could not stop the scheduler: %s", exc)
     removed = _remove_runtime_state_files()
     services_reset = _reset_in_memory_services()
     return {

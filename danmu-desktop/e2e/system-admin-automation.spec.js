@@ -368,7 +368,7 @@ test.describe("後台互動與自動化（投票 / 排程 / Webhooks）", () => 
       await expect(row.locator(".scheduler-job-toggle")).toBeVisible();
       await expect(row.locator(".scheduler-job-cancel")).toBeVisible();
       // 24H TIMELINE 也把它排進去了
-      await expect(admin.locator("[data-sch-timeline]")).toContainText(`Job #${jobId}`);
+      await expect(admin.locator("[data-sch-timeline]")).toContainText(`#${jobId}`);
     } finally {
       const cancelled = await adminApi("/admin/scheduler/cancel", {
         method: "POST",

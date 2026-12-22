@@ -17,7 +17,7 @@
   // Guard: admin pages only (per docs/design-v2-backlog.md P3-4).
   if (!document.body || !document.body.classList.contains("admin-body")) return;
 
-  // Palette-visible route slugs. Titles/kickers resolve from
+  // Palette-visible route slugs. Titles resolve from
   // window.ADMIN_ROUTES (exposed by admin.js) at query time — single
   // source with the sidebar/breadcrumb, so names can never drift again.
   // v7 IA (2026-07-28): messages / ratelimit / audit / fonts dropped —
@@ -37,7 +37,7 @@
     const out = {};
     ROUTE_SLUGS.forEach((slug) => {
       const r = src[slug];
-      if (r && r.title) out[slug] = { title: r.title, kicker: r.kicker || slug.toUpperCase() };
+      if (r && r.title) out[slug] = { title: r.title };
     });
     return out;
   }

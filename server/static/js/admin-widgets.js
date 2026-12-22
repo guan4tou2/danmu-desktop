@@ -117,10 +117,7 @@
       // v5: OBS URL copy
       section.querySelector("[data-ow-copy]")?.addEventListener("click", () => {
         const url = section.querySelector("[data-ow-obs-url]")?.textContent || "";
-        navigator.clipboard?.writeText(url).then(
-          () => window.showToast?.(ServerI18n.t("widgetsToastUrlCopied"), true),
-          () => window.showToast?.(ServerI18n.t("widgetsToastCopyFailed"), false)
-        );
+        window.AdminUtils.copyText(url, ServerI18n.t("widgetsToastUrlCopied"));
       });
 
       loadWidgets();

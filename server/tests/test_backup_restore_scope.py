@@ -45,7 +45,7 @@ def dirs(tmp_path, monkeypatch):
     for p in d.values():
         p.mkdir(parents=True)
     monkeypatch.setattr(
-        backup_svc,
+        backup_svc.areas,
         "_INCLUDE_DIRS",
         backup_svc._build_areas(
             runtime=d["runtime"],
@@ -293,3 +293,35 @@ def test_page_csp_unchanged_elsewhere(client):
     """The stricter media policy must not leak into normal pages."""
     csp = client.get("/").headers["Content-Security-Policy"]
     assert "sandbox" not in csp
+
+
+def test_restored_scheduler_file_survives_a_running_job(dirs):
+    """還原的排程檔交給排程服務換上：正在跑的工作不能在重啟前把舊清單寫回去。"""
+    import time
+
+    from server.services.scheduler import _state, scheduler_service
+
+    scheduler_service.reset_for_tests(dirs["runtime"] / "scheduler_jobs.json")
+    old_id = scheduler_service.create([{"text": "old"}], interval_sec=60, start_delay=600)
+    row = {
+        "id": "restored",
+        "messages": [{"text": "new"}],
+        "interval_sec": 60.0,
+        "repeat_count": -1,
+        "remaining": -1,
+        "current_index": 0,
+        "state": "active",
+        "created_at": time.time(),
+        "next_run_at": time.time() + 600,
+    }
+    tar = _tarball({"runtime/scheduler_jobs.json": json.dumps({"jobs": [row]}).encode()})
+
+    result = backup_svc.unpack(tar, dry_run=False)
+
+    assert result["applied"] == 1, result
+    assert not result["errors"]
+    assert [j["id"] for j in scheduler_service.list_jobs()] == ["restored"]
+    scheduler_service.pause(old_id)  # 舊工作已停，這裡不會再寫檔
+    on_disk = json.loads((dirs["runtime"] / "scheduler_jobs.json").read_text())
+    assert [j["id"] for j in on_disk["jobs"]] == ["restored"]
+    assert [j["id"] for j in _state.get()["jobs"]] == ["restored"]

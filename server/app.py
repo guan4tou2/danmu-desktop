@@ -359,8 +359,11 @@ def main():
     import gevent
 
     from .services import pending_cleanup, telemetry
+    from .services.scheduler import scheduler_service
 
     telemetry.start_sampler()
+    # 排程存在 runtime/scheduler_jobs.json；重啟後接回來，而不是靜靜消失。
+    scheduler_service.restore(app)
     start_ws_broadcast()
 
     server = WSGIServer(("0.0.0.0", http_port), app)

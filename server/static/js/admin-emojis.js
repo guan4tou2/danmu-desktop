@@ -335,21 +335,8 @@
 
   // ─── Copy to Clipboard ────────────────────────────────────────────
 
-  async function handleCopy(label) {
-    try {
-      await navigator.clipboard.writeText(label);
-      showToast(ServerI18n.t("copiedLabel").replace("{label}", label));
-    } catch (_) {
-      var ta = document.createElement("textarea");
-      ta.value = label;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-      showToast(ServerI18n.t("copiedLabel").replace("{label}", label));
-    }
+  function handleCopy(label) {
+    return window.AdminUtils.copyText(label, ServerI18n.t("copiedLabel").replace("{label}", label));
   }
 
   // ─── Init ──────────────────────────────────────────────────────────

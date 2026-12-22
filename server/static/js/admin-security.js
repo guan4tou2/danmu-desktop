@@ -561,14 +561,7 @@
       window.showToast && showToast(ServerI18n.t("security2ToastTokenEmpty"), false);
       return;
     }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard
-        .writeText(token)
-        .then(() => window.showToast && showToast(ServerI18n.t("security2ToastCopied"), true))
-        .catch(() => window.showToast && showToast(ServerI18n.t("security2ToastCopyFailed"), false));
-    } else {
-      window.showToast && showToast(ServerI18n.t("security2ToastCopyFailed"), false);
-    }
+    window.AdminUtils.copyText(token, ServerI18n.t("security2ToastCopied"));
   }
 
   function revealToken() {

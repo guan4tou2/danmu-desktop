@@ -97,7 +97,7 @@ def test_clear_session_route_is_the_manual_version(client):
 
 def test_timed_rules_expire_and_leave_the_list(monkeypatch):
     now = [1_000_000.0]
-    monkeypatch.setattr(engine_module.time, "time", lambda: now[0])
+    monkeypatch.setattr(engine_module.engine.time, "time", lambda: now[0])
     rule_id = filter_engine.add_rule(
         {"type": "word", "pattern": "限時字", "lifetime": "timed", "duration_sec": 3600}
     )
@@ -113,7 +113,7 @@ def test_timed_rules_expire_and_leave_the_list(monkeypatch):
 
 
 def test_timed_rule_keeps_its_expiry_when_edited_without_a_new_duration(monkeypatch):
-    monkeypatch.setattr(engine_module.time, "time", lambda: 5_000.0)
+    monkeypatch.setattr(engine_module.engine.time, "time", lambda: 5_000.0)
     rule_id = filter_engine.add_rule(
         {
             "type": "keyword",
@@ -205,7 +205,10 @@ def test_update_validates_the_merged_rule_not_just_the_changed_fields():
 def test_regex_runs_through_one_compile_and_one_match_function():
     """所有編譯與比對都經過 rule_regex：/fire 走 run_pattern；新增、改 pattern、規則測試
     拿使用者寫的正規式去跑時，一律走 vet_pattern（有硬性逾時的子行程）。"""
-    engine_src = (SERVER / "services" / "filter_engine.py").read_text(encoding="utf-8")
+    engine_src = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((SERVER / "services" / "filter_engine").glob("*.py"))
+    )
     validation_src = (SERVER / "services" / "validation.py").read_text(encoding="utf-8")
     safe = validation_src[validation_src.index("def _safe_compile_regex") :]
     safe = safe[: safe.index("\nclass ")]
@@ -372,7 +375,9 @@ def test_difference_7_rate_limit_counts_messages_the_word_blocks(client, overlay
 def test_restoring_an_old_backup_brings_the_rules_back_immediately(tmp_path, monkeypatch):
     runtime = tmp_path / "runtime"
     runtime.mkdir()
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")]
+    )
     monkeypatch.setattr(filter_engine, "_path", str(runtime / "filter_rules.json"))
     filter_engine.reload()
 

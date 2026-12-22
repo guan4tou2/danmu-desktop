@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 from server.config import Config
+from server.services.atomic_file import write_atomic
 
 # v5.0.0+: pick-set keys (Color / FontFamily / Layout) accept an *allowlist*
 # at slot 1 — a list[str] of preset values the admin allows viewers to pick.
@@ -124,11 +125,10 @@ class SettingsStore:
             return
 
     def _persist(self):
-        self._settings_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp_file = self._settings_file.with_suffix(self._settings_file.suffix + ".tmp")
-        payload = json.dumps(self._options, ensure_ascii=True)
-        tmp_file.write_text(payload)
-        os.replace(tmp_file, self._settings_file)
+        # 每次一個新的暫存檔：固定的 settings.json.tmp 讓兩個同時寫入的執行緒
+        # 互相蓋掉對方寫到一半的暫存檔。
+        payload = json.dumps(self._options, ensure_ascii=True).encode("utf-8")
+        write_atomic(self._settings_file, payload, 0o644, exact_mode=False)
 
     def _normalise_option_row(self, key, row):
         if key not in self._options:

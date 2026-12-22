@@ -315,7 +315,9 @@ def test_backup_export_leaves_out_the_pre_unified_copy(tmp_path, monkeypatch):
     runtime.mkdir()
     (runtime / "filter_rules.json").write_text("[]")
     (runtime / ("filter_rules.json" + engine_module.LEGACY_BACKUP_SUFFIX)).write_text("[]")
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")]
+    )
     with tarfile.open(fileobj=io.BytesIO(backup_svc.pack()), mode="r:gz") as tar:
         names = tar.getnames()
     assert "runtime/filter_rules.json" in names
@@ -329,7 +331,7 @@ _KB = [{"id": "kb1", "type": "keyword", "pattern": "legacy", "action": "block", 
 
 def test_when_the_backup_fails_the_original_file_is_left_alone(monkeypatch, caplog):
     disk_full = [True]
-    real_copy = engine_module.shutil.copy2
+    real_copy = engine_module.storage.shutil.copy2
 
     def broken_copy(src, dst, *a, **k):
         if not disk_full[0]:
@@ -337,7 +339,7 @@ def test_when_the_backup_fails_the_original_file_is_left_alone(monkeypatch, capl
         Path(dst).write_text("half")  # 寫到一半就失敗
         raise OSError("disk full")
 
-    monkeypatch.setattr(engine_module.shutil, "copy2", broken_copy)
+    monkeypatch.setattr(engine_module.storage.shutil, "copy2", broken_copy)
     original = json.dumps(_KB)
     path = Path(filter_engine.path)
     path.write_text(original, encoding="utf-8")
@@ -363,7 +365,7 @@ def test_when_the_backup_fails_the_original_file_is_left_alone(monkeypatch, capl
 
 @pytest.fixture()
 def unwritable(monkeypatch):
-    real_replace = engine_module.os.replace
+    real_replace = engine_module.storage.os.replace
 
     def replace(src, dst):
         if str(dst) == filter_engine.path:
@@ -371,7 +373,7 @@ def unwritable(monkeypatch):
         return real_replace(src, dst)
 
     def apply():
-        monkeypatch.setattr(engine_module.os, "replace", replace)
+        monkeypatch.setattr(engine_module.storage.os, "replace", replace)
 
     return apply
 
@@ -407,7 +409,7 @@ def test_a_failed_write_is_reported_and_the_change_does_not_take_effect(client, 
 
 
 def test_clients_cannot_set_expires_at(client, monkeypatch):
-    monkeypatch.setattr(engine_module.time, "time", lambda: 1_000.0)
+    monkeypatch.setattr(engine_module.engine.time, "time", lambda: 1_000.0)
     res = _post(
         client,
         "/admin/filters/add",
@@ -833,7 +835,9 @@ def test_restore_waits_for_an_edit_in_flight_and_the_restored_rules_stay(monkeyp
 def test_backup_restore_goes_through_the_engine(tmp_path, monkeypatch):
     runtime = tmp_path / "runtime"
     runtime.mkdir()
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")]
+    )
     monkeypatch.setattr(filter_engine, "_path", str(runtime / "filter_rules.json"))
     filter_engine.reload()
     filter_engine.add_rule({"type": "word", "pattern": "現有"})
@@ -871,13 +875,13 @@ def test_backup_restore_goes_through_the_engine(tmp_path, monkeypatch):
 
 def test_writes_use_their_own_temporary_file_name(monkeypatch):
     names = []
-    real_replace = engine_module.os.replace
+    real_replace = engine_module.storage.os.replace
 
     def spy(src, dst):
         names.append(Path(src).name)
         return real_replace(src, dst)
 
-    monkeypatch.setattr(engine_module.os, "replace", spy)
+    monkeypatch.setattr(engine_module.storage.os, "replace", spy)
     filter_engine.add_rule({"type": "word", "pattern": "a"})
     filter_engine.add_rule({"type": "word", "pattern": "b"})
     assert len(set(names)) == 2
@@ -888,7 +892,7 @@ def test_writes_use_their_own_temporary_file_name(monkeypatch):
 def test_a_session_rule_is_rechecked_inside_the_lock(monkeypatch):
     """驗證時場次還在、提交前結束了：不能提交，否則它會留到下一場結束。"""
     answers = iter([True, False])
-    monkeypatch.setattr(engine_module, "_session_live", lambda: next(answers))
+    monkeypatch.setattr(engine_module.sessions, "_session_live", lambda: next(answers))
     with pytest.raises(engine_module.RuleValidationError) as exc:
         filter_engine.add_rule(
             {"type": "keyword", "pattern": "x", "action": "review", "lifetime": "session"}
@@ -899,7 +903,7 @@ def test_a_session_rule_is_rechecked_inside_the_lock(monkeypatch):
 
 def test_expired_words_are_not_duplicates(monkeypatch):
     now = [10_000.0]
-    monkeypatch.setattr(engine_module.time, "time", lambda: now[0])
+    monkeypatch.setattr(engine_module.engine.time, "time", lambda: now[0])
     filter_engine.add_rule(
         {"type": "word", "pattern": "限時", "lifetime": "timed", "duration_sec": 60}
     )
@@ -1068,7 +1072,9 @@ def test_restoring_unreadable_entries_changes_nothing_and_the_rest_still_restore
     runtime = tmp_path / "runtime"
     runtime.mkdir()
     rules_file = runtime / "filter_rules.json"
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")]
+    )
     monkeypatch.setattr(filter_engine, "_path", str(rules_file))
     filter_engine.reload()
     filter_engine.add_rule({"type": "word", "pattern": "現有"})
@@ -1176,7 +1182,7 @@ def test_update_to_session_rechecks_the_session_inside_the_lock(monkeypatch):
     """N4：改 pattern 加改期限成本場次的更新——驗證時場次在、提交前結束，不能提交。"""
     rule_id = filter_engine.add_rule({"type": "regex", "pattern": "a+", "action": "block"})
     answers = iter([True, False])
-    monkeypatch.setattr(engine_module, "_session_live", lambda: next(answers))
+    monkeypatch.setattr(engine_module.sessions, "_session_live", lambda: next(answers))
     with pytest.raises(engine_module.RuleValidationError) as exc:
         filter_engine.update_rule(rule_id, {"pattern": "b+", "lifetime": "session"})
     assert exc.value.code == "no_session"
@@ -1187,7 +1193,7 @@ def test_update_to_session_rechecks_the_session_inside_the_lock(monkeypatch):
 def test_updating_an_expired_rule_is_not_found(monkeypatch):
     """N4：update_rule 第一段鎖裡清到期——已到期的規則不能被「改」回來。"""
     now = [50_000.0]
-    monkeypatch.setattr(engine_module.time, "time", lambda: now[0])
+    monkeypatch.setattr(engine_module.engine.time, "time", lambda: now[0])
     rule_id = filter_engine.add_rule(
         {
             "type": "keyword",
@@ -1206,7 +1212,7 @@ def test_updating_an_expired_rule_is_not_found(monkeypatch):
 def test_a_rule_that_expires_while_its_edit_is_checked_is_not_found(monkeypatch):
     """N4：update_rule 第二段鎖裡清到期——驗證（鎖外）期間到期的規則不會被寫回。"""
     now = [50_000.0]
-    monkeypatch.setattr(engine_module.time, "time", lambda: now[0])
+    monkeypatch.setattr(engine_module.engine.time, "time", lambda: now[0])
     rule_id = filter_engine.add_rule(
         {
             "type": "regex",
@@ -1295,7 +1301,9 @@ def test_a_rules_file_with_such_a_pattern_loads_with_that_rule_switched_off(tmp_
     runtime = tmp_path / "runtime"
     runtime.mkdir()
     rules_file = runtime / "filter_rules.json"
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")]
+    )
     monkeypatch.setattr(filter_engine, "_path", str(rules_file))
     filter_engine.reload()
     content = json.dumps(
@@ -1462,7 +1470,9 @@ def test_an_unexpected_failure_restoring_the_rules_does_not_stop_the_other_files
     runtime = tmp_path / "runtime"
     runtime.mkdir()
     rules_file = runtime / "filter_rules.json"
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")]
+    )
     monkeypatch.setattr(filter_engine, "_path", str(rules_file))
     filter_engine.reload()
 
@@ -1636,7 +1646,9 @@ def test_a_backup_taken_mid_session_keeps_its_session_rules_on_an_idle_server(
     runtime = tmp_path / "runtime"
     runtime.mkdir()
     rules_file = runtime / "filter_rules.json"
-    monkeypatch.setattr(backup_svc, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")])
+    monkeypatch.setattr(
+        backup_svc.areas, "_INCLUDE_DIRS", [("runtime", runtime, "runtime", "*.json")]
+    )
     monkeypatch.setattr(session_service, "_STATE_FILE", runtime / "active_session.json")
     monkeypatch.setattr(filter_engine, "_path", str(rules_file))
     session_service.reset_for_tests()
@@ -1686,7 +1698,7 @@ def test_not_knowing_which_session_is_live_keeps_the_rules(monkeypatch):
     def cannot_tell():
         raise OSError("state file unreadable")
 
-    monkeypatch.setattr(engine_module, "_live_session", cannot_tell)
+    monkeypatch.setattr(engine_module.sessions, "_live_session", cannot_tell)
     assert [r.id for r in _fresh_engine(filter_engine.path)._rules] == ["sess"]
 
 

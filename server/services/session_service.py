@@ -14,7 +14,7 @@ Side effects on open_session():
 Side effects on close_session():
   * Sets broadcast mode to "standby" via broadcast service.
   * Appends closed session record to sessions_archive.jsonl.
-  * Removes block rules whose lifetime is "session" (services/filter_engine.py).
+  * Removes block rules whose lifetime is "session" (services/filter_engine/).
 
 The viewer learns about live → ended transitions by polling
 ``GET /session/public-state`` (v5.0.0 Phase 2 — replaces the legacy

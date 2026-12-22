@@ -19,6 +19,7 @@ from server.services import onscreen_config, onscreen_limiter  # ty: ignore[unre
 from server.services import stickers as sticker_svc  # ty: ignore[unresolved-import]
 from server.services import themes as theme_svc  # ty: ignore[unresolved-import]
 from server.services import webhook as webhook_mod  # ty: ignore[unresolved-import]
+from server.services import webhook_net as webhook_net_mod  # ty: ignore[unresolved-import]
 from server.services.filter_engine import (  # ty: ignore[unresolved-import]
     FilterEngine,
     filter_engine,
@@ -60,8 +61,8 @@ def _offline_connect(addrs, timeout):
 def _isolate_webhook_store(tmp_path, monkeypatch):
     # Webhook delivery threads must never reach DNS or the network from tests;
     # tests that exercise delivery replace these two themselves.
-    monkeypatch.setattr(webhook_mod, "_resolve", _offline_resolve)
-    monkeypatch.setattr(webhook_mod, "_connect_any", _offline_connect)
+    monkeypatch.setattr(webhook_net_mod, "_resolve", _offline_resolve)
+    monkeypatch.setattr(webhook_net_mod, "_connect_any", _offline_connect)
     webhook_mod.WebhookService._instance = None
     original_file = webhook_mod._WEBHOOKS_FILE
     webhook_mod._WEBHOOKS_FILE = tmp_path / "webhooks.json"
@@ -225,7 +226,7 @@ def _isolate_onscreen_limits(tmp_path):
     # Cancel any scheduler timers from prior tests — test_integration_scheduler
     # creates jobs with 30s intervals that leak messages into ws_queue during
     # later tests. Shutdown before yield flushes them before the test body runs.
-    scheduler_service.shutdown()
+    scheduler_service.reset_for_tests(tmp_path / "scheduler_jobs.json")
     try:
         yield
     finally:

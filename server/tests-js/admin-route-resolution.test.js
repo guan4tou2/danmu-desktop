@@ -10,6 +10,9 @@ describe("admin hash routes", () => {
     window.DANMU_CONFIG = { session: { logged_in: false } };
     jest.spyOn(console, "info").mockImplementation(() => {});
     loadScript("admin-tabs.js");
+    loadScript("admin-routes.js");
+    loadScript("admin-router.js");
+    loadScript("admin-shell.js");
     loadScript("admin.js");
     document.dispatchEvent(new Event("DOMContentLoaded"));
   });

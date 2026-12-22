@@ -233,9 +233,18 @@
 
   let _statusTimer = 0;
   let _polling = false;
+  let _lastStatusAt = 0;
+  // SSE 連著時狀態一變就會推 refresh，5 秒輪詢只剩保底：30 秒內抓過就跳過。
+  const SSE_FALLBACK_MS = 30000;
+  function pollTick() {
+    const sseOpen = events && window.EventSource && events.readyState === window.EventSource.OPEN;
+    if (sseOpen && Date.now() - _lastStatusAt < SSE_FALLBACK_MS) return;
+    pollStatus();
+  }
   async function pollStatus() {
     if (_polling) return;
     _polling = true;
+    _lastStatusAt = Date.now();
     try {
       if (!await fetchStatus() && _serverState.mode == null) {
         _overlayCount = null;
@@ -307,7 +316,7 @@
     renderTick();
     if (_statusTimer) return;
     pollStatus();
-    _statusTimer = setInterval(pollStatus, 5000);
+    _statusTimer = setInterval(pollTick, 5000);
   }
 
   function inject() {

@@ -14,7 +14,10 @@ describe("display connection password migration", () => {
     document.body.innerHTML = '<div class="admin-dash-grid" data-active-route="security"><div id="settings-grid"></div></div>';
     saved = { require_token: false, token: "private-desktop-password" };
     getAuth = () => Promise.resolve(response({ ...saved }));
-    window.AdminUtils = { escapeHtml: value => String(value ?? "") };
+    window.AdminUtils = {
+      escapeHtml: value => String(value ?? ""),
+      copyText: text => navigator.clipboard.writeText(text).then(() => true),
+    };
     window.ServerI18n = { t: key => zh[key] || key };
     window.DANMU_CONFIG = { session: { logged_in: true } };
     window.showToast = jest.fn();
