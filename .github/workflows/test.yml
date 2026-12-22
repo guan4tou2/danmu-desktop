@@ -80,14 +80,11 @@ jobs:
         working-directory: server
         run: uv sync --group dev
 
-      - name: Install Playwright browsers
-        working-directory: server
-        run: uv run playwright install --with-deps chromium
-
       - name: Run tests with coverage
         working-directory: server
         run: |
-          PYTHONPATH=.. uv run python -m pytest -v --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
+          # 瀏覽器模組在 browser-test 工作平行跑。
+          PYTHONPATH=.. uv run python -m pytest -v --ignore=tests/test_browser_isolated.py --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
           echo "### Test Coverage" >> $GITHUB_STEP_SUMMARY
           uv run coverage report --format=markdown >> $GITHUB_STEP_SUMMARY || true
 
@@ -100,6 +97,44 @@ jobs:
       - name: Lint with flake8
         working-directory: server
         run: uv run flake8 .
+
+  browser-test:
+    # 瀏覽器模組（tests/test_browser_isolated.py 逐一另開程序跑）跟其他
+    # 測試平行，不再排在同一個工作裡；它們不計入覆蓋率（另開的程序本來
+    # 就不回報），覆蓋率門檻的基準也是不含瀏覽器測試量的。
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Cache uv dependencies
+        uses: actions/cache@v6
+        with:
+          path: server/.venv
+          key: uv-${{ runner.os }}-py3.11-${{ hashFiles('server/uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-py3.11-
+
+      - name: Set up environment
+        run: cp .env.example .env
+
+      - name: Install dependencies
+        working-directory: server
+        run: uv sync --group dev
+
+      - name: Install Playwright browsers
+        working-directory: server
+        run: uv run playwright install --with-deps chromium
+
+      - name: Run browser tests
+        working-directory: server
+        run: PYTHONPATH=.. uv run python -m pytest -v tests/test_browser_isolated.py
 
   js-test:
     runs-on: ubuntu-latest
@@ -333,7 +368,7 @@ jobs:
           fi
 
   desktop-release:
-    needs: [publish-plan, test, js-test, e2e, pre-commit, pip-audit, full-osv]
+    needs: [publish-plan, test, browser-test, js-test, e2e, pre-commit, pip-audit, full-osv]
     if: needs.publish-plan.outputs.desktop == 'true'
     permissions:
       contents: write
@@ -352,7 +387,7 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
   server-release:
-    needs: [publish-plan, test, js-test, e2e, pre-commit, pip-audit, full-osv]
+    needs: [publish-plan, test, browser-test, js-test, e2e, pre-commit, pip-audit, full-osv]
     if: needs.publish-plan.outputs.image == 'true'
     permissions:
       contents: read

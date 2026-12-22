@@ -17,6 +17,7 @@ Architecture:
 import json
 import logging
 import secrets
+import socket
 import threading
 import time
 
@@ -190,8 +191,7 @@ def init_ws(app):
     ws_max_connections_per_ip = int(Config.WS_MAX_CONNECTIONS_PER_IP)
     allowed_origins = set(Config.WS_ALLOWED_ORIGINS or [])
 
-    @sock.route("/ws")
-    def ws_handler(ws):
+    def _serve(ws):
         from flask import request
 
         if allowed_origins:
@@ -344,7 +344,44 @@ def init_ws(app):
             logger.info("Client disconnected. Remaining: %s", total_clients)
             update_ws_client_count(total_clients)
 
+    @sock.route("/ws")
+    def ws_handler(ws):
+        from flask import request
+
+        try:
+            _serve(ws)
+        finally:
+            _end_connection(ws, request.environ)
+
     logger.info("WebSocket /ws route registered")
+
+
+def _end_connection(ws, environ):
+    """關閉訊框交換完之後，把 TCP 連線本身也關掉。
+
+    gevent 模式下 simple_websocket 用的是 socket.dup() 出來的那一份；它關掉
+    自己那份之後，pywsgi 手上的原始 socket 還開著，而且把連線當成 keep-alive
+    繼續等下一個 HTTP 請求。用戶端收完關閉訊框只能等自己的逾時（websockets
+    預設 10 秒、瀏覽器各家不同）才斷線。shutdown() 作用在連線而不是檔案描述
+    符上，兩份 socket 一起結束。
+    """
+    if ws.connected:
+        try:
+            ws.close()
+        except Exception:  # 對方已經斷了
+            pass
+    if getattr(ws, "mode", None) != "gevent":
+        return
+    wsgi_input = environ.get("wsgi.input")
+    if not hasattr(wsgi_input, "raw") and hasattr(wsgi_input, "rfile"):
+        wsgi_input = wsgi_input.rfile
+    raw_sock = getattr(getattr(wsgi_input, "raw", None), "_sock", None)
+    if raw_sock is None:
+        return
+    try:
+        raw_sock.shutdown(socket.SHUT_RDWR)
+    except OSError:  # 已經關了
+        pass
 
 
 def start_ws_broadcast():
