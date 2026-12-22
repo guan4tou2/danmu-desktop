@@ -20,9 +20,9 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@tailwindcss/cli": "4.3.2",
+    "@tailwindcss/cli": "4.3.5",
     "esbuild": "^0.28.2",
-    "tailwindcss": "4.3.2",
+    "tailwindcss": "4.3.5",
     "jest": "^30.5.1",
     "jest-environment-jsdom": "^30.5.1"
   },
