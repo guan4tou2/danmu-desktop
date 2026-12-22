@@ -486,10 +486,10 @@ def test_closing_handshake_ends_the_tcp_connection_promptly(ws_server_port):
     """
     from websockets.sync.client import connect
 
-    ws = connect(f"ws://127.0.0.1:{ws_server_port}/ws", close_timeout=5)
-    started = time.monotonic()
-    ws.close()
-    assert time.monotonic() - started < 2.0
+    with connect(f"ws://127.0.0.1:{ws_server_port}/ws", close_timeout=5) as ws:
+        started = time.monotonic()
+        ws.close()
+        assert time.monotonic() - started < 2.0
 
 
 def test_server_initiated_close_also_ends_the_tcp_connection(ws_server_port):
@@ -501,11 +501,11 @@ def test_server_initiated_close_also_ends_the_tcp_connection(ws_server_port):
 
     ws_auth_mod.set_state(require_token=True, token="right-token")
     try:
-        ws = connect(f"ws://127.0.0.1:{ws_server_port}/ws?token=wrong", close_timeout=5)
-        started = time.monotonic()
-        with pytest.raises(ConnectionClosed):
-            ws.recv(timeout=5)
-        ws.close()
-        assert time.monotonic() - started < 2.0
+        with connect(f"ws://127.0.0.1:{ws_server_port}/ws?token=wrong", close_timeout=5) as ws:
+            started = time.monotonic()
+            with pytest.raises(ConnectionClosed):
+                ws.recv(timeout=5)
+            ws.close()
+            assert time.monotonic() - started < 2.0
     finally:
         ws_auth_mod.set_state(require_token=False, token="")
