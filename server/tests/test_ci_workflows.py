@@ -236,24 +236,32 @@ def workflow_jobs(name):
     return yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
 
 
-def test_only_5151_uses_the_disclosed_signing_exception():
+# 公開揭露的簽章例外只限這些版本；每個版本都要有自己的發行說明標明風險。
+DISCLOSED_UNSIGNED_VERSIONS = ("5.15.1", "5.15.2")
+
+
+def test_only_disclosed_versions_use_the_signing_exception():
     jobs = workflow_jobs("build")
     steps = jobs["build"]["steps"]
+    listed = "contains(fromJSON('[" + ", ".join(f'"{v}"' for v in DISCLOSED_UNSIGNED_VERSIONS)
+    listed += "]'), inputs.version)"
     for platform, marker in (("Windows", "NotSigned"), ("macOS", "--mac --arm64")):
-        condition = f"runner.os == '{platform}' && inputs.version"
-        (special,) = [s for s in steps if s.get("if") == f"{condition} == '5.15.1'"]
-        (signed,) = [s for s in steps if s.get("if") == f"{condition} != '5.15.1'"]
+        condition = f"runner.os == '{platform}' && "
+        (special,) = [s for s in steps if s.get("if") == condition + listed]
+        (signed,) = [s for s in steps if s.get("if") == condition + "!" + listed]
         assert marker in special["run"]
         assert "env" not in special
         assert "electron-builder.release.cjs" in signed["run"]
         assert "CSC_LINK" in signed["env"]
     verify = next(s["run"] for s in steps if "codesign --verify" in s.get("run", ""))
-    assert 'if [[ "$APP_VERSION" == 5.15.1 ]]' in verify
+    disclosed = " || ".join(f'"$APP_VERSION" == {v}' for v in DISCLOSED_UNSIGNED_VERSIONS)
+    assert f"if [[ {disclosed} ]]" in verify
     assert "Signature=adhoc" in verify
     assert "xcrun stapler validate" in verify
     assert "spctl --assess" in verify
-    notes = (REPO_ROOT / ".github/release-notes-5.15.1.md").read_text(encoding="utf-8")
-    assert all(label in notes for label in ("未簽章", "ad-hoc", "未經 Apple 公證"))
+    for version in DISCLOSED_UNSIGNED_VERSIONS:
+        notes = (REPO_ROOT / f".github/release-notes-{version}.md").read_text(encoding="utf-8")
+        assert all(label in notes for label in ("未簽章", "ad-hoc", "未經 Apple 公證")), version
 
 
 def test_desktop_release_attests_and_verifies_all_files_before_upload():
@@ -271,7 +279,8 @@ def test_desktop_release_attests_and_verifies_all_files_before_upload():
     assert "for file in artifacts/*" in check
     assert 'gh attestation verify "$file" --repo "$GITHUB_REPOSITORY"' in check
     assert '--source-digest "$GITHUB_SHA" --source-ref refs/heads/main' in check
-    assert ".github/release-notes-5.15.1.md" in check
+    assert " | ".join(DISCLOSED_UNSIGNED_VERSIONS) + ")" in check
+    assert 'notes=".github/release-notes-$APP_VERSION.md"' in check
     assert publish.index("scripts/release_integrity.py") < publish.index("gh release edit")
 
 

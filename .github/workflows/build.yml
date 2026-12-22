@@ -58,18 +58,20 @@ jobs:
       - name: Package Linux
         if: runner.os == 'Linux'
         run: npx --no-install electron-builder --linux --publish never
-      - name: Package unsigned Windows portable executable for v5.15.1
-        if: runner.os == 'Windows' && inputs.version == '5.15.1'
+      # 公開揭露的簽章例外只限下面列出的版本（每個都要有自己的發行說明，
+      # 標明未簽章、未經 Apple 公證）；其他版本缺憑證就停止發布。
+      - name: Package unsigned Windows portable executable (disclosed exception)
+        if: runner.os == 'Windows' && contains(fromJSON('["5.15.1", "5.15.2"]'), inputs.version)
         shell: pwsh
         run: |
           npx --no-install electron-builder --win --x64 --publish never
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $file = "pack/Danmu-Desktop-$env:APP_VERSION-win-x64.exe"
           if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'NotSigned') {
-            throw 'Expected an unsigned Windows executable for v5.15.1'
+            throw "Expected an unsigned Windows executable for v$env:APP_VERSION"
           }
       - name: Sign and verify Windows portable executable
-        if: runner.os == 'Windows' && inputs.version != '5.15.1'
+        if: runner.os == 'Windows' && !contains(fromJSON('["5.15.1", "5.15.2"]'), inputs.version)
         shell: pwsh
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
@@ -83,11 +85,11 @@ jobs:
           if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
             throw 'Invalid or untimestamped Windows signature'
           }
-      - name: Package ad-hoc macOS ZIP for v5.15.1
-        if: runner.os == 'macOS' && inputs.version == '5.15.1'
+      - name: Package ad-hoc macOS ZIP (disclosed exception)
+        if: runner.os == 'macOS' && contains(fromJSON('["5.15.1", "5.15.2"]'), inputs.version)
         run: npx --no-install electron-builder --mac --arm64 --publish never
       - name: Sign and notarize macOS
-        if: runner.os == 'macOS' && inputs.version != '5.15.1'
+        if: runner.os == 'macOS' && !contains(fromJSON('["5.15.1", "5.15.2"]'), inputs.version)
         env:
           CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
@@ -104,7 +106,7 @@ jobs:
           ditto -x -k "pack/Danmu-Desktop-$APP_VERSION-mac-arm64.zip" "$dest"
           app="$dest/Danmu Desktop.app"
           codesign --verify --deep --strict "$app"
-          if [[ "$APP_VERSION" == 5.15.1 ]]; then
+          if [[ "$APP_VERSION" == 5.15.1 || "$APP_VERSION" == 5.15.2 ]]; then
             codesign -dv --verbose=4 "$app" 2>&1 | grep -Fx 'Signature=adhoc'
           else
             xcrun stapler validate "$app"
@@ -172,7 +174,9 @@ jobs:
             exit 1
           fi
           notes=.github/release-notes.md
-          if [[ "$APP_VERSION" == 5.15.1 ]]; then notes=.github/release-notes-5.15.1.md; fi
+          case "$APP_VERSION" in
+            5.15.1 | 5.15.2) notes=".github/release-notes-$APP_VERSION.md" ;;
+          esac
           gh release create "$tag" artifacts/* --draft --target "$GITHUB_SHA" \
             --title "Release $tag" --generate-notes --notes-file "$notes"
           gh release view "$tag" --json assets > "$RUNNER_TEMP/upload.json"
