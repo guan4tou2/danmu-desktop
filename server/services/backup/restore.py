@@ -84,6 +84,21 @@ def _restore_block_rules(data: bytes) -> None:
     rules.restore_rules_file(data)
 
 
+def _is_scheduler_file(target: Path) -> bool:
+    from ..scheduler import _state
+
+    return _same_file(target, Path(_state.path))
+
+
+def _restore_scheduler(data: bytes) -> None:
+    """Hand the scheduled jobs to the scheduler, which swaps the file and
+    re-arms the jobs under its own lock. A running job saves its whole live
+    list on every send, so a file written here would not survive."""
+    from ..scheduler import scheduler_service
+
+    scheduler_service.restore_file(data)
+
+
 # Archive areas whose files a running server has already read into memory:
 # runtime state (settings, rules, layers, widgets, …) and plugin code, both
 # the built-in and the uploaded directory. Effects are not listed: they are
@@ -342,6 +357,14 @@ def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
             out["skipped"].extend(dropped)
             out["merged"].extend(notes)
             out["applied"] += 1
+            continue
+        if _is_scheduler_file(target):
+            try:
+                _restore_scheduler(data)
+            except (ValueError, OSError) as exc:  # UnicodeDecodeError is a ValueError
+                out["errors"].append(f"restore {member}: {exc}")
+                continue
+            out["applied"] += 1  # live at once: the scheduler runs the restored jobs
             continue
         if _is_block_rules_file(target):
             try:

@@ -676,8 +676,13 @@
     // 觀眾自己選過語言（viewer.lang.override）就用它，沒選過才跟瀏覽器語言。
     // 之前這裡一律清掉 danmu-server-lang，init() 於是非同步補載瀏覽器語言，
     // 把觀眾剛選的語言蓋回去。
+    // 管理者強制語言時不讀觀眾的選擇：否則 init() 會非同步補載那個語言，
+    // 載完再切過去，蓋掉強制的語言。
     try {
-      var viewerLang = localStorage.getItem("viewer.lang.override");
+      var forcedMode = (document.body && document.body.dataset.viewerLangMode) || "auto";
+      var viewerLang = forcedMode === "auto"
+        ? localStorage.getItem("viewer.lang.override")
+        : forcedMode.replace(/^force-/, "");
       if (viewerLang) localStorage.setItem("danmu-server-lang", viewerLang);
       else localStorage.removeItem("danmu-server-lang");
     } catch (_) {}

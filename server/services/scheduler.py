@@ -10,7 +10,9 @@ never touches the file — the test fixtures and factory reset call it, and a
 factory reset removes the file itself.
 """
 
+import json
 import logging
+import math
 import threading
 import time
 import uuid
@@ -56,11 +58,18 @@ def _normalize(raw: Any) -> Dict[str, Any]:
             row["repeat_count"] = int(job["repeat_count"])
             row["remaining"] = int(job["remaining"])
             row["current_index"] = int(job.get("current_index") or 0) % len(messages)
+            if row["next_run_at"] is not None:
+                row["next_run_at"] = float(row["next_run_at"])
+                if not math.isfinite(row["next_run_at"]):
+                    continue
             jobs.append(row)
         except (KeyError, TypeError, ValueError):
             continue
     return {"jobs": jobs}
 
+
+# 重啟後補送錯過的那一次之前等多久（秒）。
+CATCH_UP_DELAY_SEC = 10.0
 
 _state = JsonState("scheduler_jobs.json", default=lambda: {"jobs": []}, normalize=_normalize)
 
@@ -205,23 +214,69 @@ class SchedulerService:
         """
         if app is not None:
             self._app = app
-        loaded = 0
-        now = time.time()
         with self._lock:
-            for row in _state.get()["jobs"]:
-                job_id = row["id"]
-                if job_id in self._jobs and self._jobs[job_id]["state"] != "cancelled":
-                    continue
-                job = dict(row)
-                self._jobs[job_id] = job
-                loaded += 1
-                if job["state"] == "active":
-                    delay = max(0.0, float(job.get("next_run_at") or now) - now)
-                    job["next_run_at"] = now + delay
-                    self._arm(job_id, delay)
+            loaded = self._load_saved_locked()
         if loaded:
             logger.info("Scheduler restored %d job(s) from disk", loaded)
         return loaded
+
+    def _load_saved_locked(self) -> int:
+        loaded = 0
+        now = time.time()
+        for row in _state.get()["jobs"]:
+            job_id = row["id"]
+            if job_id in self._jobs and self._jobs[job_id]["state"] != "cancelled":
+                continue
+            job = dict(row)
+            self._jobs[job_id] = job
+            loaded += 1
+            if job["state"] == "active":
+                due = float(job.get("next_run_at") or now)
+                # 錯過的那一次延後一點再送：重啟後投影端要幾秒才連回來。
+                # 仍是盡力而為——那時還沒有投影端連上，訊息就沒人收到。
+                delay = max(0.0, due - now) if due > now else CATCH_UP_DELAY_SEC
+                job["next_run_at"] = now + delay
+                self._arm(job_id, delay)
+        return loaded
+
+    def restore_file(self, data: bytes) -> int:
+        """Replace the saved jobs with a backup's file and run those instead.
+
+        Backup restore hands the file here instead of writing it: a running
+        job saves the whole live list on every send, so a file written behind
+        the scheduler's back would be overwritten before the next restart.
+        Content is checked first (ValueError); if the write fails (OSError)
+        the current jobs keep running.
+        """
+        parsed = json.loads(data.decode("utf-8"))
+        _normalize(parsed)  # refuse bad content before stopping anything
+        with self._lock:
+            for job_id in list(self._timers):
+                self._cancel_timer(job_id)
+            previous = self._jobs
+            self._jobs = {}
+            try:
+                _state.replace(lambda: parsed)
+            except OSError:
+                self._jobs = previous
+                for job_id, job in previous.items():
+                    if job["state"] == "active":
+                        self._arm(
+                            job_id, max(0.0, float(job.get("next_run_at") or 0) - time.time())
+                        )
+                raise
+            loaded = self._load_saved_locked()
+        logger.info("Scheduler loaded %d job(s) from a restored backup", loaded)
+        return loaded
+
+    def stop_for_reset(self) -> None:
+        """Factory reset: stop every timer and forget the jobs before the
+        runtime files are deleted, so no send can write the file back."""
+        with self._lock:
+            for job_id in list(self._timers):
+                self._cancel_timer(job_id)
+            self._jobs.clear()
+            _state.reload()
 
     def reset_for_tests(self, path=None) -> None:
         self.shutdown()

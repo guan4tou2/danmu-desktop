@@ -1,5 +1,6 @@
 """Scheduler service tests."""
 
+import json
 from unittest.mock import patch
 
 import pytest
@@ -203,7 +204,8 @@ def test_create_negative_start_delay_raises(svc):
 @patch("server.services.scheduler.SchedulerService._send_message")
 def test_jobs_survive_restart(mock_send, svc):
     """之前排程只存在記憶體，伺服器重啟就全部消失，畫面也沒有提示。"""
-    active_id = svc.create(SAMPLE_MESSAGES, interval_sec=60, repeat_count=5)
+    # start_delay 讓計時器在斷言前不會觸發（否則 remaining 可能先被扣一次）
+    active_id = svc.create(SAMPLE_MESSAGES, interval_sec=60, repeat_count=5, start_delay=60)
     paused_id = svc.create(SAMPLE_MESSAGES, interval_sec=60)
     cancelled_id = svc.create(SAMPLE_MESSAGES, interval_sec=60)
     svc.pause(paused_id)
@@ -226,9 +228,12 @@ def test_jobs_survive_restart(mock_send, svc):
 
 
 @patch("server.services.scheduler.SchedulerService._send_message")
-def test_restored_overdue_job_sends_once_then_keeps_interval(mock_send, svc):
+def test_restored_overdue_job_sends_once_then_keeps_interval(mock_send, svc, monkeypatch):
     import time as _t
 
+    from server.services import scheduler as sched_mod
+
+    monkeypatch.setattr(sched_mod, "CATCH_UP_DELAY_SEC", 0.0)
     job_id = svc.create([{"text": "a"}], interval_sec=0.05, repeat_count=2, start_delay=30)
     svc.shutdown()
     # 停機期間錯過了下一次發送時間
@@ -276,3 +281,90 @@ def test_unreadable_rows_are_dropped_not_fatal(tmp_path):
     )
     assert [j["id"] for j in out["jobs"]] == ["ok"]
     assert out["jobs"][0]["current_index"] == 0
+
+
+@patch("server.services.scheduler.SchedulerService._send_message")
+def test_overdue_catch_up_waits_for_displays_to_reconnect(mock_send, svc, monkeypatch):
+    """重啟後投影端要幾秒才連回來；錯過的那一次立刻送就沒人收得到。"""
+    import time as _t
+
+    from server.services import scheduler as mod
+
+    monkeypatch.setattr(mod, "CATCH_UP_DELAY_SEC", 0.4)
+    svc.create([{"text": "a"}], interval_sec=60, repeat_count=3, start_delay=30)
+    svc.shutdown()
+    saved = mod._state.get()
+    saved["jobs"][0]["next_run_at"] = _t.time() - 600
+    mod._state.update(saved)
+
+    fresh = SchedulerService(max_jobs=20)
+    try:
+        fresh.restore()
+        _t.sleep(0.15)
+        assert mock_send.call_count == 0
+        deadline = _t.time() + 2
+        while mock_send.call_count < 1 and _t.time() < deadline:
+            _t.sleep(0.01)
+        assert mock_send.call_count == 1
+    finally:
+        fresh.shutdown()
+
+
+def test_malformed_next_run_at_drops_the_row_not_startup():
+    """一列壞掉的時間戳以前會讓 restore() 丟 ValueError，伺服器開不起來。"""
+    from server.services.scheduler import _normalize
+
+    base = {"messages": [{"text": "a"}], "interval_sec": 5, "repeat_count": 1, "remaining": 1}
+    out = _normalize(
+        {
+            "jobs": [
+                {**base, "id": "bad", "state": "active", "next_run_at": "invalid"},
+                {**base, "id": "inf", "state": "active", "next_run_at": "inf"},
+                {**base, "id": "ok", "state": "active", "next_run_at": 123.5},
+                {**base, "id": "none", "state": "paused", "next_run_at": None},
+            ]
+        }
+    )
+    assert [j["id"] for j in out["jobs"]] == ["ok", "none"]
+
+
+def _job_row(job_id, state="active"):
+    import time as _t
+
+    return {
+        "id": job_id,
+        "messages": [{"text": job_id}],
+        "interval_sec": 60.0,
+        "repeat_count": -1,
+        "remaining": -1,
+        "current_index": 0,
+        "state": state,
+        "created_at": _t.time(),
+        "next_run_at": _t.time() + 600,
+    }
+
+
+@patch("server.services.scheduler.SchedulerService._send_message")
+def test_restore_file_replaces_the_running_jobs(mock_send, svc):
+    """備份還原直接寫檔的話，正在跑的排程下一次送出就把舊清單寫回去。"""
+    from server.services import scheduler as mod
+
+    old_id = svc.create(SAMPLE_MESSAGES, interval_sec=60, start_delay=600)
+    data = json.dumps({"jobs": [_job_row("restored")]}).encode()
+
+    assert svc.restore_file(data) == 1
+    assert [j["id"] for j in svc.list_jobs()] == ["restored"]
+    assert svc.pause(old_id) is False  # 舊工作已不在，不能再把它寫回檔案
+    svc.pause("restored")
+    assert [j["id"] for j in mod._state.get()["jobs"]] == ["restored"]
+
+
+def test_restore_file_refuses_bad_content_and_keeps_jobs(svc):
+    from server.services import scheduler as mod
+
+    job_id = svc.create(SAMPLE_MESSAGES, interval_sec=60, start_delay=600)
+    for bad in (b"not json", b"[]", b"\xff"):
+        with pytest.raises(ValueError):
+            svc.restore_file(bad)
+    assert [j["id"] for j in svc.list_jobs()] == [job_id]
+    assert [j["id"] for j in mod._state.get()["jobs"]] == [job_id]

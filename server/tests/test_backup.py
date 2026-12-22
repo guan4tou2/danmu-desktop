@@ -471,6 +471,32 @@ def test_factory_reset_service_removes_only_runtime_state_files(tmp_path, monkey
     assert (runtime / ".gitignore").exists()
 
 
+def test_factory_reset_stops_the_scheduler_before_deleting_files(tmp_path, monkeypatch):
+    """排程還在跑時先刪檔，下一次送出就把清單寫回來，重啟後又冒出來。"""
+    from server.services.scheduler import scheduler_service
+
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    monkeypatch.setattr(factory_reset_svc, "_RUNTIME_DIR", runtime)
+    scheduler_service.reset_for_tests(runtime / "scheduler_jobs.json")
+    scheduler_service.create([{"text": "a"}], interval_sec=60, start_delay=600)
+    assert (runtime / "scheduler_jobs.json").exists()
+
+    seen = {}
+    real_remove = factory_reset_svc._remove_runtime_state_files
+
+    def remove_and_record():
+        seen["timers"] = len(scheduler_service._timers)
+        seen["jobs"] = len(scheduler_service.list_jobs())
+        return real_remove()
+
+    monkeypatch.setattr(factory_reset_svc, "_remove_runtime_state_files", remove_and_record)
+    factory_reset_svc.reset_runtime_state(confirm="reset")
+
+    assert seen == {"timers": 0, "jobs": 0}
+    assert not (runtime / "scheduler_jobs.json").exists()
+
+
 def test_factory_reset_endpoint_requires_reset_confirmation(client):
     token = csrf_token(client)
     resp = client.post(
