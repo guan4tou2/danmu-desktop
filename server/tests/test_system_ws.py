@@ -110,9 +110,10 @@ def test_enqueued_message_forwarded_to_ws_client(ws_server_port):
     from websockets.sync.client import connect
 
     with connect(f"ws://127.0.0.1:{ws_server_port}/ws") as ws:
-        # 等待伺服器準備好（連上時的 display_layer 補推之後，第一個 ping）
+        # 等伺服器登記好這條連線：display_layer 補推在登記之後才送，收到它就
+        # 代表 outbox 已就位（不必等 5 秒一次的 ping）。
         ws.socket.settimeout(2.0)
-        _recv_until(ws, "ping")
+        _recv_until(ws, "display_layer")
 
         payload = {"type": "danmu", "text": "system test message"}
         ws_queue.enqueue_message(payload)
@@ -129,7 +130,7 @@ def test_multiple_messages_all_delivered(ws_server_port):
 
     with connect(f"ws://127.0.0.1:{ws_server_port}/ws") as ws:
         ws.socket.settimeout(2.0)
-        _recv_until(ws, "ping")  # 先吃掉連上時的 display_layer 補推與初始 ping
+        _recv_until(ws, "display_layer")  # 先吃掉連上時的補推
 
         payloads = [{"seq": i, "type": "danmu"} for i in range(3)]
         for p in payloads:
@@ -159,7 +160,7 @@ def test_heartbeat_gets_ack(ws_server_port):
 
     with connect(f"ws://127.0.0.1:{ws_server_port}/ws") as ws:
         ws.socket.settimeout(2.0)
-        _recv_until(ws, "ping")  # 先吃掉連上時的 display_layer 補推與初始 ping
+        _recv_until(ws, "display_layer")  # 先吃掉連上時的補推
 
         ts = "2026-01-01T00:00:00Z"
         ws.send(json.dumps({"type": "heartbeat", "timestamp": ts}))
@@ -340,7 +341,8 @@ def test_flask_ws_accepts_correct_token(ws_server_port):
     try:
         with connect(f"ws://127.0.0.1:{ws_server_port}/ws?token=real-secret") as ws:
             ws.socket.settimeout(3.0)
-            assert _recv_until(ws, "ping")
+            # display_layer 補推只在通過驗證、登記完成後才送。
+            assert _recv_until(ws, "display_layer")
     finally:
         ws_auth.set_state(require_token=False, token="")
 
@@ -473,3 +475,37 @@ def test_token_auth_accepts_correct_token_real_connection(token_ws_port):
         raw = ws.recv()
         data = json.loads(raw)
         assert data.get("type") == "ping"
+
+
+def test_closing_handshake_ends_the_tcp_connection_promptly(ws_server_port):
+    """關閉訊框交換完，伺服器要把 TCP 連線關掉。
+
+    gevent 模式下 simple_websocket 用的是 dup() 出來的 socket，pywsgi 手上
+    那一份把連線當 keep-alive 留著，用戶端只能等自己的 close_timeout（預設
+    10 秒）才斷線——每個投影端斷線都白白掛 10 秒，系統測試也因此一個 10 秒。
+    """
+    from websockets.sync.client import connect
+
+    ws = connect(f"ws://127.0.0.1:{ws_server_port}/ws", close_timeout=5)
+    started = time.monotonic()
+    ws.close()
+    assert time.monotonic() - started < 2.0
+
+
+def test_server_initiated_close_also_ends_the_tcp_connection(ws_server_port):
+    """伺服器拒絕連線（1008）之後同樣要立刻斷線，用戶端不必等逾時。"""
+    from websockets.exceptions import ConnectionClosed
+    from websockets.sync.client import connect
+
+    from server.services import ws_auth as ws_auth_mod
+
+    ws_auth_mod.set_state(require_token=True, token="right-token")
+    try:
+        ws = connect(f"ws://127.0.0.1:{ws_server_port}/ws?token=wrong", close_timeout=5)
+        started = time.monotonic()
+        with pytest.raises(ConnectionClosed):
+            ws.recv(timeout=5)
+        ws.close()
+        assert time.monotonic() - started < 2.0
+    finally:
+        ws_auth_mod.set_state(require_token=False, token="")

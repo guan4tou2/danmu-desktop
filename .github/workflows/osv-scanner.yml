@@ -18,7 +18,9 @@ on:
   merge_group:
     branches: [ "main" ]
   schedule:
-    - cron: '23 22 * * 4'
+    # 每天掃：新公布的公告只有 push／排程掃描看得到（PR 掃描只比對這次
+    # 改動新增的漏洞），每週一次會拖到發行當下才發現。
+    - cron: '23 22 * * *'
   workflow_call:
 
 permissions:

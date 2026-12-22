@@ -273,3 +273,16 @@ def test_desktop_release_attests_and_verifies_all_files_before_upload():
     assert '--source-digest "$GITHUB_SHA" --source-ref refs/heads/main' in check
     assert ".github/release-notes-5.15.1.md" in check
     assert publish.index("scripts/release_integrity.py") < publish.index("gh release edit")
+
+
+def test_browser_tests_run_in_their_own_job_and_still_gate_releases():
+    """瀏覽器模組拆到 browser-test 工作平行跑（2026-12-22，CI 時間減半）。
+    拆開後兩件事不能漏：主測試工作不重跑它們，而且兩個發行工作仍要等它通過。"""
+    jobs = workflow_jobs("test")
+    main_run = "\n".join(step.get("run", "") for step in jobs["test"]["steps"])
+    browser_run = "\n".join(step.get("run", "") for step in jobs["browser-test"]["steps"])
+    assert "--ignore=tests/test_browser_isolated.py" in main_run
+    assert "tests/test_browser_isolated.py" in browser_run
+    assert "playwright install" in browser_run
+    for release in ("desktop-release", "server-release"):
+        assert "browser-test" in jobs[release]["needs"], release
