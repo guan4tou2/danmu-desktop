@@ -120,13 +120,12 @@ def admin_page(logged_context, live_url):
 # Post-retrofit（2026-04-22）admin 面板改為 hash-based 路由，sections 依 route
 # 切換 display:none/""；不再是 <details> 展開/摺疊。
 SECTION_TO_ROUTE = {
-    "sec-live-feed": "messages",
+    "sec-live-feed": "live",
     # sec-history 於 2026-09-07 隨「重播」分頁一起退場（設計稿 08 · H1）。
     "sec-polls": "polls",
     "sec-widgets": "widgets",
     # Phase A IA (2026-05-06): viewer/display defaults are now reached
-    # through the canonical viewer route. Legacy #/viewer-config still works
-    # via router aliases, but tests should exercise the visible sidebar home.
+    # through the canonical viewer route (legacy hashes no longer redirect).
     # 2026-11-14 彈幕樣式合一：值與「觀眾可改」開關回到同一列，整張表在
     # 彈幕樣式頁（#/viewer）。顯示層頁只剩大螢幕排版的收合區。
     "sec-color": "viewer",
@@ -136,7 +135,7 @@ SECTION_TO_ROUTE = {
     "sec-fontfamily": "viewer",
     "sec-layout": "viewer",
     "sec-viewer-theme": "viewer",
-    "sec-themes": "themes",
+    "sec-themes": "viewer/themes",
     # v5: emojis / stickers / sounds bundled into the "assets" route.
     "sec-emojis": "assets",
     "sec-stickers": "assets",
@@ -147,14 +146,14 @@ SECTION_TO_ROUTE = {
     "sec-blacklist": "moderation/blacklist",
     "sec-effects": "effects",
     "sec-effects-mgmt": "effects",
-    "sec-plugins": "plugins",
-    "sec-fonts": "fonts",
+    "sec-plugins": "system/plugins",
+    "sec-fonts": "assets/fonts",
     "sec-system-overview": "system",
     # v5.2 Group D-3 R6 (2026-04-28): sec-security / sec-ws-auth legacy
     # cards removed; admin-security-v2-page (sec2-pw-*) owns this route.
-    "sec-scheduler": "scheduler",
-    "sec-webhooks": "webhooks",
-    "sec-fingerprints": "fingerprints",
+    "sec-scheduler": "system/scheduler",
+    "sec-webhooks": "system/webhooks",
+    "sec-fingerprints": "moderation/bans",
 }
 
 
@@ -798,7 +797,7 @@ def _dialog_recorder(page):
 
 
 def _open_backup_page(page):
-    page.evaluate('() => { window.location.hash = "#/backup"; }')
+    page.evaluate('() => { window.location.hash = "#/system/backup"; }')
     page.wait_for_selector("#bk2-clear-history", state="visible", timeout=8000)
 
 
@@ -826,7 +825,7 @@ def test_firetoken_page_finishes_loading_token_state(admin_page):
     with admin_page.expect_response(
         lambda r: r.url.endswith("/admin/integrations/fire-token")
     ) as response:
-        admin_page.evaluate('location.hash = "#/firetoken"')
+        admin_page.evaluate('location.hash = "#/system/firetoken"')
     assert response.value.ok
     status = admin_page.locator("[data-ft-status]")
     expect(status).not_to_have_text("載入中")
@@ -958,7 +957,7 @@ def test_revoke_fire_token_shows_hud_panel_and_cancel_sends_nothing(admin_page, 
     # 這裡一定要用 reload()：goto() 到只有 hash 不同的網址並不會重新載入頁面，
     # init() 不會再跑，看起來像修好了其實沒有。本機因為 runtime/fire_token.json
     # 留著，第一次載入就抓到 has_token，反而掩蓋這個差別；CI 的乾淨環境會炸。
-    admin_page.evaluate('() => { window.location.hash = "#/extensions"; }')
+    admin_page.evaluate('() => { window.location.hash = "#/system/integrations"; }')
     admin_page.reload()
     revoke = admin_page.locator('[data-fire-token-action="revoke"]')
     revoke.wait_for(state="visible", timeout=8000)

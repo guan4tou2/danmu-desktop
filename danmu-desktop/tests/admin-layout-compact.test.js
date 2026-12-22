@@ -23,16 +23,13 @@ test("admin panel uses design-v2 dash grid + Phase A IA sections", () => {
   expect(adminSrc).toContain('data-route="live"');
   // 2026-05-19 v5 IA: `display` sidebar item retired. Its content
   // (overlay / viewer defaults) was already absorbed by viewer's
-  // 4-tab layout. Legacy `#/display` bookmarks alias-redirect to
-  // `#/viewer/defaults` via _bareLegacyRedirects.
+  // 4-tab layout. 2026-12-22：舊網址的轉址表整個移除。
   expect(adminSrc).not.toContain('data-route="display"');
-  expect(adminSrc).toMatch(/display:\s*\{\s*nav:\s*"viewer",\s*tab:\s*"defaults"/);
+  expect(adminSrc).not.toMatch(/_bareLegacyRedirects\s*=|_routeAliases\s*=|SYSTEM_LEGACY_LEAF_HOMES\s*=/);
   expect(adminSrc).toContain('data-route="viewer"');
   expect(adminSrc).not.toContain('data-route="dashboard"');
-  // 2026-07-28 v7 IA: messages retired (same sec-live-feed as the console);
-  // #/messages bare-redirects to live.
+  // 2026-07-28 v7 IA: messages retired (same sec-live-feed as the console).
   expect(adminSrc).not.toContain('data-route="messages"');
-  expect(adminSrc).toMatch(/messages:\s*"live"/);
   // 2026-08-19 v8 IA（設計稿 03）曾把 system 降級進「擴充」，結果「系統」群組
   // 底下沒有任何系統頁，系統總覽／WCAG／關於／Fire Token 只剩 ⌘K 與直鏈可達。
   // 2026-10-29 補回側欄一列（它同時是那四個分頁的家）——這裡釘住它不能再消失。
@@ -48,16 +45,11 @@ test("admin panel uses design-v2 dash grid + Phase A IA sections", () => {
   expect(adminSrc).not.toContain('data-route="backup"');
   expect(adminSrc).not.toContain('data-route="integrations"');
   expect(adminSrc).toContain('data-route="overlay"');
-  // Secondary surfaces remain reachable through tabs / aliases.
+  // Secondary surfaces remain reachable through tabs.
   expect(adminSrc).toContain('data-route="moderation"');
-  // Alias entries route legacy hashes to the new IA.
-  // 2026-05-18 v5: ratelimit promoted to first-class slug (no longer alias).
-  expect(adminSrc).toMatch(/"viewer-config":\s*\{\s*nav:\s*"viewer"/);
-  expect(adminSrc).toMatch(/dashboard:\s*"live"/);
-  // 原本釘 `security: { title: "安全"`，2026-10-29 之後命中的其實只剩一行被
-  // 註解掉的舊 ADMIN_ROUTES 條目（那行在 2026-11-14 清掉）。改釘實際的行為：
-  // #/security 轉到系統頁的安全分頁。
-  expect(adminSrc).toMatch(/security:\s*\{\s*nav:\s*"system",\s*tab:\s*"security"/);
+  // 2026-12-22：dashboard 不再是路由（控制台只有 #/live），安全只是系統頁的分頁。
+  expect(adminSrc).not.toMatch(/\bdashboard:\s*\{/);
+  expect(adminSrc).not.toMatch(/\bsecurity:\s*\{\s*title:/);
   // 2026-11-14 封鎖規則合一：sec-blacklist 改由 admin-filters.js 注入（整份清單一個區塊）。
   expect(adminSrc).not.toContain('id="sec-blacklist"');
   expect(fs.readFileSync(path.join(staticDir, "admin-filters.js"), "utf8")).toContain('id="sec-blacklist"');
@@ -259,11 +251,10 @@ test("Viewer entry points use the canonical viewer route instead of legacy viewe
   expect(tabsSrc).not.toContain('sec-fontfamily');
   expect(tabsSrc).not.toContain('sec-layout');
 
-  // v7 S4 (2026-07-28): appearance 殭屍 shell 移除，改為純別名 → themes。
-  // 2026-11-14：主題併進彈幕樣式頁，兩者都落在 viewer 的主題區塊。
-  expect(adminSrc).toMatch(/appearance:\s*\{\s*nav:\s*"viewer",\s*tab:\s*"themes"\s*\}/);
-  expect(adminSrc).toMatch(/themes:\s*\{\s*nav:\s*"viewer",\s*tab:\s*"themes"\s*\}/);
-  expect(adminSrc).not.toMatch(/appearance:\s*\{\s*title:/);
+  // 2026-11-14：主題併進彈幕樣式頁（#/viewer/themes）。2026-12-22 舊網址
+  // （#/appearance、#/themes）不再轉址，也不能回來當獨立路由。
+  expect(adminSrc).not.toMatch(/appearance:\s*\{/);
+  expect(adminSrc).not.toMatch(/\bthemes:\s*\{\s*(nav|title):/);
 });
 
 test("admin shell cleanup does not reach into replay-controls private timers", () => {
@@ -469,7 +460,7 @@ test("admin Security actions compose shared admin-ui controls instead of page-lo
   expect(securitySrc).toContain('id="sec2-wsa-save" class="admin-ui-action is-primary"');
   expect(securitySrc).toContain('id="sec2-ip-save" class="admin-ui-action is-primary"');
   expect(securitySrc).toContain('id="sec2-cors-save" class="admin-ui-action is-primary"');
-  expect(securitySrc).toContain('href="#/audit" class="admin-ui-action"');
+  expect(securitySrc).toContain('href="#/history/audit" class="admin-ui-action"');
   // 2026-08-19 設計稿 03/07：破壞性動作用淡底紅字（.admin-ui-danger-btn），
   // 不再用實心紅，也不再帶 page-local 的 admin-sec-danger。
   expect(securitySrc).toContain('class="admin-ui-danger-btn" data-sec-danger="revoke-tokens"');
@@ -1275,9 +1266,9 @@ test("admin Scheduler toolbar and actions compose shared controls", () => {
   const cssSrc = fs.readFileSync(path.join(staticDir, "css", "style.css"), "utf8");
 
   expect(schedulerSrc).toContain('class="admin-ui-toolbar admin-sch-toolbar"');
-  expect(schedulerSrc).toContain('class="admin-ui-chip-group admin-sch-view-toggle"');
-  expect(schedulerSrc).toContain('class="admin-ui-chip admin-sch-view-btn is-active"');
-  expect(schedulerSrc).toContain('class="admin-ui-chip admin-sch-view-btn"');
+  // 2026-12-22「7 天行事曆」退場，只剩時間軸，檢視切換鈕一併移除。
+  expect(schedulerSrc).not.toContain("admin-sch-view-toggle");
+  expect(schedulerSrc).not.toContain("data-sch-calendar");
   expect(schedulerSrc).toContain('class="admin-ui-action admin-sch-add-msg"');
   expect(schedulerSrc).toContain('class="admin-ui-action is-primary admin-sch-create-btn"');
   expect(schedulerSrc).not.toContain('style="margin-top:8px;cursor:pointer"');

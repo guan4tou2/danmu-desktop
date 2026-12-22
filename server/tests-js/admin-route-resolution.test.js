@@ -1,8 +1,7 @@
 const loadScript = require("./helpers/load-script");
 
-// 2026-11-14 側欄收斂：安全／備份與還原／擴充併進「系統」。每一條舊網址都要
-// 落在系統頁對應的分頁（擴充底下的四塊還要指出要展開哪一個收合區塊）。
-// AdminRouter.resolve 跟 hashchange handler 走同一條解析路徑。
+// 正式網址解析成哪個路由／分頁／收合區塊；舊網址（2026-12-22 轉址表移除）
+// 一律落到控制台。AdminRouter.resolve 跟 hashchange handler 走同一條解析路徑。
 describe("admin hash routes", () => {
   beforeAll(() => {
     window.fetch = jest.fn(() => new Promise(() => {}));
@@ -25,22 +24,7 @@ describe("admin hash routes", () => {
 
   test.each([
     // 這一批併進系統頁的三個側欄列
-    ["#/security", "system", "security", null],
-    ["#/backup", "system", "backup", null],
-    ["#/integrations", "system", "integrations", null],
-    ["#/extensions", "system", "integrations", null],
-    ["#/firetoken", "system", "firetoken", null],
     // 擴充原本的四個分段 → 擴充分頁裡的收合區塊
-    ["#/integrations/webhooks", "system", "integrations", "sec-webhooks"],
-    ["#/integrations/plugins", "system", "integrations", "sec-plugins"],
-    ["#/integrations/api-tokens", "system", "integrations", "sec-api-tokens-overview"],
-    ["#/integrations/scheduler", "system", "integrations", "sec-scheduler"],
-    ["#/webhooks", "system", "integrations", "sec-webhooks"],
-    ["#/plugins", "system", "integrations", "sec-plugins"],
-    ["#/api-tokens", "system", "integrations", "sec-api-tokens-overview"],
-    ["#/scheduler", "system", "integrations", "sec-scheduler"],
-    ["#/automation", "system", "integrations", "sec-scheduler"],
-    ["#/automation/webhooks", "system", "integrations", "sec-webhooks"],
     // 新的正式網址
     ["#/system", "system", "overview", null],
     ["#/system/overview", "system", "overview", null],
@@ -54,46 +38,66 @@ describe("admin hash routes", () => {
     ["#/system/firetoken", "system", "firetoken", null],
     ["#/system/wcag", "system", "wcag", null],
     ["#/system/about", "system", "about", null],
-    // 舊系統手風琴的葉節點（SYSTEM_LEGACY_LEAF_HOMES）
+    // 系統頁不認得的分頁落在預設分頁（舊手風琴的葉節點已沒有轉址）
     ["#/system/system", "system", "overview", null],
-    ["#/mobile", "system", "overview", null],
-    ["#/system/sessions", "history", "sessions", null],
-    ["#/system/audit", "history", "audit", null],
-    ["#/system/audience", "history", "audience", null],
-    ["#/system/search", "history", "search", null],
+    ["#/system/sessions", "system", "overview", null],
+    ["#/system/audit", "system", "overview", null],
+    ["#/system/audience", "system", "overview", null],
+    ["#/system/search", "system", "overview", null],
     // 封鎖規則合一：黑名單、過濾規則的舊網址都落在同一份清單
     ["#/moderation", "moderation", "blacklist", null],
     ["#/moderation/blacklist", "moderation", "blacklist", null],
     ["#/moderation/filters", "moderation", "blacklist", null],
-    ["#/blacklist", "moderation", "blacklist", null],
-    ["#/filters", "moderation", "blacklist", null],
-    // 其他頁的轉址表沒有被這批動到
-    ["#/dashboard", "live", null, null],
-    ["#/messages", "live", null, null],
-    ["#/ratelimit", "moderation", "ratelimit", null],
-    ["#/fingerprints", "moderation", "bans", null],
-    ["#/modqueue", "moderation", "queue", null],
-    ["#/audit", "history", "audit", null],
-    ["#/fonts", "assets", "fonts", null],
-    ["#/broadcast", "overlay", null, null],
     // 2026-11-14 彈幕樣式合一：顯示層的外觀、主題頁、觀眾頁三處併成 #/viewer。
     // 舊網址都落在這一頁，第二段指出要捲到（並展開）哪一塊。
     ["#/viewer", "viewer", null, null],
-    ["#/viewer-config", "viewer", null, null],
-    ["#/display", "viewer", null, "sec-viewer-config-defaults"],
-    ["#/themes", "viewer", null, "sec-themes"],
-    ["#/appearance", "viewer", null, "sec-themes"],
-    ["#/appearance/themes", "viewer", null, "sec-themes"],
     ["#/viewer/themes", "viewer", null, "sec-themes"],
     ["#/viewer/defaults", "viewer", null, "sec-viewer-config-defaults"],
     ["#/viewer/fields", "viewer", null, "sec-viewer-config-defaults"],
     ["#/viewer/page", "viewer", null, "sec-viewer-theme"],
     ["#/viewer/limits", "viewer", null, "sec-viewer-config-limits"],
-    ["#/viewer-config/limits", "viewer", null, "sec-viewer-config-limits"],
     ["#/viewer/unknown", "viewer", null, null],
     ["#/overlay", "overlay", null, null],
   ])("%s → %s / %s / %s", (hash, route, tab, fold) => {
     expect(resolve(hash)).toEqual([route, tab, fold]);
+  });
+
+  // 2026-12-22 舊網址的轉址表移除：不認得的第一段一律落到控制台。
+  test.each([
+    "#/security",
+    "#/backup",
+    "#/integrations",
+    "#/extensions",
+    "#/firetoken",
+    "#/integrations/webhooks",
+    "#/integrations/plugins",
+    "#/integrations/api-tokens",
+    "#/integrations/scheduler",
+    "#/webhooks",
+    "#/plugins",
+    "#/api-tokens",
+    "#/scheduler",
+    "#/automation",
+    "#/automation/webhooks",
+    "#/mobile",
+    "#/blacklist",
+    "#/filters",
+    "#/dashboard",
+    "#/messages",
+    "#/ratelimit",
+    "#/fingerprints",
+    "#/modqueue",
+    "#/audit",
+    "#/fonts",
+    "#/broadcast",
+    "#/viewer-config",
+    "#/display",
+    "#/themes",
+    "#/appearance",
+    "#/appearance/themes",
+    "#/viewer-config/limits",
+  ])("old bookmark %s lands on the console", (hash) => {
+    expect(resolve(hash)).toEqual(["live", null, null]);
   });
 
   test("the merged style page owns every old style section, in page order", () => {
@@ -107,7 +111,7 @@ describe("admin hash routes", () => {
 
   test("the remembered tab never overrides an explicit fold link", () => {
     window.AdminRouter.tabMemory.set("system", "about");
-    expect(resolve("#/webhooks")).toEqual(["system", "integrations", "sec-webhooks"]);
+    expect(resolve("#/system/webhooks")).toEqual(["system", "integrations", "sec-webhooks"]);
     expect(resolve("#/system")).toEqual(["system", "about", null]);
   });
 });

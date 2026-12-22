@@ -84,10 +84,18 @@ test("in-page navigation to #/session-detail?id=abc keeps the query and the deta
 });
 
 test("an ordinary route keeps its query while the path is normalized", async () => {
-  boot("#/display?x=1&y=two");
+  boot("#/system?x=1&y=two");
   await settle(); await settle();
-  expect(document.querySelector(".admin-dash-grid").dataset.activeRoute).toBe("viewer");
-  expect(window.location.hash).toBe("#/viewer/defaults?x=1&y=two");
+  expect(document.querySelector(".admin-dash-grid").dataset.activeRoute).toBe("system");
+  expect(window.location.hash).toBe("#/system/overview?x=1&y=two");
+});
+
+// 2026-12-22 轉址表移除：舊書籤落到控制台，網址列改寫成 #/live，不留舊網址。
+test("an old bookmark is rewritten to the console", async () => {
+  boot("#/themes");
+  await settle(); await settle();
+  expect(document.querySelector(".admin-dash-grid").dataset.activeRoute).toBe("live");
+  expect(window.location.hash).toBe("#/live");
 });
 
 test("a tabbed route keeps its query", async () => {
@@ -97,7 +105,7 @@ test("a tabbed route keeps its query", async () => {
 });
 
 test("section anchors added for the style page are unchanged", async () => {
-  boot("#/themes");
+  boot("#/viewer/themes");
   await settle(); await settle();
   expect(window.location.hash).toBe("#/viewer/themes");
   window.location.hash = "#/viewer/limits";

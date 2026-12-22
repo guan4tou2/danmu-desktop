@@ -182,7 +182,7 @@
     if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     previousFocus = null;
     if (!silent && window.location.hash === "#/setup") {
-      try { history.replaceState(null, "", "#/dashboard"); } catch (_) {}
+      try { history.replaceState(null, "", "#/live"); } catch (_) {}
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     }
   }

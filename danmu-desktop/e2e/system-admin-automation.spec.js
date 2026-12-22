@@ -383,33 +383,21 @@ test.describe("後台互動與自動化（投票 / 排程 / Webhooks）", () => 
     });
   });
 
-  test("排程：TIMELINE / CALENDAR 檢視切換（真點擊）", async () => {
+  // 2026-12-22「7 天行事曆」退場：只剩時間軸，沒有檢視切換鈕。
+  test("排程：只有 24 小時時間軸，沒有行事曆與切換鈕", async () => {
     await gotoRoute("#/system/scheduler", "sec-scheduler");
-    const timeline = admin.locator("[data-sch-timeline]");
-    const calendar = admin.locator("[data-sch-calendar]");
-    await expect(timeline).toBeVisible();
-    await expect(calendar).toBeHidden();
-
-    await admin.locator("[data-sch-view='calendar']").click();
-    await expect(calendar).toBeVisible();
-    await expect(timeline).toBeHidden();
-    await expect(admin.locator("[data-sch-view='calendar']")).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-
-    await admin.locator("[data-sch-view='timeline']").click();
-    await expect(timeline).toBeVisible();
-    await expect(calendar).toBeHidden();
+    await expect(admin.locator("[data-sch-timeline]")).toBeVisible();
+    await expect(admin.locator("[data-sch-calendar]")).toHaveCount(0);
+    await expect(admin.locator("[data-sch-view]")).toHaveCount(0);
   });
 
-  // ─── Webhooks #/webhooks ─────────────────────────────────────────────
+  // ─── Webhooks #/system/webhooks ─────────────────────────────────────────
 
   test("Webhooks：UI 註冊 endpoint → 出現在 /admin/webhooks/list 與清單卡片", async () => {
     test.setTimeout(90000);
     const stamp = Date.now();
     const url = `https://example.com/e2e-hook-${stamp}`;
-    await gotoRoute("#/webhooks", "sec-webhooks");
+    await gotoRoute("#/system/webhooks", "sec-webhooks");
 
     await admin.locator("[data-wh-action='show-add']").click();
     await expect(admin.locator("#wh-register-form")).toBeVisible();
@@ -468,7 +456,7 @@ test.describe("後台互動與自動化（投票 / 排程 / Webhooks）", () => 
     const hookId = reg.body.hook_id;
 
     try {
-      await gotoRoute("#/webhooks", "sec-webhooks");
+      await gotoRoute("#/system/webhooks", "sec-webhooks");
       const card = admin.locator(`.admin-wh-card[data-wh-hook-id="${hookId}"]`);
       await expect(card).toBeVisible({ timeout: 25000 });
 
@@ -522,7 +510,7 @@ test.describe("後台互動與自動化（投票 / 排程 / Webhooks）", () => 
     let deleted = false;
 
     try {
-      await gotoRoute("#/webhooks", "sec-webhooks");
+      await gotoRoute("#/system/webhooks", "sec-webhooks");
       const card = admin.locator(`.admin-wh-card[data-wh-hook-id="${hookId}"]`);
       await expect(card).toBeVisible({ timeout: 25000 });
 

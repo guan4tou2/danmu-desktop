@@ -176,7 +176,7 @@
                   <span class="k">${ServerI18n.t("viewerThemeLegendRowEffects")}</span>
                   <span class="v">↗ Effects</span>
                 </button>
-                <button type="button" class="admin-viewer-theme-legend-row" data-vt-jump="ratelimit">
+                <button type="button" class="admin-viewer-theme-legend-row" data-vt-jump="moderation/ratelimit">
                   <span class="k">${ServerI18n.t("viewerThemeLegendRowModeration")}</span>
                   <span class="v">↗ Moderation</span>
                 </button>

@@ -61,7 +61,7 @@
     const shell = document.querySelector(".admin-dash-grid");
     if (!shell) return;
 
-    let currentRoute = "dashboard";
+    let currentRoute = "live";
 
     let _activeTab = null;  // last-applied tab for currentRoute (Slice 3 + 6)
 
@@ -231,17 +231,15 @@
       if (q === -1) return "";
       const parsed = _parseHashRoute(hash);
       if (!parsed) return "";
-      const m = hash.match(/^#\/([\w-]+)/);
-      const here = _resolveRoute(parsed.nav, parsed.tab, (m && m[1]) || parsed.raw);
+      const here = _resolveRoute(parsed.nav, parsed.tab);
       const same = here.route === resolved.route &&
         (here.tab || null) === (resolved.tab || null) &&
         (here.fold || null) === (resolved.fold || null);
       return same ? hash.slice(q) : "";
     }
 
-    const applyRoute = (name, requestedTab, rawName) => {
-      const resolved = _resolveRoute(name, requestedTab, rawName);
-      rawName = resolved.rawName;
+    const applyRoute = (name, requestedTab) => {
+      const resolved = _resolveRoute(name, requestedTab);
       currentRoute = resolved.route;
       shell.dataset.activeRoute = currentRoute;
       // Slice 8: legacy modules (admin-backup / admin-audit / admin-audience /
@@ -254,37 +252,26 @@
       // Legacy modules read this instead so they keep working under aliases.
       const activeTab = resolved.tab;
 
-      // Sync URL hash. When applyRoute was called with an alias slug
-      // (rawName differs from resolved currentRoute), keep rawName in
-      // the URL so the matching sidebar button stays highlighted on
-      // re-entry via hashchange. Otherwise use canonical `#/<nav>(/<tab>)`.
+      // 網址列一律寫成正式網址 #/<路由>(/<分頁>)；不認得的網址會改寫成 #/live。
       // 收合區塊一律寫成 #/system/<區塊>：重新整理後還會展開同一塊。
       // 整理網址只正規化路徑：網址列上那條路由解析出來就是這一頁時，`?` 之後
       // 的查詢參數原樣帶回去（#/session-detail?id=… 靠它知道是哪個場次）。
       // 從別頁點過來（側欄、分頁列）時網址上的參數屬於上一頁，不帶。
       const wantedHash = (resolved.fold
         ? _buildHashRoute(currentRoute, resolved.fold)
-        : (rawName && rawName !== currentRoute)
-          ? "#/" + rawName
-          : _buildHashRoute(currentRoute, activeTab)) + _hashQueryFor(resolved);
+        : _buildHashRoute(currentRoute, activeTab)) + _hashQueryFor(resolved);
       if (window.location.hash !== wantedHash) {
         try { history.replaceState(null, "", wantedHash); } catch (_) {}
         window.dispatchEvent(new HashChangeEvent("hashchange"));
       }
       const cfg = ADMIN_ROUTES[currentRoute];
 
-      // Active state — prefer the alias button (matching rawName) over the
-      // resolved-nav button so the user's clicked sidebar item stays lit
-      // after alias redirect. Falls back to currentRoute match otherwise.
       // 只掃側欄的 nav row。頂欄的顯示層狀態鈕也帶 data-route="overlay"
       // （它是導航捷徑），用寬的 [data-route] 選擇器會讓 #/overlay 同時點亮
       // 兩顆，違反「該 slug 的按鈕唯一亮起」這條契約。
       const _allBtns = Array.from(shell.querySelectorAll(".admin-dash-nav-row[data-route]"));
-      const _aliasBtn = (rawName !== currentRoute)
-        ? _allBtns.find((b) => b.dataset.route === rawName)
-        : null;
       _allBtns.forEach((btn) => {
-        const on = _aliasBtn ? (btn === _aliasBtn) : (btn.dataset.route === currentRoute);
+        const on = btn.dataset.route === currentRoute;
         btn.classList.toggle("is-active", on);
         btn.setAttribute("aria-selected", on ? "true" : "false");
       });
@@ -303,7 +290,7 @@
       // until Phase C reframes the dashboard view, `data-route-view=
       // "dashboard"` content (KPI strip + session banner + summary) renders
       // on both slugs so the live cockpit isn't blank.
-      const _isCockpit = currentRoute === "dashboard" || currentRoute === "live";
+      const _isCockpit = currentRoute === "live";
       shell.querySelectorAll("[data-route-view=\"dashboard\"]").forEach((el) => {
         el.style.display = _isCockpit ? "" : "none";
       });
@@ -405,11 +392,7 @@
     _routeHashHandler = () => {
       if (!shell.isConnected) return;
       const parsed = _parseHashRoute(window.location.hash);
-      // Capture user-typed slug (before alias resolution) so the matching
-      // sidebar button stays highlighted under the 5-section grouped nav.
-      const m = (window.location.hash || "").match(/^#\/([\w-]+)/);
-      const urlRaw = m ? m[1] : null;
-      if (parsed) applyRoute(parsed.nav, parsed.tab, urlRaw || parsed.raw);
+      if (parsed) applyRoute(parsed.nav, parsed.tab);
     };
     window.addEventListener("hashchange", _routeHashHandler);
 
@@ -421,9 +404,7 @@
     });
 
     const fromHash = _parseHashRoute(window.location.hash);
-    const _initMatch = (window.location.hash || "").match(/^#\/([\w-]+)/);
-    const _initRaw = _initMatch ? _initMatch[1] : (fromHash?.raw || fromHash?.nav || "live");
-    applyRoute(fromHash?.nav || "live", fromHash?.tab || null, _initRaw);
+    applyRoute(fromHash?.nav || "live", fromHash?.tab || null);
 
     // Expose for i18n: re-apply route title on language change
     // 帶著目前展開的區塊（_activeFold 是區塊 slug，會被解析回同一個分頁）。

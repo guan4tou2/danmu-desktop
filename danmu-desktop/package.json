@@ -1,6 +1,6 @@
 {
   "name": "danmu-desktop",
-  "version": "5.15.1",
+  "version": "5.15.2",
   "description": "Danmu overlay controller for live streaming",
   "main": "dist/main.bundle.js",
   "scripts": {

@@ -9,8 +9,8 @@
 // 涵蓋（全部走 locator().click()/fill()/press() 等真實操作，不用 fetch 代替操作；
 // 每個案例操作完都回頭查 server 狀態或下載檔案內容來證明「真的有效果」）：
 //   #/system 六個 tab、Fire Token 產生/撤銷、WS token 輪替、
-//   #/backup 設定快照下載、#/history 五個 tab ＋ 搜尋 ＋ 匯出精靈、
-//   #/api-tokens 建立/撤銷。
+//   #/system/backup 設定快照下載、#/history 五個 tab ＋ 搜尋 ＋ 匯出精靈、
+//   #/system/api-tokens 建立/撤銷。
 const { test, expect, chromium } = require("@playwright/test");
 const fs = require("fs");
 
@@ -277,10 +277,10 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
     await expect(admin.locator("#sec2-wsa-token")).toHaveValue(after.token, { timeout: 5000 });
   });
 
-  // ─── #/backup 設定快照 ────────────────────────────────────────────────
+  // ─── #/system/backup 設定快照 ─────────────────────────────────────────────
 
-  test("備份 #/backup：UI 下載設定快照，檔案存在且是合法 JSON", async () => {
-    await gotoRoute("backup");
+  test("備份 #/system/backup：UI 下載設定快照，檔案存在且是合法 JSON", async () => {
+    await gotoRoute("system/backup");
     await expect(admin.locator("#admin-backup-v2-page")).toBeVisible({ timeout: 10000 });
 
     const btn = admin.locator("#bk2-settings-download");
@@ -369,7 +369,7 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
     // 2026-09-07 設計稿 08 · H1：匯出精靈搬到「備份與還原」
     // （#sec-timeline-export）。它取代了那頁原本那列較陽春的「彈幕紀錄」
     // 匯出——時間選項更多、有內容篩選、有大小預估。
-    await gotoRoute("backup");
+    await gotoRoute("system/backup");
 
     await expect(
       admin.locator("#sec-timeline-export"),
@@ -415,12 +415,12 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
   // 已不存在，所以測試一併移除而不是改寫。
   // 重播進行中的控制改由全域 .admin-replay-bar 承接（見 replay bar 那條）。
 
-  // ─── #/api-tokens ────────────────────────────────────────────────────
+  // ─── #/system/api-tokens ─────────────────────────────────────────────
 
-  test("API Tokens #/api-tokens：UI 建立帶 scope 的 token → 清單有它 → 撤銷後消失", async () => {
+  test("API Tokens #/system/api-tokens：UI 建立帶 scope 的 token → 清單有它 → 撤銷後消失", async () => {
     const label = `E2E-token-${Date.now()}`;
 
-    await gotoRoute("api-tokens");
+    await gotoRoute("system/api-tokens");
     await expect(admin.locator("#sec-api-tokens-overview")).toBeVisible({ timeout: 10000 });
 
     let created = null;

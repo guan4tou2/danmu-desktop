@@ -202,7 +202,7 @@
     var server = diagnostics || savedServer();
     if (!server.host) return;
     var port = Number(server.port) || 443;
-    var route = diagnostics?.mode === "standby" ? "overlay" : "dashboard";
+    var route = diagnostics?.mode === "standby" ? "overlay" : "live";
     window.API?.openExternal?.(`https://${server.host}:${port}/admin#/${route}`);
   });
 

@@ -443,7 +443,7 @@
     clearInterval(_cockpitTimer);
     _cockpitTimer = null;
     if (!route) return;
-    if (route !== "live" && route !== "dashboard") {
+    if (route !== "live") {
       if (route !== "overlay") refreshOverlayPill();
       return;
     }
@@ -457,7 +457,7 @@
   document.addEventListener("admin-panel-rendered", () => syncPolling(null));
   document.addEventListener("admin-route-applied", (e) => {
     syncPolling(document.hidden ? null : e.detail.route);
-    if (e.detail.route === "live" || e.detail.route === "dashboard") renderCockpitOverlay();
+    if (e.detail.route === "live") renderCockpitOverlay();
   });
   document.addEventListener("visibilitychange", () => {
     const route = document.querySelector(".admin-dash-grid")?.dataset.activeRoute;

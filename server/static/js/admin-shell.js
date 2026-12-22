@@ -10,7 +10,7 @@
 
   function html() {
     return `
-                    <div class="admin-dash-grid" data-active-route="dashboard">
+                    <div class="admin-dash-grid" data-active-route="live">
                         <aside class="admin-dash-sidebar" aria-label="Admin navigation">
                             <!-- 2026-09-06 設計稿 06：側欄頂端＝ app icon 28px ＋
                                  「Danmu Fire」15px 700。原本是 28px 的 Bebas 全大寫
@@ -30,14 +30,7 @@
                                      abstract grouping (總覽/互動/審核/設定/整合), whose
                                      "設定" had become a grab bag and whose "整合" held
                                      backup. No route slugs changed — this is grouping and
-                                     labels only.
-
-                                     Items that resolve to alias targets (themes/widgets/
-                                     plugins/fonts/audit/extensions/webhooks/api-tokens/
-                                     backup/ratelimit) navigate via _routeAliases;
-                                     applyRoute() resolves them. The active button matches
-                                     the URL's raw slug so the clicked item stays
-                                     highlighted even after alias redirect. -->
+                                     labels only. -->
 
                                                                 <!-- IA v8 grouped nav（2026-08-19，設計稿 07「Admin 各頁套用」）：
                                      3 區 12 列，取代 v7 的 4 區 15 列。分組軸線從「頻率×對象」改成

@@ -24,12 +24,9 @@ No route slugs changed in v6 — grouping and group labels only. The
 its overlay/viewer defaults content lives in the viewer route's 4-tab
 layout (page/fields/defaults/limits).
 
-Items that resolve via _routeAliases (themes/widgets/plugins/fonts/audit/
-extensions/webhooks/api-tokens/backup/ratelimit) navigate correctly through
-applyRoute's alias resolution; the alias-button is-active matcher keeps
-the clicked button highlighted.
-
-Old hashes (#/dashboard #/appearance #/automation #/display) still redirect.
+Every sidebar row routes by a canonical slug. 2026-12-22: the legacy
+redirect tables were removed — old hashes (#/dashboard #/appearance
+#/automation #/display …) land on #/live.
 """
 
 # pyright: reportMissingImports=false
@@ -84,7 +81,7 @@ EXPECTED_NAV_ORDER = [
     # 各有去處」，但實際上 system 的五個分頁裡只有 security 有側欄入口，
     # 總覽／WCAG／關於／Fire Token 全靠 ⌘K 或直鏈——分組標籤寫著「系統」，
     # 底下卻沒有一列是系統頁。同時 security 改成 system 的安全分頁
-    # （_routeAliases），兩邊共用同一個外殼與分頁列。
+    # （#/system/security），兩邊共用同一個外殼與分頁列。
     #
     # 2026-11-14 側欄收斂（合併與摺疊第二批）：`backup`／`security`／
     # `integrations` 三列併進 `system`，**推翻 v8 把 security 提升為側欄列的
@@ -198,114 +195,8 @@ def test_truly_retired_slugs_have_no_sidebar_button(admin_js: str):
     ):
         assert retired not in sidebar_slugs, (
             f"retired slug '{retired}' has a sidebar button — should live "
-            f"in _bareLegacyRedirects / _routeAliases only"
+            f"(old bookmarks land on #/live)"
         )
-
-
-# ─── _bareLegacyRedirects table ──────────────────────────────────────────────
-#
-# 2026-05-18 (v5 grouped sidebar): widgets / messages / history are now
-# first-class top-level routes via _routeAliases, no longer bare-redirected.
-# Only dashboard / automation remain as fully retired bare redirects.
-
-PHASE_A_STRING_REDIRECTS = {
-    "dashboard": "live",  # both render KPI strip via data-route-view alias
-    "messages": "live",  # v7 IA: same sec-live-feed, second name retired
-}
-
-PHASE_B_OBJECT_REDIRECTS = {
-    # v7 S4 (2026-07-28): `automation` moved to _routeAliases so explicit-tab
-    # deep links (#/automation/webhooks) also translate — bare redirects only
-    # fire on tab-less hashes.
-    # v7 IA (2026-07-28): one-feature-one-door demotions land on the tab
-    # that already owned the section.
-    "ratelimit": ("moderation", "ratelimit"),
-    "audit": ("history", "audit"),
-    "fonts": ("assets", "fonts"),
-}
-
-
-def test_bare_legacy_string_redirects_present(admin_js: str):
-    """String-form bare redirects must map retired slugs to the correct
-    surviving home."""
-    table_match = re.search(
-        r"const _bareLegacyRedirects\s*=\s*Object\.create\(null\);\s*"
-        r"Object\.assign\(_bareLegacyRedirects,\s*\{([\s\S]+?)\n\s*\}\);",
-        admin_js,
-    )
-    assert table_match, "_bareLegacyRedirects table not found in admin.js"
-    body = table_match.group(1)
-    for legacy, target in PHASE_A_STRING_REDIRECTS.items():
-        assert re.search(
-            rf'\b{legacy}:\s*"{target}"', body
-        ), f"_bareLegacyRedirects missing or wrong: {legacy} → {target}"
-
-
-@pytest.mark.parametrize("slug, expected", list(PHASE_B_OBJECT_REDIRECTS.items()))
-def test_bare_legacy_object_redirects_target_system_accordion(
-    admin_js: str, slug: str, expected: tuple
-):
-    """Object-form bare redirects must point at `nav: "system"` plus the
-    correct first-leaf tab."""
-    expected_nav, expected_tab = expected
-    pattern = re.compile(
-        rf'\b{slug}:\s*\{{\s*nav:\s*"{expected_nav}",\s*tab:\s*"{expected_tab}"',
-    )
-    assert pattern.search(admin_js), (
-        f"_bareLegacyRedirects.{slug} must be {{nav: '{expected_nav}', " f"tab: '{expected_tab}'}}"
-    )
-
-
-def test_bare_redirects_consulted_before_alias_resolution(admin_js: str):
-    """`_parseHashRoute` must apply `_bareLegacyRedirects` BEFORE resolving
-    `_routeAliases` — otherwise a deep-linked alias like `#/audit`
-    (which resolves to `nav: "history"`) gets double-translated. The
-    fix lives inside `_parseHashRoute`; this test pins it."""
-    parser_block = re.search(
-        r"function _parseHashRoute\(hash\)\s*\{[\s\S]*?return\s*\{",
-        admin_js,
-    )
-    assert parser_block, "could not find _parseHashRoute body"
-    body = parser_block.group(0)
-    bare_idx = body.find("_bareLegacyRedirects")
-    alias_idx = body.find("_routeAliases")
-    assert bare_idx > -1, "_parseHashRoute must consult _bareLegacyRedirects"
-    assert alias_idx > -1, "_parseHashRoute must consult _routeAliases"
-    assert bare_idx < alias_idx, (
-        "bare-legacy redirect must run BEFORE alias resolution; otherwise "
-        "deep-link aliases like #/audit get double-translated."
-    )
-
-
-def test_folded_pages_alias_onto_system_tabs(admin_js: str):
-    """2026-11-14 側欄收斂（推翻 v8 的「integrations 是 first-class 路由、不能
-    折回 System」）：擴充、備份與還原、Fire Token 都是系統頁的分頁了。
-
-    舊網址必須經別名落到對應分頁；而且 ADMIN_ROUTES 不能再留它們的條目——
-    applyRoute 先查 ADMIN_ROUTES，留著條目會把舊網址攔在沒有分頁列的獨立外殼
-    （#/security 在 2026-10-29 就是這樣壞的）。`integrations`／`backup` 用
-    alias 而不是 bare redirect，#/integrations/webhooks 這種帶第二段的舊連結
-    才會原樣帶過去。"""
-    alias_match = re.search(
-        r"const _routeAliases\s*=\s*Object\.create\(null\);\s*"
-        r"Object\.assign\(_routeAliases,\s*\{([\s\S]+?)\n\s*\}\);",
-        admin_js,
-    )
-    assert alias_match, "_routeAliases table not found"
-    alias_body = alias_match.group(1)
-    for slug, tab in (
-        ("extensions", "integrations"),
-        ("integrations", "integrations"),
-        ("backup", "backup"),
-    ):
-        assert re.search(
-            rf'\b{slug}:\s*\{{\s*nav:\s*"system",\s*tab:\s*"{tab}"', alias_body
-        ), f"_routeAliases.{slug} must be {{nav: 'system', tab: '{tab}'}}"
-    assert re.search(r'\bfiretoken:\s*\{\s*nav:\s*"system",\s*tab:\s*"firetoken"', admin_js)
-
-    routes = _admin_routes_sections(admin_js)
-    for slug in ("integrations", "backup", "firetoken", "security"):
-        assert slug not in routes, f"ADMIN_ROUTES.{slug} would shadow its alias onto system"
 
 
 # ─── ADMIN_ROUTES table ──────────────────────────────────────────────────────
@@ -317,9 +208,7 @@ def test_admin_routes_has_new_canonical_slugs(admin_js: str):
     to render in Phase A — DOM moves are deferred to B/D).
 
     2026-05-19 v5 IA: `display` was removed from this list — its
-    sidebar item retired and the route slug demoted to a bare-legacy
-    redirect (#/display → #/viewer/defaults). Coverage is now in
-    test_display_bare_legacy_redirect below.
+    sidebar item retired; its content lives on #/viewer.
 
     D-6 階段 4 (2026-07-29): viewer 的探針從 `sec-viewer-config-tabs`
     換成 `sec-viewer-config-info`。前者是 admin-display.js 自製的
@@ -342,114 +231,19 @@ def test_admin_routes_has_new_canonical_slugs(admin_js: str):
         ), f"ADMIN_ROUTES.{slug} missing or doesn't reference {expected_section}"
 
 
-def test_display_bare_legacy_redirect(admin_js: str):
-    """v5 IA (2026-05-19): #/display deep-link must redirect to
-    #/viewer/defaults via _bareLegacyRedirects (NOT _routeAliases —
-    those only fire when ADMIN_ROUTES lookup misses, but ADMIN_ROUTES
-    used to have a `display` entry that would shadow the alias. The
-    bare-legacy path runs BEFORE the ADMIN_ROUTES check.)"""
-    bare_redirect = re.compile(
-        r"_bareLegacyRedirects.*?display:\s*\{\s*nav:\s*['\"]viewer['\"]"
-        r"\s*,\s*tab:\s*['\"]defaults['\"]",
-        re.DOTALL,
-    )
-    assert bare_redirect.search(admin_js), (
-        "expected display: { nav: 'viewer', tab: 'defaults' } in "
-        "_bareLegacyRedirects so #/display lands on viewer's defaults tab"
-    )
-    # Also assert the dead ADMIN_ROUTES.display entry got cleaned up
-    # (otherwise the bare redirect is shadowed).
-    legacy_routes_entry = re.compile(
-        r"\n\s*display:\s*\{\s*title:",  # ADMIN_ROUTES style: title before sections
-    )
-    assert not legacy_routes_entry.search(admin_js), (
-        "ADMIN_ROUTES.display must be removed — leaving it shadows "
-        "the _bareLegacyRedirects entry and breaks the v5 IA intent"
-    )
-
-
-def test_admin_routes_keeps_legacy_aliases_alive(admin_js: str):
-    """Legacy keys must still be present in ADMIN_ROUTES so that
-    `|| 'dashboard'` fallbacks scattered across admin-*.js (sessions,
-    audit, search, history, replay, audience, security, backup,
-    notifications, display, history-v2, poll-deepdive, onboarding)
-    keep resolving to a valid route. Phase B/D collapses these."""
-    # v7 IA (2026-07-28): `messages` dropped — entry removed with the bare
-    # redirect to live. v7 S4: `appearance` / `automation` dropped — their
-    # dead shells were removed and both are pure aliases now.
-    for legacy_slug in ("dashboard", "widgets", "history"):
-        # Each must appear as a top-level key with a config object.
-        pattern = re.compile(rf"\n\s*{legacy_slug}:\s*\{{")
-        assert pattern.search(admin_js), (
-            f"legacy alias '{legacy_slug}' missing from ADMIN_ROUTES — "
-            f"removing it would break || 'dashboard' fallbacks downstream"
-        )
-
-
-# ─── Deep-link aliases must keep resolving correctly ────────────────────────
-#
-# Reviewer's specific list (P1 callout on d405943): these deep-link
-# bookmarks all alias-resolve through `_routeAliases` in admin.js to a
-# tab inside a parent nav. The Phase A redirect MUST NOT clobber them.
-# This test parses the JS source to confirm each entry is still in the
-# alias map and that none of the parent navs are in the bare-redirect
-# table (i.e., they wouldn't get re-mapped to system/viewer).
-
-DEEP_LINK_ALIASES = {
-    # legacy slug → expected (parent_nav, tab_in_nav)
-    # 2026-05-18 v5: themes / fonts / audit / plugins promoted to first-class
-    # sidebar slugs with their own ADMIN_ROUTES entries. Their alias entries
-    # were removed so #/themes etc. resolve directly.
-    # 2026-05-19 v5.2: sessions / search / audience / webhooks / security
-    # promoted to first-class routes. Only replay / scheduler remain aliased.
-    # v7 S3 (2026-07-28): accordion retired — replay lives in the history
-    # tabbed nav (紀錄 & 匯出) alongside audit.
-    "replay": ("history", "replay"),
-    # 2026-09-07 設計稿 08 · X1：定時發送搬進「擴充」的分段。
-    # 2026-11-14：擴充併進系統頁；`scheduler` 是擴充分頁裡的收合區塊 slug，
-    # AdminTabs.foldFor 把它換成擴充分頁並展開那一塊。
-    "scheduler": ("system", "scheduler"),
-    # v7 S4 (2026-07-28): automation is an alias (not bare) so explicit-tab
-    # deep links pass their tab straight through.
-    "automation": ("system", "scheduler"),
-}
-
 # Routes promoted from system accordion aliases to first-class ADMIN_ROUTES
 # entries. Verify they have their own route config (not aliased).
 # 2026-09-07 設計稿 08 · X1：`webhooks` 從這份清單移出——它現在是「擴充」
 # 的第一個分段，不再有自己的 ADMIN_ROUTES entry。
 PROMOTED_TO_FIRST_CLASS = ["sessions", "search", "audience"]
 # 2026-10-29：`security` 從這份清單移出。它不再是獨立的 ADMIN_ROUTES 條目，
-# 而是 system 的安全分頁（_routeAliases 指到 {nav: "system", tab: "security"}）。
-# 留著獨立條目反而讓側欄「安全」與 system/security 變成同一頁的兩種外殼：
-# 前者沒有分頁列，後者有不只一個分頁。
-
-
-@pytest.mark.parametrize("slug, parent_tab", list(DEEP_LINK_ALIASES.items()))
-def test_deep_link_alias_resolves_to_parent_tab(admin_js: str, slug: str, parent_tab: tuple):
-    """Each deep-link alias must map to {nav: <parent>, tab: <slug>}
-    in `_routeAliases`. Phase A's bare-legacy redirect MUST NOT touch
-    these — they live in the alias map, which runs after the bare
-    redirect, so the parent nav (e.g., "history") flows through
-    unchanged once we've ensured `history` isn't in the bare table."""
-    parent, tab = parent_tab
-    # Object keys may be bare (`scheduler:`) or quoted (`"viewer-config":`)
-    # in JS — the parser accepts both. Match either form.
-    key_pattern = rf'(?:"{re.escape(slug)}"|\b{re.escape(slug)}\b)'
-    pattern = re.compile(
-        rf'{key_pattern}\s*:\s*\{{\s*nav:\s*"{parent}",\s*tab:\s*"{tab}"',
-        re.DOTALL,
-    )
-    assert pattern.search(admin_js), (
-        f"_routeAliases.{slug} must map to nav={parent} tab={tab}; "
-        f"breaking this would orphan deep-link bookmarks."
-    )
+# 而是 system 的安全分頁（#/system/security）。
 
 
 @pytest.mark.parametrize("slug", PROMOTED_TO_FIRST_CLASS)
 def test_promoted_route_has_own_admin_routes_entry(admin_js: str, slug: str):
     """Routes promoted from system accordion must have their own
-    ADMIN_ROUTES entry and must NOT appear in _routeAliases."""
+    ADMIN_ROUTES entry."""
     key_pattern = rf'(?:"{re.escape(slug)}"|\b{re.escape(slug)}\b)'
     # Must be in ADMIN_ROUTES (has title/kicker/sections)
     route_pattern = re.compile(
@@ -459,82 +253,6 @@ def test_promoted_route_has_own_admin_routes_entry(admin_js: str, slug: str):
     assert route_pattern.search(
         admin_js
     ), f"ADMIN_ROUTES must have a first-class entry for '{slug}'."
-    # Must NOT be in _routeAliases (would intercept before ADMIN_ROUTES)
-    alias_block = re.search(
-        r"_routeAliases\s*\)\s*;?\s*\n\s*Object\.assign\(_routeAliases,\s*\{(.*?)\}\)",
-        admin_js,
-        re.DOTALL,
-    )
-    if alias_block:
-        alias_content = alias_block.group(1)
-        alias_pattern = re.compile(
-            rf"^\s*{key_pattern}\s*:",
-            re.MULTILINE,
-        )
-        assert not alias_pattern.search(alias_content), (
-            f"'{slug}' must NOT be in _routeAliases — it has its own "
-            f"ADMIN_ROUTES entry and the alias would intercept it."
-        )
-
-
-def test_appearance_alias_targets_themes_parent(admin_js: str):
-    """v7 S4 (2026-07-28): `appearance` is a parent-only alias to themes —
-    its legacy shell (ADMIN_ROUTES entry + TabConfig group) was removed.
-    Alias (not bare) so #/appearance/<tab> hashes still resolve."""
-    # 2026-11-14 彈幕樣式合一：主題併進彈幕樣式頁（viewer）。appearance 與
-    # themes 都指到 viewer 的主題區塊（AdminTabs 的 PageAnchors），themes 自己
-    # 的 ADMIN_ROUTES 條目移除——留著的話它會先被查到，alias 永遠不生效。
-    for slug in ("appearance", "themes"):
-        pattern = re.compile(rf'\b{slug}:\s*\{{\s*nav:\s*"viewer",\s*tab:\s*"themes"\s*\}}')
-        assert pattern.search(admin_js), f"_routeAliases.{slug} must land on viewer/themes"
-    assert not re.search(r"\n\s*themes:\s*\{\s*title:", admin_js)
-    assert not re.search(
-        r"\n\s*appearance:\s*\{\s*title:", admin_js
-    ), "ADMIN_ROUTES.appearance must stay removed (the alias would be dead)"
-
-
-def test_viewer_config_alias_targets_viewer_parent(admin_js: str):
-    """`viewer-config` is a parent-only alias — `{ nav: "viewer" }` with
-    no tab key. The viewer route owns the canonical tabbed surface
-    (page / fields / defaults / limits), so the legacy bookmark just
-    lands on that route and tab state comes from
-    `document.body.dataset.viewerConfigTab`."""
-    pattern = re.compile(
-        r'"viewer-config"\s*:\s*\{\s*nav:\s*"viewer"\s*\}',
-        re.DOTALL,
-    )
-    assert pattern.search(admin_js), (
-        '_routeAliases["viewer-config"] must equal { nav: "viewer" } '
-        "(parent-only, no tab) so legacy bookmarks keep landing on the "
-        "canonical Viewer tabbed surface."
-    )
-
-
-def test_appearance_parent_nav_not_bare_redirected(admin_js: str):
-    """Phase D will move themes / fonts / viewer-config out of `appearance`
-    into viewer + assets. Until then, `appearance` MUST NOT be in
-    `_bareLegacyRedirects` — its child aliases would get double-translated.
-
-    Phase B (2026-05-06): `history` and `automation` are intentionally
-    in the bare table now, but they no longer share a slug-collision
-    surface with their child aliases — every child (audit / sessions /
-    scheduler etc.) has been re-targeted to `nav: "system"` directly
-    rather than going through the absorbed parent. Hence safe."""
-    table_match = re.search(
-        r"const _bareLegacyRedirects\s*=\s*Object\.create\(null\);\s*"
-        r"Object\.assign\(_bareLegacyRedirects,\s*\{([\s\S]+?)\n\s*\}\);",
-        admin_js,
-    )
-    assert table_match, "_bareLegacyRedirects table not found"
-    body = table_match.group(1)
-    for line in body.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("appearance:"):
-            pytest.fail(
-                "'appearance' is in _bareLegacyRedirects — that would "
-                "break deep-link aliases under it (#/themes, #/fonts, "
-                "#/viewer-config). Wait for Phase D to redirect."
-            )
 
 
 # ─── system accordion shape (Phase B 2026-05-06) ────────────────────────────
@@ -574,13 +292,6 @@ INTEGRATIONS_FOLDS_EXPECTED = {
 # 2026-11-14：backup / integrations / api-tokens / webhooks / plugins /
 # scheduler 移出這張表——它們又住回系統頁（分頁或收合區塊），留在表裡會把
 # #/system/backup 轉去不存在的路由。見 test_rehomed_system_leaves_are_not_redirected。
-SYSTEM_LEGACY_LEAF_HOMES_EXPECTED = {
-    "sessions": ("history", "sessions"),
-    "search": ("history", "search"),
-    "audit": ("history", "audit"),
-    "replay": ("history", "replay"),
-    "audience": ("history", "audience"),
-}
 
 
 @pytest.fixture(scope="module")
@@ -634,36 +345,6 @@ def test_extensions_tab_folds_the_four_it_sections(tabs_js: str):
     assert sections == ["sec-extensions-overview", *INTEGRATIONS_FOLDS_EXPECTED.values()], sections
     folds = dict(re.findall(r'"?([\w-]+)"?:\s*"(sec-[\w-]+)"', body.split("folds:")[1]))
     assert folds == INTEGRATIONS_FOLDS_EXPECTED, folds
-
-
-def test_system_legacy_leaf_homes_cover_rehomed_leaves(admin_js: str):
-    """Every rehomed accordion leaf must appear in SYSTEM_LEGACY_LEAF_HOMES
-    so old #/system/<leaf> bookmarks land on the new home (not silently on
-    the overview tab)."""
-    block = re.search(r"const SYSTEM_LEGACY_LEAF_HOMES\s*=\s*\{([\s\S]+?)\n\s*\};", admin_js)
-    assert block, "SYSTEM_LEGACY_LEAF_HOMES not found in admin.js"
-    body = block.group(1)
-    for slug, (nav, tab) in SYSTEM_LEGACY_LEAF_HOMES_EXPECTED.items():
-        key = rf'(?:"{re.escape(slug)}"|\b{re.escape(slug)}\b)'
-        if tab:
-            pat = rf'{key}:\s*\{{\s*nav:\s*"{nav}",\s*tab:\s*"{tab}"'
-        else:
-            pat = rf'{key}:\s*\{{\s*nav:\s*"{nav}"\s*\}}'
-        assert re.search(pat, body), (
-            f"SYSTEM_LEGACY_LEAF_HOMES missing/wrong for {slug!r} "
-            f"(expected nav={nav!r}, tab={tab!r})"
-        )
-
-
-def test_rehomed_system_leaves_are_not_redirected(admin_js: str):
-    """2026-11-14：備份與還原、擴充（含四個收合區塊）又住回系統頁。它們的
-    slug 若還在 SYSTEM_LEGACY_LEAF_HOMES，#/system/backup 會被轉去已經不存在
-    的 backup 路由、最後落到控制台。"""
-    block = re.search(r"const SYSTEM_LEGACY_LEAF_HOMES\s*=\s*\{([\s\S]+?)\n\s*\};", admin_js)
-    assert block, "SYSTEM_LEGACY_LEAF_HOMES not found in admin.js"
-    for slug in ("backup", "integrations", "api-tokens", "webhooks", "plugins", "scheduler"):
-        key = rf'(?:"{re.escape(slug)}"|\b{re.escape(slug)}\b)\s*:'
-        assert not re.search(key, block.group(1)), f"{slug} 仍在 SYSTEM_LEGACY_LEAF_HOMES"
 
 
 # ─── Section IDs must actually be creatable (added 2026-07-28) ──────────────
@@ -890,15 +571,8 @@ def test_style_page_visibility_is_owned_by_the_router(admin_display_js: str):
 # ─── Command palette must not jump to a route that doesn't own the section ──
 #
 # Reviewer P2 on b7cbc55: the palette had Webhooks / Scheduler / Fingerprints
-# pointing at `#/system`, but System doesn't own those `sec-*` IDs after
-# Phase A — webhooks/scheduler live under automation tabs, fingerprints
-# under moderation tabs. The fix is to use the deep-link alias slugs
-# (`#/webhooks`, `#/scheduler`, `#/fingerprints`) which alias-resolve to
-# the correct {nav, tab} pair so AdminTabs.applyTabSectionVisibility shows
-# the right section.
-
-# Each entry: section ID → MUST NOT use this route slug (because it doesn't
-# own the section), MUST use this route slug (because alias resolves correctly).
+# pointing at `#/system`, where those `sec-*` IDs were not shown. Each entry
+# must use the canonical route + tab/fold that owns the section.
 PALETTE_CONTRACT = [
     # (label, must_route_to, must_NOT_route_to)
     # 2026-11-14：webhooks / scheduler 的 section 現在由 system 擁有（擴充分頁
@@ -906,7 +580,8 @@ PALETTE_CONTRACT = [
     # integrations。標籤改走 tabExt* key，跟收合區塊的標題同一個詞。
     ("tabExtWebhooks", "system/webhooks", "integrations"),
     ("tabExtScheduler", "system/scheduler", "integrations"),
-    ("Fingerprints", "fingerprints", "system"),
+    # 裝置指紋在「審核 › 封鎖對象」分頁；system 沒有這一塊。
+    ("Fingerprints", "moderation/bans", "system"),
 ]
 
 
@@ -1032,3 +707,12 @@ def test_generated_i18n_bundle_matches_locale_sources(lang):
             f"i18n.{lang}.js still carries retired key {retired!r} — run "
             f"`npm run build:i18n` in server/ to regenerate from the locale JSON."
         )
+
+
+def test_legacy_redirect_tables_are_gone(admin_js: str):
+    """2026-12-22 舊網址的轉址表移除：路由只認 ADMIN_ROUTES 的鍵，不認得的
+    網址落到控制台。後台自己的連結由 tests-js/admin-internal-routes.test.js
+    確保都是正式網址。"""
+    for table in ("_bareLegacyRedirects", "_routeAliases", "SYSTEM_LEGACY_LEAF_HOMES"):
+        assert not re.search(rf"\b{table}\s*=", admin_js), f"{table} is back"
+    assert not re.search(r"\bdashboard:\s*\{", admin_js), "dashboard 不再是路由（控制台是 #/live）"
