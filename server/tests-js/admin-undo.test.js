@@ -3,7 +3,7 @@ const loadScript = require("./helpers/load-script");
 // 全域復原（D24，2026-12-24）：包住 csrfFetch，改設定前讀一份現況，成功才記；
 // 復原把現況寫回去並讓目前的頁重畫。
 describe("AdminUndo", () => {
-  let inner, gets, toasts, mounts, onMount;
+  let inner, gets, toasts, mounts, onMount, server;
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -12,14 +12,21 @@ describe("AdminUndo", () => {
     toasts = [];
     window.showToast = (m, ok) => toasts.push([m, ok]);
     gets = [];
+    // 假伺服器：/admin/update、/admin/Set 會真的改值，讓「改前／改後」比得出差異。
+    server = { FontSize: [true, 16, 64, 32], Speed: [true, 1, 3, 1] };
+    const clone = (o) => JSON.parse(JSON.stringify(o));
     global.fetch = jest.fn(async (url) => {
       gets.push(url);
-      const body = url === "/get_settings" ? { FontSize: [true, 16, 64, 32] }
+      const body = url === "/get_settings" ? clone(server)
         : url === "/admin/themes" ? { active: "default", themes: [] }
         : { enabled: false, hosts: [], extensions: ["png"], supported_extensions: ["png"] };
       return { ok: true, json: async () => body };
     });
-    inner = jest.fn(async () => ({ ok: true, status: 200 }));
+    inner = jest.fn(async (url, opts) => {
+      if (url === "/admin/update" || url === "/admin/Set") server.FontSize[3] += 1;
+      if (url === "/admin/settings/restore") Object.assign(server, JSON.parse(opts.body));
+      return { ok: true, status: 200 };
+    });
     window.csrfFetch = inner;
     mounts = [];
     onMount = (e) => mounts.push(e.detail);
@@ -55,7 +62,9 @@ describe("AdminUndo", () => {
     await jest.advanceTimersByTimeAsync(0);
     const restore = inner.mock.calls[inner.mock.calls.length - 1];
     expect(restore[0]).toBe("/admin/settings/restore");
+    // 只寫回這次改到的鍵
     expect(JSON.parse(restore[1].body)).toEqual({ FontSize: [true, 16, 64, 32] });
+    expect(server.FontSize[3]).toBe(32);
     expect(window.AdminUndo.size()).toBe(0);
     expect(mounts).toEqual([{ area: "style" }]);
     expect(toasts.pop()[0]).toContain("undoDone");
@@ -125,6 +134,71 @@ describe("AdminUndo", () => {
     expect(window.csrfFetch).not.toBe(real);
     await window.csrfFetch("/admin/Set", { method: "POST" });
     expect(window.AdminUndo.size()).toBe(1);
+  });
+
+  test("undoing a style change leaves keys another page changed meanwhile", async () => {
+    await window.csrfFetch("/admin/update", { method: "POST" });
+    server.Speed = [true, 1, 3, 2.5]; // 另一個分頁同時改的
+    await window.AdminUndo.undo();
+    expect(server.FontSize[3]).toBe(32);
+    expect(server.Speed[3]).toBe(2.5);
+  });
+
+  test("a write that changes nothing is not recorded", async () => {
+    inner.mockImplementationOnce(async () => ({ ok: true, status: 200 }));
+    await window.csrfFetch("/admin/update", { method: "POST" });
+    expect(window.AdminUndo.size()).toBe(0);
+  });
+
+  test("two quick undos do not run in parallel", async () => {
+    await window.csrfFetch("/admin/update", { method: "POST" });
+    jest.advanceTimersByTime(2500);
+    await window.csrfFetch("/admin/update", { method: "POST" });
+    expect(window.AdminUndo.size()).toBe(2);
+    const a = window.AdminUndo.undo();
+    const b = window.AdminUndo.undo();
+    expect(await b).toBe(false);
+    expect(await a).toBe(true);
+    expect(window.AdminUndo.size()).toBe(1);
+  });
+
+  test("recorded writes go out in the order they were made", async () => {
+    const order = [];
+    inner.mockImplementation(async (url, opts) => { order.push(opts.body); return { ok: true, status: 200 }; });
+    const p1 = window.csrfFetch("/admin/update", { method: "POST", body: "a" });
+    const p2 = window.csrfFetch("/admin/update", { method: "POST", body: "b" });
+    await Promise.all([p1, p2]);
+    expect(order).toEqual(["a", "b"]);
+  });
+
+  test("an undo the server refuses (4xx) is dropped, a 5xx is kept", async () => {
+    await window.csrfFetch("/admin/viewer-images", { method: "PATCH" });
+    inner.mockResolvedValueOnce({ ok: false, status: 400 });
+    expect(await window.AdminUndo.undo()).toBe(false);
+    expect(window.AdminUndo.size()).toBe(0);
+    await window.csrfFetch("/admin/viewer-images", { method: "PATCH" });
+    inner.mockResolvedValueOnce({ ok: false, status: 503 });
+    expect(await window.AdminUndo.undo()).toBe(false);
+    expect(window.AdminUndo.size()).toBe(1);
+  });
+
+  test("theme undo asks the theme module to refetch", async () => {
+    window.AdminThemes = { refresh: jest.fn() };
+    await window.csrfFetch("/admin/themes/active", { method: "POST" });
+    await window.AdminUndo.undo();
+    expect(window.AdminThemes.refresh).toHaveBeenCalled();
+    delete window.AdminThemes;
+  });
+
+  test("the prompt stays while the pointer or focus is on it", async () => {
+    await window.csrfFetch("/admin/Set", { method: "POST" });
+    const bar = document.querySelector(".admin-undo-bar");
+    bar.dispatchEvent(new Event("mouseenter"));
+    jest.advanceTimersByTime(10000);
+    expect(bar.hidden).toBe(false);
+    bar.dispatchEvent(new Event("mouseleave"));
+    jest.advanceTimersByTime(6500);
+    expect(bar.hidden).toBe(true);
   });
 
   test("the prompt disappears by itself", async () => {

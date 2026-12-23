@@ -33,8 +33,18 @@
         (path === "/admin/Set" || path === "/admin/update" ||
          /^\/admin\/options\/[^/]+\/allowlist$/.test(path)),
       snapshot: () => get("/get_settings"),
-      // 與「備份與還原 › 套用設定」同一支：吃的就是 /get_settings 的形狀。
-      restore: (snap, send) => send("/admin/settings/restore", "POST", snap),
+      // 只記這次真的改到的鍵：改完再讀一次、跟改前比。復原只寫回這些鍵，
+      // 不會連帶蓋掉別的分頁或別頁（發送上限、觀眾頁主題…）同時改的設定。
+      changedKeys: (before, after) => Object.keys(before).filter(
+        (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])),
+      // 與「備份與還原 › 套用設定」同一支；只送部分鍵時只換那幾個。
+      restore: (snap, send, keys) => {
+        const only = {};
+        (keys || Object.keys(snap)).forEach((k) => { if (k in snap) only[k] = snap[k]; });
+        return send("/admin/settings/restore", "POST", only);
+      },
+      // 觀眾頁主題、字型、發送上限等頁也寫這組設定；讓目前的頁整個重掛一次。
+      remount: true,
     },
     {
       id: "viewer-images",
@@ -58,12 +68,16 @@
       match: (method, path) => method === "POST" && path === "/admin/themes/active",
       snapshot: () => get("/admin/themes").then((s) => ({ name: s.active })),
       restore: (snap, send) => send("/admin/themes/active", "POST", snap),
-      after: () => document.dispatchEvent(new CustomEvent("admin-themes-changed")),
+      // 主題模組自己記著使用中的主題，要它重抓；重抓完它會發 admin-themes-changed。
+      after: () => window.AdminThemes?.refresh?.(),
     },
   ];
 
-  const _stack = [];   // [{ domain, snapshot, at }]
-  let _restoring = false;
+  const _stack = [];   // [{ domain, snapshot, keys, at }]
+  let _busy = false;   // 一次只跑一個復原：連按兩次不能並行寫回
+  // 被記錄的修改依序送出。多讀一次現況會讓請求晚出門；不排隊的話，連按
+  // 方向鍵的兩次修改可能後發先至，伺服器留下較舊的值。
+  let _chain = Promise.resolve();
   let _inner = null;   // 被包住的 csrfFetch
   let _bar = null;
   let _barTimer = 0;
@@ -83,13 +97,15 @@
     return !!top && top.domain.id === domainId && now - top.at < COALESCE_MS;
   }
 
-  function _record(domain, snapshot) {
+  function _record(domain, snapshot, keys) {
     const now = Date.now();
     const top = _stack[_stack.length - 1];
     if (shouldCoalesce(top, domain.id, now)) {
       top.at = now; // 保留較早的那份現況：復原要回到這一串修改之前
+      if (top.keys && keys) keys.forEach((k) => { if (!top.keys.includes(k)) top.keys.push(k); });
+      else top.keys = null;
     } else {
-      _stack.push({ domain, snapshot, at: now });
+      _stack.push({ domain, snapshot, keys, at: now });
       if (_stack.length > MAX_ENTRIES) _stack.shift();
     }
     _showBar(ServerI18n.t("undoChanged", { area: ServerI18n.t(domain.labelKey) }));
@@ -100,34 +116,52 @@
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    }).then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r; });
+    }).then((r) => {
+      if (!r.ok) { const e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+      return r;
+    });
   }
 
   function _refreshPage(domain) {
     document.dispatchEvent(new CustomEvent("admin-undo-applied", { detail: { area: domain.id } }));
+    if (domain.remount) {
+      const shell = document.querySelector(".admin-dash-grid");
+      const route = shell?.dataset.activeRoute;
+      if (route) {
+        document.dispatchEvent(new CustomEvent("admin-route-mount", {
+          detail: { route, leaf: shell.dataset.activeLeaf || null },
+        }));
+      }
+    }
     domain.after?.();
   }
 
   async function undo() {
+    if (_busy) return false;
     const entry = _stack.pop();
     if (!entry) {
       window.showToast?.(ServerI18n.t("undoNothing"), true);
       return false;
     }
     const area = ServerI18n.t(entry.domain.labelKey);
-    _restoring = true;
+    _busy = true;
+    // 等排隊中的修改送完再寫回，寫回本身也排進同一條隊伍。
+    const run = _chain.then(() => entry.domain.restore(entry.snapshot, _send, entry.keys));
+    _chain = run.catch(() => {});
     try {
-      await entry.domain.restore(entry.snapshot, _send);
+      await run;
       _refreshPage(entry.domain);
       _hideBar();
       window.showToast?.(ServerI18n.t("undoDone", { area }), true);
       return true;
     } catch (e) {
-      _stack.push(entry); // 沒寫回去：留著讓主持人再試
+      // 網路或伺服器暫時出錯：留著再試。4xx（例如那個主題已被刪掉）重試也
+      // 不會成功，丟掉這一筆，免得之後每次復原都卡在它。
+      if (!(e && e.status >= 400 && e.status < 500)) _stack.push(entry);
       window.showToast?.(ServerI18n.t("undoFailed", { area }), false);
       return false;
     } finally {
-      _restoring = false;
+      _busy = false;
     }
   }
 
@@ -142,6 +176,13 @@
       _bar.innerHTML = '<span class="admin-undo-bar-text"></span>' +
         '<button type="button" class="admin-undo-bar-btn"></button>';
       _bar.querySelector("button").addEventListener("click", () => undo());
+      // 游標或鍵盤焦點在提示列上時不要自己收起來（焦點會掉回 body）。
+      const hold = () => clearTimeout(_barTimer);
+      const release = () => { clearTimeout(_barTimer); _barTimer = setTimeout(_hideBar, BAR_MS); };
+      _bar.addEventListener("mouseenter", hold);
+      _bar.addEventListener("focusin", hold);
+      _bar.addEventListener("mouseleave", release);
+      _bar.addEventListener("focusout", release);
       document.body.appendChild(_bar);
     }
     _bar.querySelector(".admin-undo-bar-text").textContent = text;
@@ -186,14 +227,29 @@
   function install() {
     if (_inner || typeof window.csrfFetch !== "function") return;
     _inner = window.csrfFetch;
-    window.csrfFetch = async function (url, options) {
-      const domain = _restoring ? null : domainFor(options && options.method, url);
+    window.csrfFetch = function (url, options) {
+      // 復原自己的寫回直接走 _inner，不會經過這裡，所以復原進行中主持人
+      // 做的修改照樣記錄。
+      const domain = domainFor(options && options.method, url);
       if (!domain) return _inner.apply(this, arguments);
-      let snapshot = null;
-      try { snapshot = await domain.snapshot(); } catch (_) { /* 讀不到就不記，修改照送 */ }
-      const res = await _inner.apply(this, arguments);
-      if (res && res.ok && snapshot) _record(domain, snapshot);
-      return res;
+      const self = this;
+      const args = arguments;
+      const run = _chain.then(async () => {
+        let snapshot = null;
+        try { snapshot = await domain.snapshot(); } catch (_) { /* 讀不到就不記，修改照送 */ }
+        const res = await _inner.apply(self, args);
+        if (res && res.ok && snapshot) {
+          let keys = null;
+          if (domain.changedKeys) {
+            try { keys = domain.changedKeys(snapshot, await domain.snapshot()); } catch (_) { keys = null; }
+          }
+          // 寫了但值沒變（例如設成原本的值）：沒有東西可以復原。
+          if (!keys || keys.length) _record(domain, snapshot, keys);
+        }
+        return res;
+      });
+      _chain = run.catch(() => {});
+      return run;
     };
     document.addEventListener("keydown", _onKey);
   }

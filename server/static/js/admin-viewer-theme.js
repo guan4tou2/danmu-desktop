@@ -378,6 +378,17 @@
     let forceTheme = options?.ViewerThemeMode?.[1] || "auto";
     let forceLang = options?.ViewerLangMode?.[1] || "auto";
 
+    // 全域復原寫回樣式設定後，強制主題／語言跟著伺服器。
+    document.addEventListener("admin-undo-applied", async ({ detail }) => {
+      if (!detail || detail.area !== "style" || !document.body.contains(root)) return;
+      try {
+        const s = await (await fetch("/get_settings", { credentials: "same-origin" })).json();
+        forceTheme = s?.ViewerThemeMode?.[1] || "auto";
+        forceLang = s?.ViewerLangMode?.[1] || "auto";
+        renderForceModes();
+      } catch (_) { /* 下次進頁面會重讀 */ }
+    });
+
     function renderForceModes() {
       root.querySelectorAll("[data-vt-theme-btn]").forEach(b => {
         b.classList.toggle("is-active", b.dataset.vtThemeBtn === forceTheme);
