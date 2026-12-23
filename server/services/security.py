@@ -591,6 +591,69 @@ def rate_limit(
     return decorator
 
 
+# ─── Login: count failures only, plus a backoff no single IP controls ────────
+#
+# Security review B1: every login attempt, successful ones included, used the
+# per-IP budget, and behind a proxy without TRUST_X_FORWARDED_FOR (or a venue
+# NAT) that budget is shared, so five wrong guesses by anyone locked the host
+# out. Now only failures are charged. A server-wide backoff slows guessing
+# spread over many IPs by delaying failed responses; a correct password is
+# never delayed or refused by it, so it cannot be used to lock anyone out.
+
+LOGIN_BACKOFF_WINDOW = 60.0
+LOGIN_BACKOFF_FREE_FAILURES = 10
+LOGIN_BACKOFF_STEP = 0.25
+LOGIN_BACKOFF_MAX = 3.0
+_login_failures: deque = deque()
+_login_failures_lock = threading.Lock()
+
+
+def login_failure_guard(func):
+    """Refuse an IP that already used its failure budget; charge nothing yet."""
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        client_ip = _get_client_ip()
+        verdict = _check_ip_rules(client_ip)
+        if verdict == "deny":
+            _record_rate_event("login", client_ip, False)
+            _abort_rate_limited()
+        if verdict != "allow":
+            limit = current_app.config.get("LOGIN_RATE_LIMIT", 5)
+            window = current_app.config.get("LOGIN_RATE_WINDOW", 300)
+            key = f"login:{client_ip}"
+            if not rate_limiter.would_allow(key, limit, window):
+                _record_rate_event("login", client_ip, False)
+                _abort_rate_limited(key, limit, window)
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+def charge_login_failure() -> float:
+    """Charge a failed login to its IP and return the server-wide delay to apply."""
+    client_ip = _get_client_ip()
+    if _check_ip_rules(client_ip) != "allow":
+        limit = current_app.config.get("LOGIN_RATE_LIMIT", 5)
+        window = current_app.config.get("LOGIN_RATE_WINDOW", 300)
+        rate_limiter.allow(f"login:{client_ip}", limit, window)
+    _record_rate_event("login", client_ip, True)
+    now = time.time()
+    with _login_failures_lock:
+        while _login_failures and now - _login_failures[0] > LOGIN_BACKOFF_WINDOW:
+            _login_failures.popleft()
+        _login_failures.append(now)
+        excess = len(_login_failures) - LOGIN_BACKOFF_FREE_FAILURES
+    if excess <= 0:
+        return 0.0
+    return min(LOGIN_BACKOFF_MAX, excess * LOGIN_BACKOFF_STEP)
+
+
+def reset_login_backoff() -> None:
+    with _login_failures_lock:
+        _login_failures.clear()
+
+
 def fire_token_state() -> str:
     """Classify the request's ``X-Fire-Token`` header: absent / valid / invalid.
 

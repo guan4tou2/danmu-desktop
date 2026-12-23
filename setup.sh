@@ -13,7 +13,7 @@ _warn()    { echo -e "${YELLOW}[WARN]${NC}  $*"; }
 _info()    { echo -e "${CYAN}[INFO]${NC}  $*"; }
 _ok()      { echo -e "${GREEN}[ OK ]${NC}  $*"; }
 
-_WEAK_PASSWORDS="changeme password admin 123456"
+_WEAK_PASSWORDS="changeme password admin 123456 your_secure_password_here"
 
 _check_weak_password() {
   local val="$1"

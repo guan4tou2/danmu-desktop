@@ -460,7 +460,6 @@ def test_factory_reset_service_removes_only_runtime_state_files(tmp_path, monkey
 
     assert result["ok"] is True
     assert set(result["removed"]) == {
-        "audit.log",
         "broadcast.json.tmp",
         "sessions_archive.jsonl",
         "settings.json",
@@ -469,6 +468,8 @@ def test_factory_reset_service_removes_only_runtime_state_files(tmp_path, monkey
     }
     assert (runtime / "keep.png").exists()
     assert (runtime / ".gitignore").exists()
+    # 稽核紀錄要撐過重置（審查 SEC4-07），重置本身也記在裡面。
+    assert (runtime / "audit.log").exists()
 
 
 def test_factory_reset_stops_the_scheduler_before_deleting_files(tmp_path, monkeypatch):
