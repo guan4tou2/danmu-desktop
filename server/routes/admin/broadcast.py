@@ -201,6 +201,8 @@ def broadcast_events():
                 state.get("stopped"),
                 bool(state["queue_size"]),
                 onscreen_limiter.has_waiting(),
+                # 開始有訊息沒上螢幕時立刻通知，控制台的提醒不必等 30 秒的輪詢。
+                onscreen_limiter.has_lost(),
                 stage.rehearsing,
                 stage.questions_enabled,
                 stage.adaptive,

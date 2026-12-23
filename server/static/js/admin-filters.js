@@ -213,6 +213,7 @@
               <input type="number" id="blockRuleWindowSec" class="admin-ui-input" value="60" min="1" max="3600" />
             </label>
           </div>
+          <p id="blockRulePreview" class="admin-block-preview" aria-live="polite"></p>
         </div>
 
         <div class="admin-flt-v4__quick" data-flt-quick>
@@ -274,6 +275,7 @@
           <span>${escapeHtml(t(MATCH_LABEL_KEY[view.match]))}</span>
           <span class="admin-block-row__action" data-action="${escapeHtml(view.action)}">${escapeHtml(t(ACTION_LABEL_KEY[view.action] || "fltActBlock"))}</span>
           <span>${escapeHtml(lifetimeLabel(rule))}</span>
+          ${rule.timeouts ? `<span class="admin-block-row__warn" title="${escapeHtml(t("blkTimedOutHint"))}">${escapeHtml(t("blkTimedOut", { n: rule.timeouts }))}</span>` : ""}
         </span>
         <label class="admin-block-row__toggle" title="${escapeHtml(rule.enabled ? t("enabled") : t("disabled"))}">
           <input type="checkbox" class="sr-only filter-toggle-cb" data-rule-id="${id}" ${rule.enabled ? "checked" : ""} />
@@ -430,8 +432,66 @@
     return t(fallbackKey);
   }
 
+  // ── 預檢（F9）：還沒存就先看最近的訊息裡會命中幾則 ──────────────────
+
+  let _previewTimer = 0;
+  let _previewSeq = 0;
+
+  // 這一行一直佔著位置、只換字：出現與消失都不推動下方的版面。
+  function clearPreview() {
+    const out = el("blockRulePreview");
+    if (!out) return;
+    out.textContent = "";
+    out.dataset.state = "";
+  }
+
+  function schedulePreview() {
+    clearTimeout(_previewTimer);
+    _previewTimer = setTimeout(runPreview, 500);
+  }
+
+  async function runPreview() {
+    const out = el("blockRulePreview");
+    if (!out) return;
+    const match = el("blockRuleMatch").value;
+    const rule = readForm();
+    if (!rule.pattern || match === "rate_limit" || match === "fingerprint") {
+      clearPreview();
+      return;
+    }
+    const seq = ++_previewSeq;
+    try {
+      const resp = await window.csrfFetch("/admin/filters/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rule: rule }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (seq !== _previewSeq) return; // 使用者已經又改了字
+      if (!resp.ok) {
+        out.dataset.state = "fail";
+        out.textContent = errorMessage(data, "testError");
+      } else if (data.timed_out) {
+        out.dataset.state = "fail";
+        out.textContent = t("blkPreviewTimedOut");
+      } else if (!data.checked) {
+        out.dataset.state = "";
+        out.textContent = t("blkPreviewNoMessages");
+      } else {
+        out.dataset.state = data.matched ? "hit" : "";
+        out.textContent = t("blkPreviewResult", { checked: data.checked, matched: data.matched })
+          + (data.samples && data.samples[0] ? " " + t("blkPreviewExample", { text: data.samples[0] }) : "");
+      }
+    } catch (_) {
+      if (seq === _previewSeq) clearPreview(); // 預檢只是提示，失敗不擋新增
+    }
+  }
+
   function resetForm() {
     _formSeq += 1;
+    clearTimeout(_previewTimer);
+    _previewSeq += 1;
+    clearPreview();
     _editing = null;
     el("blockRuleInput").value = "";
     el("blockRuleReplacement").value = "";
@@ -825,6 +885,9 @@
   function wire(section) {
     el("blockRuleMatch").addEventListener("change", syncOptions);
     el("blockRuleAction").addEventListener("change", syncOptions);
+    el("blockRuleMatch").addEventListener("change", schedulePreview);
+    el("blockRuleAction").addEventListener("change", schedulePreview);
+    el("blockRuleInput").addEventListener("input", schedulePreview);
     el("blockRuleSubmit").addEventListener("click", submit);
     el("blockRuleCancel").addEventListener("click", resetForm);
     el("blockRuleInput").addEventListener("keydown", (e) => {

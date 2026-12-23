@@ -140,6 +140,12 @@
         p.expiring ? t("stageExpiring")+" "+p.expiring : "",
         t("stageActive")+" "+p.active+" / "+(p.cap||"∞")
       ].filter(Boolean).join(" · ");
+      // 畫面太滿而沒上螢幕的則數（最近一分鐘）。主持人看得到才會去調上限。
+      const lost = pressure.closest(".admin-broadcast-page")?.querySelector("[data-bc-lost]");
+      if (lost) {
+        lost.hidden = !p.lost;
+        if (p.lost) lost.querySelector("[data-bc-lost-text]").textContent = ServerI18n.t("stageLost", { n: p.lost });
+      }
       el('[data-stage="discard"]').disabled = !waiting;
       el('[data-stage="stop"]').disabled = !!data.stopped;
       el('[data-stage="rehearse"]').hidden = s.rehearsing;

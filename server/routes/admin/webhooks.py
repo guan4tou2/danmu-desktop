@@ -148,6 +148,31 @@ def list_webhook_events():
     return _json_response({"events": [dict(e) for e in EVENT_CATALOG]})
 
 
+@admin_bp.route("/webhooks/try", methods=["POST"])
+@rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
+@require_csrf
+@require_login
+def try_webhook():
+    """Send one test payload to an address before it is saved (F9 preflight)."""
+    data = request.get_json(silent=True) or {}
+    validated, errors = validate_request(WebhookSchema, data)
+    if errors:
+        return _json_response({"error": "Validation failed", "details": errors}, 400)
+    from ...services.webhook import webhook_service
+
+    try:
+        result = webhook_service.try_destination(validated)
+    except ValueError as e:
+        return _json_response({"error": str(e)}, 400)
+    audit_log.append(
+        "webhooks",
+        "try",
+        actor="admin",
+        meta={"url": validated.get("url"), "ok": result["ok"], "status": result["status"]},
+    )
+    return _json_response(result)
+
+
 @admin_bp.route("/webhooks/test", methods=["POST"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf

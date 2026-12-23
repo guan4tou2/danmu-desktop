@@ -147,6 +147,31 @@ def test_filter_rule():
         return _json_response({"error": str(e)}, 400)
 
 
+@admin_bp.route("/filters/preview", methods=["POST"])
+@rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
+@require_csrf
+@require_login
+def preview_filter_rule():
+    """F9 預檢：還沒存的規則套在最近的訊息上，會命中幾則。"""
+    from ...services import live_feed_buffer
+
+    data = request.get_json(silent=True) or {}
+    rule_data = data.get("rule", {}) if isinstance(data, dict) else {}
+    if not isinstance(rule_data, dict):
+        return _json_response({"error": "Validation failed"}, 400)
+    texts = [
+        str(e.get("data", {}).get("text") or "")
+        for e in reversed(live_feed_buffer.snapshot()[-200:])
+        if isinstance(e, dict)
+    ]
+    try:
+        return _json_response(_engine().preview_rule(rule_data, [t for t in texts if t]))
+    except RuleValidationError as e:
+        return _json_response({"error": str(e), "code": e.code}, 400)
+    except ValueError as e:
+        return _json_response({"error": str(e)}, 400)
+
+
 @admin_bp.route("/filters/events", methods=["GET"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_login

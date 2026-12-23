@@ -6,7 +6,7 @@ and cached in-memory after first load.
 
 Keys:
     max_onscreen_danmu: int in [0, 200]  (0 = unlimited, default 20)
-    overflow_mode: "drop" | "queue"      (default "drop")
+    overflow_mode: "drop" | "queue"      (default "queue")
 
 When disk writes fail (host bind-mount owned by wrong UID, read-only FS),
 we log once and continue with in-memory state. Admin UI still works, the
@@ -28,7 +28,12 @@ _lock = threading.RLock()
 _state: Optional[Dict] = None
 _write_failure_logged: bool = False
 
-_DEFAULTS = {"max_onscreen_danmu": 20, "overflow_mode": "drop"}
+# Queue by default (owner decision 2026-12-23): at 20 lanes a scrolling
+# message holds one for about 16 s, so the screen takes ~1.2 messages a
+# second; in drop mode a busy room loses most of its messages without the
+# host noticing. Queued messages wait up to 60 s, and the viewer is told so.
+# A venue that saved its own choice keeps it.
+_DEFAULTS = {"max_onscreen_danmu": 20, "overflow_mode": "queue"}
 _VALID_MODES = ("drop", "queue")
 _MAX_CAP = 200
 

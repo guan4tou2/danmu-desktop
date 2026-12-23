@@ -99,6 +99,6 @@ def reset() -> None:
 
 
 def snapshot() -> List[Dict[str, Any]]:
-    """Test hook — return a copy of the buffer (for assertion convenience)."""
+    """A copy of the buffer: tests, and the block-rule preview (F9)."""
     with _lock:
         return [dict(e) for e in _buffer]

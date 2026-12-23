@@ -145,8 +145,10 @@
                 </fieldset>
                 <div class="admin-wh-form-actions">
                   <button type="submit" class="admin-ui-action is-primary admin-wh-form-action">${ServerI18n.t("webhooksRegisterBtn")}</button>
+                  <button type="button" class="admin-ui-action admin-wh-form-action" data-wh-action="try">${ServerI18n.t("webhooksTryBtn")}</button>
                   <button type="button" class="admin-ui-action admin-wh-form-action" data-wh-action="hide-add">${ServerI18n.t("cancel")}</button>
                 </div>
+                <p class="admin-wh-try-result" data-wh-try-result role="status" hidden></p>
               </form>
 
               <div id="wh-list" class="admin-ui-list-stack admin-wh-list">
@@ -240,12 +242,51 @@
       });
     }
 
+    // 存進清單前先試送一次（F9）：網址打錯、對方不收，主持人在註冊前就知道。
+    async function _tryDestination(btn) {
+      const out = page.querySelector("[data-wh-try-result]");
+      const url = document.getElementById("wh-url").value.trim();
+      const events = Array.from(form.querySelectorAll('input[name="wh-event"]:checked')).map((cb) => cb.value);
+      if (!url) { document.getElementById("wh-url").focus(); return; }
+      if (events.length === 0) { showToast(ServerI18n.t("selectAtLeastOneEvent"), false); return; }
+      const payload = { url, events, format: document.getElementById("wh-format").value };
+      const secret = document.getElementById("wh-secret").value.trim();
+      if (secret) payload.secret = secret;
+      btn.disabled = true;
+      out.hidden = false;
+      out.dataset.state = "pending";
+      out.textContent = ServerI18n.t("webhooksTrySending");
+      try {
+        const res = await csrfFetch("/admin/webhooks/try", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          out.dataset.state = "ok";
+          out.textContent = ServerI18n.t("webhooksTryOk", { status: data.status });
+        } else {
+          out.dataset.state = "fail";
+          const reason = data.error === "Validation failed" ? ServerI18n.t("webhooksTryInvalid") : (data.error || "");
+          out.textContent = ServerI18n.t("webhooksTryFail", { reason });
+        }
+      } catch (err) {
+        out.dataset.state = "fail";
+        out.textContent = ServerI18n.t("webhooksTryFail", { reason: String(err && err.message || err) });
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     page.addEventListener("click", (e) => {
       // Show / hide add form
       const showAdd = e.target.closest("[data-wh-action='show-add']");
       if (showAdd) { if (form) form.hidden = false; return; }
       const hideAdd = e.target.closest("[data-wh-action='hide-add']");
       if (hideAdd) { if (form) form.hidden = true; return; }
+      const tryBtn = e.target.closest("[data-wh-action='try']");
+      if (tryBtn) { _tryDestination(tryBtn); return; }
 
       // Delivery log filter
       const logFilter = e.target.closest("[data-wh-log-filter]");

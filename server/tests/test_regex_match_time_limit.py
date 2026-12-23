@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from server.services import filter_events, rule_regex
-from server.services.filter_engine import filter_engine
+from server.services.filter_engine import RuleValidationError, filter_engine
 from server.services.ws_state import update_ws_client_count
 
 # 在下面這段文字上要回溯約 2^28 步：沒有上限時要跑十幾秒（開發機實測 n=27 約 10 秒），
@@ -450,3 +450,87 @@ def test_the_limit_works_inside_greenlets_under_gevent():
     assert [verdict for verdict, _ in out["results"]] == ["interrupted"] * 3
     assert all(elapsed < PROMPT for _, elapsed in out["results"])
     assert out["ticks_after"] > out["ticks_when_requests_done"]  # 其他 greenlet 還在跑
+
+
+# ── 後台看得出是哪條規則比不完（2026-12-23）──────────────────────────────
+
+
+def test_rule_list_marks_rules_that_timed_out():
+    _load([_rule("slow", "regex", SLOW, "block"), _rule("fine", "regex", "^ok$", "block")])
+    for _ in range(2):
+        filter_engine.check(SLOW_TEXT)
+    rules = {r["id"]: r for r in filter_engine.list_rules()}
+    assert rules["slow"]["timeouts"] == 2
+    assert rules["slow"]["last_timeout_at"] > 0
+    assert "timeouts" not in rules["fine"]
+
+
+def test_changing_the_pattern_clears_the_mark():
+    _load([_rule("slow", "regex", SLOW, "block")])
+    filter_engine.check(SLOW_TEXT)
+    assert filter_engine.update_rule("slow", {"pattern": "^ok$"})
+    assert "timeouts" not in filter_engine.list_rules()[0]
+
+
+# ── 規則預檢（F9）───────────────────────────────────────────────────────────
+
+
+def test_preview_counts_recent_messages_the_rule_would_catch():
+    texts = ["大家好", "加入 http://spam.example 領獎", "好聽", "http://x.example"]
+    got = filter_engine.preview_rule(
+        {"type": "regex", "pattern": "https?://", "action": "block"}, texts
+    )
+    assert got["supported"] is True
+    assert (got["checked"], got["matched"]) == (4, 2)
+    assert got["samples"][0].startswith("加入")
+    assert filter_engine.list_rules() == [] or all(
+        r["pattern"] != "https?://" for r in filter_engine.list_rules()
+    )
+
+
+def test_preview_rejects_what_saving_would_reject():
+    with pytest.raises(RuleValidationError):
+        filter_engine.preview_rule({"type": "regex", "pattern": "(", "action": "block"}, ["a"])
+
+
+def test_preview_refuses_a_pattern_the_safety_check_catches():
+    with pytest.raises(RuleValidationError) as err:
+        filter_engine.preview_rule({"type": "regex", "pattern": SLOW, "action": "block"}, ["a"])
+    assert err.value.code == "regex_timeout"
+
+
+def test_preview_stops_at_a_message_it_cannot_finish_and_leaves_no_trace(monkeypatch):
+    # 通過安全檢查、卻在某一則真實訊息上比不完：預檢停下來回報，不留逾時紀錄。
+    real = filter_engine._evaluate
+
+    def slow_on_second(rule, text, fingerprint, deadline=None):
+        if text == "second":
+            return filter_engine._timed_out(rule, text)
+        return real(rule, text, fingerprint, deadline=deadline)
+
+    monkeypatch.setattr(filter_engine, "_evaluate", slow_on_second)
+    before = dict(filter_engine._timeouts)
+    got = filter_engine.preview_rule(
+        {"type": "regex", "pattern": "x", "action": "block"}, ["first", "second", "third"]
+    )
+    assert got["timed_out"] is True and got["checked"] == 2
+    assert filter_engine._timeouts == before
+
+
+def test_preview_route_reads_the_live_feed(client):
+    from server.services import live_feed_buffer
+
+    live_feed_buffer.reset()
+    for text in ("hi", "buy now", "BUY NOW cheap"):
+        live_feed_buffer.append({"text": text})
+    client.post("/login", data={"password": "test"})
+    with client.session_transaction() as sess:
+        csrf = sess.get("csrf_token", "")
+    resp = client.post(
+        "/admin/filters/preview",
+        json={"rule": {"type": "keyword", "pattern": "buy now", "action": "block"}},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert resp.status_code == 200
+    assert resp.get_json()["matched"] == 2
+    live_feed_buffer.reset()
