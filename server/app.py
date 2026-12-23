@@ -60,6 +60,7 @@ def _build_hsts_header(config) -> str:
 
 
 _I18N_SUPPORTED = ("zh", "en", "ja", "ko")
+_HTML_LANG = {"zh": "zh-Hant", "en": "en", "ja": "ja", "ko": "ko"}
 
 
 def _pick_i18n_lang() -> str:
@@ -205,6 +206,9 @@ def create_app(config_class=Config):
         return {
             "csp_nonce": getattr(g, "csp_nonce", ""),
             "i18n_lang": _pick_i18n_lang(),
+            # 首次繪製的 <html lang> 跟送出的那支翻譯同一個語言：螢幕閱讀器與
+            # :lang() 挑 CJK 字型都靠它，不能等 JS 改。
+            "html_lang": _HTML_LANG[_pick_i18n_lang()],
             "app_version": Config.APP_VERSION,
             "app_name": Config.APP_NAME,
             "captcha_provider": Config.CAPTCHA_PROVIDER,

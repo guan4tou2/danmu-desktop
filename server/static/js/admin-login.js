@@ -27,19 +27,6 @@
     return {};
   }
 
-  function _getLoginOpsContact() {
-    // Optional admin contact surfaced on the lockout screen. Reads from
-    // currentSettings.OpsContact (populated by fetchLatestSettings() before
-    // renderLogin runs).
-    const currentSettings = _settings();
-    if (currentSettings && typeof currentSettings.OpsContact !== "undefined") {
-      const oc = currentSettings.OpsContact;
-      if (Array.isArray(oc)) return oc[3] || oc[0] || null;
-      if (typeof oc === "string") return oc;
-    }
-    return null;
-  }
-
   function renderLogin() {
     const appContainer = _ctx().appContainer || document.getElementById("app-container");
     if (!appContainer) return;
@@ -174,10 +161,6 @@
   function renderLockout(seconds) {
     const card = document.getElementById("adminLoginCard");
     if (!card) return;
-    const opsContact = _getLoginOpsContact();
-    const contactHtml = opsContact
-      ? `<a class="admin-lockout-contact" href="${opsContact}" target="_blank" rel="noopener noreferrer">${ServerI18n.t("lockoutContactAdmin")}</a>`
-      : "";
 
     card.classList.add("admin-lockout-card");
     card.innerHTML = `
@@ -194,7 +177,6 @@
           <span class="admin-lockout-countdown-unit">${ServerI18n.t("lockoutRemaining")}</span>
         </div>
         <div class="admin-lockout-meta">${ServerI18n.t("lockoutReason")}</div>
-        ${contactHtml}
       </div>
     `;
 

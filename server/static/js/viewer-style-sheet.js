@@ -210,9 +210,13 @@
 
     const fx = effectLabels();
     const parts = [colorLabel(hex), sizeLabel()];
-    parts.push(fx.length ? fx.join("・") : t("viewerNoEffect", "無效果"));
-    // 首屏只剩一顆色點，摘要改放在它的可讀名稱裡。
-    if (styleRow) styleRow.setAttribute("aria-label", t("viewerStyle", "樣式") + "：" + parts.join("、"));
+    const sep = t("viewerListSep", "、");
+    parts.push(fx.length ? fx.join(sep) : t("viewerNoEffect", "無效果"));
+    // 首屏只剩一顆色點，摘要改放在它的可讀名稱裡。分隔符號跟著語言走。
+    if (styleRow) {
+      styleRow.setAttribute("aria-label",
+        t("viewerStyleSummary", "樣式：{s}").replace("{s}", parts.join(sep)));
+    }
 
     // 抽層內的即時預覽跟著換色／換字級
     $$("[data-sheet-preview-text]").forEach((el) => {
@@ -411,5 +415,7 @@
   // main.js 是 defer 載入且會非同步補上效果按鈕，等它一輪再算一次摘要。
   setTimeout(boot, 300);
   setTimeout(refreshSummary, 1200);
-  document.addEventListener("i18n:changed", boot);
+  // 等 main.js 的監聽器先把效果按鈕換成新語言（它較晚掛上，同一輪派送裡
+  // 排在後面），再算摘要，不然樣式列的可讀名稱會留著舊語言的效果名。
+  document.addEventListener("i18n:changed", () => setTimeout(boot, 0));
 })();

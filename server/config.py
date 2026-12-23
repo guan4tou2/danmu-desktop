@@ -276,7 +276,6 @@ class Config:
         "FontFamily",
         "Effects",
         "Layout",
-        "Nickname",
         "ViewerThemeMode",
         "ViewerLangMode",
         "ViewerFireCooldownSec",

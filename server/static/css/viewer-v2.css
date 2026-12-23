@@ -1484,7 +1484,7 @@ body[data-viewer-state]{
   background: color-mix(in srgb, var(--color-primary) 20%, transparent);
 }/* Visible on mobile only — desktop 用 hero 工具列的 .viewer-theme-chip */
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .viewer-hamburger{ display: inline-flex; }}/* Bottom sheet container */
 
 .viewer-mobile-sheet{
@@ -1603,7 +1603,7 @@ body[data-viewer-state]{
   text-decoration: underline;
 }
 
-@media (min-width: 769px) {
+@media (min-width: 768px) {
   .viewer-mobile-sheet{ display: none !important; }}/* ═══════════════════════════════════════════════════════════════════
  * Desktop theme chip (design v4 brief 0518-v3 #1, 2026-05-18)
  * 3-segment ☼/◐/☾ toggle in .viewer-topbar. Hidden on mobile
@@ -1655,9 +1655,9 @@ body.viewer-body-v2.is-dark .viewer-theme-chip-seg.is-active{
 body.viewer-body-v2.is-dark .viewer-theme-chip,
 body.viewer-body-v2.is-dark .viewer-theme-chip-seg{
   border-color: var(--hud-line);
-}/* Mobile (≤768px) — hide desktop chip; hamburger sheet covers same flow */
+}/* Mobile (≤767px) — hide desktop chip; hamburger sheet covers same flow */
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .viewer-theme-chip{ display: none; }}/* ═══════════════════════════════════════════════════════════════════
  * Viewer poll multi-Q (design v4 brief P1 #1, 2026-05-18)
  * Image hero · progress dots · auto-mode timer bar.
@@ -2009,7 +2009,7 @@ body:has(.viewer-offline-card) #viewerPollPane { display: none; }
 .viewer-poll-card:has(.viewer-poll-option.is-voted) .viewer-poll-meta { display: none; }
 
 /* 頁尾的 GitHub 與版本號在手機上收進 ☰。 */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .site-footer { display: none; }
 }
 
@@ -2612,3 +2612,10 @@ input[type="range"]:focus-visible {
   border-radius: var(--radius-md);
 }
 #viewer-session-ended-overlay::backdrop { background: var(--color-overlay); }
+
+/* 斷點：手機 ≤767、桌面 ≥768（跟 viewer-style-sheet.js 的 matchMedia 一致）。
+ * 之前混用 768／769，剛好 768px 寬時兩套版面同時生效。 */
+
+/* 桌面頂欄的語言切換沿用主題切換的外形，字比 ☼☾ 寬，用一般字體。 */
+.viewer-lang-chip .viewer-theme-chip-seg { font-family: inherit; }
+.viewer-lang-chip[hidden] { display: none; }

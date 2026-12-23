@@ -210,7 +210,9 @@ test("viewer theme and language overrides respect admin force mode", () => {
     .toBeLessThan(mainSrc.indexOf('const operator = _readUnifiedMode();'));
   expect(mainSrc).toContain('chip.hidden = forced;');
   expect(mainSrc).toContain('themeRow.hidden = themeForced;');
-  expect(mainSrc).toContain('langRow.hidden = langForced;');
+  // ☰ 的語言列與桌面頂欄的語言切換一起藏（2026-12-24 加桌面入口）。
+  expect(mainSrc).toContain('[langRow, document.getElementById("viewerLangChip")].forEach');
+  expect(mainSrc).toContain('row.hidden = langForced;');
   expect(mainSrc).toContain('if (isLangForced()) return;');
   expect(mainSrc).toContain('window.syncViewerOverrideControlVisibility = syncOverrideControlVisibility;');
 

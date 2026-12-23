@@ -96,6 +96,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // them without hitting a TDZ ReferenceError.
   // 伺服器在首次繪製時就標好了大螢幕有沒有連上（body.viewer-screen-off）。
   let _overlayOnline = !document.body.classList.contains("viewer-screen-off");
+  let _lastOverlayCount = _overlayOnline ? 1 : 0;
   let _displayState = null;
   let _sendPending = false;
   let _draftRevision = 0;
@@ -1337,10 +1338,11 @@ document.addEventListener("DOMContentLoaded", () => {
         themeRow.setAttribute("aria-hidden", themeForced ? "true" : "false");
       }
       const langForced = isLangForced();
-      if (langRow) {
-        langRow.hidden = langForced;
-        langRow.setAttribute("aria-hidden", langForced ? "true" : "false");
-      }
+      [langRow, document.getElementById("viewerLangChip")].forEach((row) => {
+        if (!row) return;
+        row.hidden = langForced;
+        row.setAttribute("aria-hidden", langForced ? "true" : "false");
+      });
     };
     window.syncViewerOverrideControlVisibility = syncOverrideControlVisibility;
 
@@ -1426,7 +1428,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // Lang segment buttons
-    const langBtns = sheet.querySelectorAll("[data-lang-choice]");
+    // ☰ 裡的四顆加上桌面頂欄的四顆，一起高亮。
+    const langBtns = document.querySelectorAll("[data-lang-choice]");
     const applyLang = (lang) => {
       langBtns.forEach((b) => {
         const on = b.dataset.langChoice === lang;
@@ -1512,38 +1515,48 @@ document.addEventListener("DOMContentLoaded", () => {
   // unit, min, max } per param. step is derived (1 when max > 10, 0.1
   // otherwise) to match the design.
   const EFFECT_PARAM_SPEC = {
-    glow:    { name: "發光", params: [
-      { key: "brightness", label: "亮度",       value: 80,  unit: "%",   min: 20,  max: 100 },
-      { key: "spread",     label: "擴散",       value: 12,  unit: "px",  min: 4,   max: 32 },
+    glow:    { params: [
+      { key: "brightness", labelKey: "fxParamBrightness",       value: 80,  unit: "%",   min: 20,  max: 100 },
+      { key: "spread",     labelKey: "fxParamSpread",       value: 12,  unit: "px",  min: 4,   max: 32 },
     ]},
-    blink:   { name: "閃爍", params: [
-      { key: "rate",       label: "頻率",       value: 3,   unit: "Hz",  min: 1,   max: 10 },
-      { key: "minOpacity", label: "最低透明度", value: 20,  unit: "%",   min: 0,   max: 80 },
+    blink:   { params: [
+      { key: "rate",       labelKey: "fxParamRate",       value: 3,   unit: "Hz",  min: 1,   max: 10 },
+      { key: "minOpacity", labelKey: "fxParamMinOpacity", value: 20,  unit: "%",   min: 0,   max: 80 },
     ]},
-    bounce:  { name: "彈跳", params: [
-      { key: "height",     label: "高度",       value: 16,  unit: "px",  min: 4,   max: 40 },
-      { key: "rate",       label: "頻率",       value: 2,   unit: "Hz",  min: 1,   max: 6 },
+    bounce:  { params: [
+      { key: "height",     labelKey: "fxParamHeight",       value: 16,  unit: "px",  min: 4,   max: 40 },
+      { key: "rate",       labelKey: "fxParamRate",       value: 2,   unit: "Hz",  min: 1,   max: 6 },
     ]},
-    rainbow: { name: "彩虹", params: [
-      { key: "speed",      label: "速度",       value: 2,   unit: "s",   min: 0.5, max: 8 },
-      { key: "saturation", label: "飽和度",     value: 90,  unit: "%",   min: 30,  max: 100 },
+    rainbow: { params: [
+      { key: "speed",      labelKey: "fxParamSpeed",       value: 2,   unit: "s",   min: 0.5, max: 8 },
+      { key: "saturation", labelKey: "fxParamSaturation",     value: 90,  unit: "%",   min: 30,  max: 100 },
     ]},
-    shake:   { name: "震動", params: [
-      { key: "strength",   label: "強度",       value: 4,   unit: "px",  min: 1,   max: 12 },
-      { key: "rate",       label: "頻率",       value: 8,   unit: "Hz",  min: 2,   max: 20 },
+    shake:   { params: [
+      { key: "strength",   labelKey: "fxParamStrength",       value: 4,   unit: "px",  min: 1,   max: 12 },
+      { key: "rate",       labelKey: "fxParamRate",       value: 8,   unit: "Hz",  min: 2,   max: 20 },
     ]},
-    spin:    { name: "旋轉", params: [
-      { key: "speed",      label: "速度",       value: 1,   unit: "s/圈", min: 0.3, max: 4 },
+    spin:    { params: [
+      { key: "speed",      labelKey: "fxParamSpeed",       value: 1,   unit: "s", unitKey: "fxUnitPerTurn", min: 0.3, max: 4 },
     ]},
-    wave:    { name: "波浪", params: [
-      { key: "amplitude",  label: "振幅",       value: 8,   unit: "px",  min: 2,   max: 24 },
-      { key: "wavelength", label: "波長",       value: 40,  unit: "px",  min: 20,  max: 80 },
+    wave:    { params: [
+      { key: "amplitude",  labelKey: "fxParamAmplitude",       value: 8,   unit: "px",  min: 2,   max: 24 },
+      { key: "wavelength", labelKey: "fxParamWavelength",       value: 40,  unit: "px",  min: 20,  max: 80 },
     ]},
-    zoom:    { name: "縮放", params: [
-      { key: "maxScale",   label: "最大倍率",   value: 1.5, unit: "x",   min: 1.1, max: 3 },
-      { key: "rate",       label: "頻率",       value: 1,   unit: "Hz",  min: 0.5, max: 4 },
+    zoom:    { params: [
+      { key: "maxScale",   labelKey: "fxParamMaxScale",   value: 1.5, unit: "x",   min: 1.1, max: 3 },
+      { key: "rate",       labelKey: "fxParamRate",       value: 1,   unit: "Hz",  min: 0.5, max: 4 },
     ]},
   };
+
+  // 內建效果有翻譯；自訂的 .dme 沒有，就用它自己的 label，再不然用名稱。
+  const _effectName = (eff) => {
+    const key = "effect_" + eff;
+    const text = ServerI18n.t(key);
+    if (text !== key) return text;
+    const def = (_effectDefs || []).find((d) => d.name === eff);
+    return (def && def.label) || eff;
+  };
+  const _paramUnit = (p) => (p.unitKey ? ServerI18n.t(p.unitKey) : p.unit);
 
   function _refreshParamsPanel() {
     const panel = elements.effectParamsPanel;
@@ -1564,7 +1577,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const heading = document.createElement("div");
       heading.className = "viewer-effect-params-card__title";
-      heading.textContent = "● " + spec.name;
+      heading.textContent = "● " + _effectName(eff);
       card.appendChild(heading);
 
       const grid = document.createElement("div");
@@ -1579,11 +1592,11 @@ document.addEventListener("DOMContentLoaded", () => {
         head.className = "viewer-effect-params-card__row-head";
         const lbl = document.createElement("span");
         lbl.className = "viewer-effect-params-card__label";
-        lbl.textContent = p.label;
+        lbl.textContent = ServerI18n.t(p.labelKey);
         const valSpan = document.createElement("span");
         valSpan.className = "viewer-effect-params-card__value";
         const currentVal = selectedEffects[eff][p.key] ?? p.value;
-        valSpan.textContent = currentVal + p.unit;
+        valSpan.textContent = currentVal + _paramUnit(p);
         head.appendChild(lbl);
         head.appendChild(valSpan);
         row.appendChild(head);
@@ -1595,12 +1608,12 @@ document.addEventListener("DOMContentLoaded", () => {
         slider.step = p.max > 10 ? 1 : 0.1;
         slider.value = currentVal;
         slider.className = "viewer-effect-params-card__slider";
-        slider.setAttribute("aria-label", spec.name + " " + p.label);
+        slider.setAttribute("aria-label", _effectName(eff) + " " + ServerI18n.t(p.labelKey));
         slider.addEventListener("input", () => {
           const num = Number(slider.value);
           if (!selectedEffects[eff]) return;
           selectedEffects[eff][p.key] = num;
-          valSpan.textContent = num + p.unit;
+          valSpan.textContent = num + _paramUnit(p);
           _applyEffectParamsToPreview();
         });
         row.appendChild(slider);
@@ -1672,8 +1685,7 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.dataset.effectName = eff.name;
       btn.className = "effect-btn viewer-chip";
       btn.title = eff.description || "";
-      var effI18nKey = "effect_" + eff.name;
-      var label = ServerI18n.t(effI18nKey) !== effI18nKey ? ServerI18n.t(effI18nKey) : (eff.label || eff.name);
+      var label = _effectName(eff.name);
       // 設計稿 05 · V2：效果是純文字 pill，選中＝主色填滿。
       // 原本前綴的 ○/● 小圓點是多餘的第二套狀態指示，移除。
       btn.textContent = label;
@@ -1724,6 +1736,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   loadEffects();
 
+  // 切換語言後，由程式寫進畫面的字（不是 data-i18n 屬性）要重畫一次，
+  // 不然要等下一輪輪詢，效果按鈕與參數卡則永遠不會換。
+  document.addEventListener("i18n:changed", () => {
+    if (elements.effectButtons) {
+      elements.effectButtons.querySelectorAll("[data-effect-name]").forEach((btn) => {
+        btn.textContent = _effectName(btn.dataset.effectName);
+      });
+    }
+    _refreshParamsPanel();
+    _renderPollPane();
+    if (_displayState) updateDisplayState(_displayState);
+    else updateOverlayUI(_lastOverlayCount);
+    _refreshSendButtonGate();
+  });
+
   // Theme selector removed from viewer — per design brief, theme packs are
   // admin-only. Active theme is applied server-side; viewer just fires text.
 
@@ -1768,7 +1795,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // keeping the toast as fallback for rare states (network error, queue).
   // State vars (_cooldownEnd / _cooldownTimer / _bannerTimer)
   // are declared above so the gate refresh doesn't TDZ.
-  const _DEFAULT_PLACEHOLDER = (elements.danmuText && elements.danmuText.getAttribute("placeholder")) || "想對現場說點什麼？";
 
   function _resolveSendbarHint() {
     if (!elements.sendbarHint) {
@@ -1825,7 +1851,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (left <= 0) {
       _cooldownEnd = 0;
       if (_cooldownTimer) { clearInterval(_cooldownTimer); _cooldownTimer = null; }
-      if (elements.danmuText) elements.danmuText.placeholder = _DEFAULT_PLACEHOLDER;
+      // 每次取當下語言的字：開機時記下的那句在切換語言後就不對了。
+      if (elements.danmuText) elements.danmuText.placeholder = ServerI18n.t("placeholder");
       if (elements.btnSendText) elements.btnSendText.textContent = ServerI18n.t("fireDanmu");
       if (elements.btnSendIcon) elements.btnSendIcon.classList.remove("hidden");
       if (elements.btnSend) elements.btnSend.classList.remove("is-cooldown");
@@ -2014,7 +2041,7 @@ document.addEventListener("DOMContentLoaded", () => {
             _markPollOptionVoted(vote.key);
             if (window.ViewerStates) {
               window.ViewerStates.showThankYou({
-                question: vote.question || window._lastPollQuestion || "進行中的投票",
+                question: vote.question || window._lastPollQuestion || ServerI18n.t("viewerActivePoll"),
                 choice: vote.key || "",
                 fp: clientFingerprint,
               });
@@ -2034,7 +2061,7 @@ document.addEventListener("DOMContentLoaded", () => {
               retryAfter: Number.isFinite(retryAfter) ? retryAfter : 0,
             });
           } else {
-            showToast("發送太快，請稍後再試", false);
+            showToast(ServerI18n.t("hintCooldown"), false);
           }
           return;
         }
@@ -2173,8 +2200,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const s = Math.floor(ms / 1000);
     const m = Math.floor(s / 60);
     const r = s % 60;
-    if (m === 0) return `${s} 秒`;
-    return `${m} 分 ${String(r).padStart(2, "0")} 秒`;
+    if (m === 0) return ServerI18n.t("durSeconds", { s });
+    return ServerI18n.t("durMinSec", { m, s: String(r).padStart(2, "0") });
   }
 
   function _ensureExtendedOffline() {
@@ -2183,17 +2210,17 @@ document.addEventListener("DOMContentLoaded", () => {
     el.className = "admin-eoff";
     el.innerHTML = `
       <div class="admin-eoff__card">
-        <div class="admin-eoff__icon">⚡</div>
-        <div class="admin-eoff__title">無法連線到伺服器</div>
-        <div class="admin-eoff__sub" data-eoff-sub>已離線 1 分 00 秒</div>
-        <div class="admin-eoff__desc">已超過 60 秒無法連線。請確認網路狀態，或聯繫活動主辦方。</div>
+        <div class="admin-eoff__icon" aria-hidden="true"><svg viewBox="0 0 256 256" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="M48 40 208 216M25.94 98.49a152 152 0 0 1 49.6-29.82M230.06 98.49A151.6 151.6 0 0 0 106 59.2M60.4 132.43a104 104 0 0 1 49.9-24.53M195.6 132.43a103.8 103.8 0 0 0-28.94-17.91M94.4 166.37a56 56 0 0 1 67.2 0"/><circle cx="128" cy="200" r="4"/></svg></div>
+        <div class="admin-eoff__title">${ServerI18n.t("eoffTitle")}</div>
+        <div class="admin-eoff__sub" data-eoff-sub></div>
+        <div class="admin-eoff__desc">${ServerI18n.t("eoffDesc")}</div>
         <div class="admin-eoff__queue" data-eoff-queue hidden>
           <div class="admin-eoff__queue-label" data-eoff-queue-label></div>
           <div class="admin-eoff__queue-text" data-eoff-queue-text></div>
           <div class="admin-eoff__queue-foot">${ServerI18n.t("eoffDraftFoot")}</div>
         </div>
-        <button type="button" class="admin-eoff__retry" data-eoff-retry>強制重新連線</button>
-        <a class="admin-eoff__home" href="/">返回首頁</a>
+        <button type="button" class="admin-eoff__retry" data-eoff-retry>${ServerI18n.t("eoffRetry")}</button>
+        <a class="admin-eoff__home" href="/">${ServerI18n.t("eoffHome")}</a>
       </div>`;
     document.body.appendChild(el);
     _extendedOfflineEl = el;
@@ -2282,7 +2309,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const sub = card.querySelector("[data-eoff-sub]");
         const queueBox = card.querySelector("[data-eoff-queue]");
         const queueText = card.querySelector("[data-eoff-queue-text]");
-        if (sub) sub.textContent = `已離線 ${_fmtOfflineDuration(offlineDur)}`;
+        if (sub) sub.textContent = ServerI18n.t("eoffOffline", { d: _fmtOfflineDuration(offlineDur) });
         if (queueBox) {
           const draftLabel = card.querySelector("[data-eoff-queue-label]");
           queueBox.hidden = !draftText;
@@ -2321,6 +2348,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Track online state for the FIRE button gate (design v3-r10:
     // 觀眾在 overlay 未連線時不能送出, 避免訊息石沉大海).
     const wasOnline = _overlayOnline;
+    _lastOverlayCount = count;
     _overlayOnline = count > 0;
     if (elements.overlayStatus) elements.overlayStatus.dataset.connected = String(_overlayOnline);
     if (wasOnline !== _overlayOnline) _refreshSendButtonGate();
@@ -2410,26 +2438,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function _getOpsContact() {
-    // Optional operator contact — read from /get_settings payload. Safe to
-    // call even if the key is absent (we only render if truthy).
-    if (currentSettings && typeof currentSettings.OpsContact !== "undefined") {
-      const oc = currentSettings.OpsContact;
-      if (Array.isArray(oc)) return oc[3] || oc[0] || null;
-      if (typeof oc === "string") return oc;
-    }
-    return null;
-  }
-
   function showOfflineCard() {
     if (!fireContent || _offlineCardActive) return;
     _offlineCardActive = true;
     fireContent.hidden = true;
-
-    const opsContact = _getOpsContact();
-    const contactHtml = opsContact
-      ? `<a class="viewer-offline-btn is-secondary" href="${opsContact}" target="_blank" rel="noopener noreferrer">${ServerI18n.t("offlineContactOps")}</a>`
-      : "";
 
     fireContent.insertAdjacentHTML("afterend", `
       <div class="viewer-offline-card" role="alert" aria-live="assertive">
@@ -2450,7 +2462,6 @@ document.addEventListener("DOMContentLoaded", () => {
           <button type="button" class="viewer-offline-btn" id="offlineReloadBtn">
             ${ServerI18n.t("offlineReload")}
           </button>
-          ${contactHtml}
         </div>
       </div>
     `);

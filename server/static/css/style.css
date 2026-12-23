@@ -13921,18 +13921,9 @@ body.is-light .admin-login-wordmark.is-on-light,
 }
 
 
-.admin-lockout-contact {
-  display: inline-block;
-  margin-top: var(--space-1);
-  color: var(--color-ink-accent);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  letter-spacing: 1.5px;
-  text-decoration: none;
-  text-transform: uppercase;
-}
 
-.admin-lockout-contact:hover { color: var(--color-primary-hover); text-decoration: underline; }
+
+
 
 
 /* 2026-09-06 設計稿 06 · L2：密碼錯誤是錯誤，不是警告——不管還剩幾次都
