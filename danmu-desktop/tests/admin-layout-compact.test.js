@@ -803,15 +803,20 @@ test("admin Live Feed row composes shared controls; bulk flow retired", () => {
   expect(liveFeedSrc).not.toContain("admin-poll-btn");
 });
 
-test("admin Scheduler and Sessions chips compose shared controls", () => {
+test("admin Scheduler actions and Sessions dots compose shared controls", () => {
   const rootDir = path.join(__dirname, "..", "..");
   const staticDir = path.join(rootDir, "server", "static", "js");
   const schedulerSrc = fs.readFileSync(path.join(staticDir, "admin-scheduler.js"), "utf8");
   const sessionsSrc = fs.readFileSync(path.join(staticDir, "admin-sessions.js"), "utf8");
 
-  expect(schedulerSrc).toContain('class="admin-ui-chip is-danger scheduler-remove-msg"');
-  expect(schedulerSrc).toContain('class="admin-ui-chip scheduler-job-toggle ${isPaused ? "is-active" : "is-warn"}"');
-  expect(schedulerSrc).toContain('class="admin-ui-chip is-danger scheduler-job-cancel"');
+  // DESIGN.md「元件依用途挑選」：藥丸元件只篩選或標示，動作用共用按鈕。
+  expect(schedulerSrc).toContain('class="admin-ui-action is-danger scheduler-remove-msg"');
+  expect(schedulerSrc).toContain('class="admin-ui-action scheduler-job-toggle ${isPaused ? "is-primary" : "is-warn"}"');
+  expect(schedulerSrc).toContain('class="admin-ui-action is-danger scheduler-job-cancel"');
+  expect(schedulerSrc).not.toContain("admin-ui-chip");
+  // 只有圖示的按鈕要有翻譯過的可讀名稱。
+  expect(schedulerSrc).toContain('aria-label="${escapeAttr(ServerI18n.t("cancelJobBtn"))}"');
+  expect(schedulerSrc).toContain('aria-label="${escapeAttr(ServerI18n.t("remove"))}"');
   // admin-replay.js（replay-v2-section）2026-09-07 隨「重播」分頁一起刪除，
   // 它的 refire / 匯出 JSON 都只掛在那一頁上（設計稿 08 · H1）。
   expect(fs.existsSync(path.join(staticDir, "admin-replay.js"))).toBe(false);
