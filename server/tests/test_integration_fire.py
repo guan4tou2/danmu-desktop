@@ -255,7 +255,8 @@ def test_fire_history_uses_xff_when_trusted(client):
         client.post(
             "/fire",
             json={"text": "xff trusted"},
-            headers={"X-Forwarded-For": "8.8.8.8, 10.0.0.1"},
+            # 最左邊是觀眾自己可以偽造的值；採用代理附加在最右邊的那一個。
+            headers={"X-Forwarded-For": "1.2.3.4, 8.8.8.8"},
             environ_base={"REMOTE_ADDR": "10.0.0.2"},
         )
         records = hist_svc.danmu_history.get_records()

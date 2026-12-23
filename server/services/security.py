@@ -53,9 +53,15 @@ class BaseRateLimiter:
 
 
 class InMemoryRateLimiter(BaseRateLimiter):
+    # How often allow() sweeps out buckets whose entries have all expired.
+    SWEEP_INTERVAL = 60.0
+
     def __init__(self):
         self.history = defaultdict(deque)
+        # Window last used per key, so the sweep knows when a bucket is dead.
+        self.windows: dict = {}
         self.lock = threading.Lock()
+        self._last_sweep = time.time()
 
     def allow(self, key: str, limit: int, window: int) -> bool:
         now = time.time()
@@ -66,11 +72,18 @@ class InMemoryRateLimiter(BaseRateLimiter):
             if len(dq) >= limit:
                 return False
             dq.append(now)
-            # Periodic cleanup: prune empty entries to prevent unbounded growth
-            if len(self.history) > 1000:
-                empty_keys = [k for k, v in self.history.items() if not v]
-                for k in empty_keys:
-                    del self.history[k]
+            self.windows[key] = window
+            # Every key ever seen (one per visitor IP and fingerprint) used to
+            # stay in memory: only empty deques were dropped, and a deque only
+            # empties when its own key comes back. A bucket whose newest entry
+            # is older than its window is fully expired, so dropping it changes
+            # no decision.
+            if now - self._last_sweep >= self.SWEEP_INTERVAL:
+                self._last_sweep = now
+                for k, v in list(self.history.items()):
+                    if not v or now - v[-1] > self.windows.get(k, 0):
+                        del self.history[k]
+                        self.windows.pop(k, None)
         return True
 
     def would_allow(self, key: str, limit: int, window: int) -> bool:
@@ -97,6 +110,7 @@ class InMemoryRateLimiter(BaseRateLimiter):
     def reset(self):
         with self.lock:
             self.history.clear()
+            self.windows.clear()
 
 
 rate_limiter: BaseRateLimiter = InMemoryRateLimiter()

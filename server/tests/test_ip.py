@@ -27,12 +27,23 @@ class TestGetClientIp:
         with app.test_request_context(environ_base={"REMOTE_ADDR": "::1"}):
             assert get_client_ip() == "::1"
 
-    def test_trusted_xff_returns_first_ip(self, app):
-        """When TRUST_X_FORWARDED_FOR is set, returns leftmost XFF entry."""
+    def test_trusted_xff_returns_proxy_appended_ip(self, app):
+        """When TRUST_X_FORWARDED_FOR is set, returns the rightmost XFF entry.
+
+        The leftmost entry is client-supplied: behind an appending proxy a
+        visitor could put any address there (security review B2).
+        """
         app.config["TRUST_X_FORWARDED_FOR"] = True
         headers = {"X-Forwarded-For": "10.0.0.1, 172.16.0.1"}
         with app.test_request_context(headers=headers, environ_base={"REMOTE_ADDR": "127.0.0.1"}):
-            assert get_client_ip() == "10.0.0.1"
+            assert get_client_ip() == "172.16.0.1"
+
+    def test_trusted_single_xff_entry(self, app):
+        """An overwriting proxy (Caddy) sends one entry: that is the client."""
+        app.config["TRUST_X_FORWARDED_FOR"] = True
+        headers = {"X-Forwarded-For": "203.0.113.7"}
+        with app.test_request_context(headers=headers, environ_base={"REMOTE_ADDR": "127.0.0.1"}):
+            assert get_client_ip() == "203.0.113.7"
 
     def test_untrusted_xff_ignores_header(self, app):
         """When TRUST_X_FORWARDED_FOR is not set, XFF header is ignored."""
@@ -44,7 +55,7 @@ class TestGetClientIp:
     def test_invalid_xff_falls_through_to_remote_addr(self, app):
         """Invalid XFF IP falls through to remote_addr."""
         app.config["TRUST_X_FORWARDED_FOR"] = True
-        headers = {"X-Forwarded-For": "not-an-ip, 172.16.0.1"}
+        headers = {"X-Forwarded-For": "172.16.0.1, not-an-ip"}
         with app.test_request_context(
             headers=headers, environ_base={"REMOTE_ADDR": "192.168.1.20"}
         ):
@@ -73,6 +84,6 @@ class TestGetClientIp:
     def test_xff_with_ipv6(self, app):
         """XFF with IPv6 address is accepted."""
         app.config["TRUST_X_FORWARDED_FOR"] = True
-        headers = {"X-Forwarded-For": "2001:db8::1, 10.0.0.1"}
+        headers = {"X-Forwarded-For": "10.0.0.1, 2001:db8::1"}
         with app.test_request_context(headers=headers, environ_base={"REMOTE_ADDR": "127.0.0.1"}):
             assert get_client_ip() == "2001:db8::1"

@@ -13,6 +13,7 @@ Danmu 特效插件管理服務
 
 import hashlib
 import logging
+import math
 import re
 import threading
 import time
@@ -335,8 +336,14 @@ def _sanitize_param(key: str, value: Any, param_def: Dict[str, Any]) -> str:
 
     if ptype in ("float", "int"):
         try:
-            num = float(value) if ptype == "float" else int(float(value))
-        except (TypeError, ValueError):
+            num = float(value)
+            if not math.isfinite(num):
+                # "inf", 1e999 and NaN: int() overflowed into a 500, and a
+                # float param could render "inf" into the CSS.
+                raise ValueError(value)
+            if ptype == "int":
+                num = int(num)
+        except (TypeError, ValueError, OverflowError):
             num = param_def.get("default", 0)
         lo = param_def.get("min", float("-inf"))
         hi = param_def.get("max", float("inf"))

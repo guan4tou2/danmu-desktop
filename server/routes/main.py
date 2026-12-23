@@ -191,6 +191,8 @@ def change_password():
         return _json_response({"error": "Unauthorized"}, 401)
 
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return _json_response({"error": "Body must be a JSON object"}, 400)
     current = data.get("current_password", "")
     new_pw = data.get("new_password", "")
     confirm = data.get("confirm_password", "")
