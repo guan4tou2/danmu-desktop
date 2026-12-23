@@ -6,7 +6,11 @@
       "i.example.com",
       "127.0.0.1",
       "192.168.1.20",
-      "nas.local"
+      "nas.local",
+      "0.0.0.0",
+      "198.18.0.5",
+      "172.31.255.1",
+      "172.32.0.1"
     ],
     "extensions": [
       "png"
@@ -100,6 +104,22 @@
     {
       "url": "https://192.168.1.20/a.png",
       "image": true
+    },
+    {
+      "url": "http://0.0.0.0/a.png",
+      "image": false
+    },
+    {
+      "url": "http://198.18.0.5/a.png",
+      "image": false
+    },
+    {
+      "url": "http://172.31.255.1/a.png",
+      "image": true
+    },
+    {
+      "url": "http://172.32.0.1/a.png",
+      "image": false
     }
   ]
 }

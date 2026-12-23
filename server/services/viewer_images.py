@@ -271,6 +271,10 @@ def _is_image_candidate(text: str, flagged: bool) -> bool:
 
 
 _LAN_SUFFIXES = (".local", ".home.arpa")
+# 明列 RFC 1918 三段，不用 ip.is_private：後者還涵蓋 0.0.0.0（會連回顯示電腦
+# 自己）、198.18/15、文件用網段等，而且範圍隨 Python 版本變動；觀眾頁的
+# _isLanHost 也只認這三段，兩邊要一致。
+_LAN_NETS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
 
 def is_lan_host(host: str) -> bool:
@@ -282,7 +286,7 @@ def is_lan_host(host: str) -> bool:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return False
-    return ip.version == 4 and ip.is_private and not ip.is_loopback and not ip.is_link_local
+    return ip.version == 4 and any(ip in net for net in _LAN_NETS)
 
 
 def _http_allowed(host: str, hosts: List[str]) -> bool:
