@@ -383,6 +383,18 @@ def _dispatch(data, fingerprint, client_ip, nickname, text_content, integration,
             and text_content.strip().upper() in poll_service.get_option_keys()
         )
 
+        # 投票跳過內容過濾，但後台「永久封鎖」建立的指紋規則照樣擋票（2026-12-24 拍板）。
+        # 回應跟同一個人的一般訊息被這條規則擋下時一樣（#264：不告訴觀眾是怎麼被擋的）。
+        vote_block_rule = (
+            filter_engine.fingerprint_block_rule(fingerprint) if is_poll_vote else None
+        )
+        if vote_block_rule:
+            fingerprint_tracker.record(
+                fingerprint, client_ip, user_agent, blocked=True, nickname=nickname
+            )
+            _record_history_if_enabled(data, fingerprint, client_ip, blocked_by=vote_block_rule)
+            return _json_response({"error": _viewer_block_error("Fingerprint blocked")}, 400)
+
         # Filter engine check (replaces simple blacklist check)
         filter_result = filter_engine.check(text_content, fingerprint)
         if filter_result.action == "block" and not is_poll_vote:
@@ -706,7 +718,11 @@ def poll_vote():
         return _json_response({"error": "Voting closed", "accepted": False, "closed": True}, 409)
 
     fingerprint = str(data.get("fingerprint") or "").strip()
-    if fingerprint and moderation_bans.is_banned("fingerprint", fingerprint):
+    # 有期限的封鎖記在 moderation_bans，永久封鎖是指紋規則；兩種都擋票（2026-12-24 拍板）。
+    if fingerprint and (
+        moderation_bans.is_banned("fingerprint", fingerprint)
+        or filter_engine.fingerprint_blocked(fingerprint)
+    ):
         return _json_response({"error": "Fingerprint blocked", "accepted": False}, 403)
 
     # 去重認伺服器發的 cookie：觀眾端自報的指紋換一個字串就是新的投票者（審查 B4）。
@@ -918,8 +934,10 @@ def audience_questions():
     if not isinstance(payload, dict) or not isinstance(payload.get("id"), str):
         return _json_response({"error": "Invalid question"}, 400)
     voter = str(payload.get("fingerprint") or _extract_client_ip() or "")[:128]
-    if moderation_bans.is_banned("fingerprint", voter) or moderation_bans.is_banned(
-        "ip", _extract_client_ip()
+    if (
+        moderation_bans.is_banned("fingerprint", voter)
+        or moderation_bans.is_banned("ip", _extract_client_ip())
+        or filter_engine.fingerprint_blocked(voter)
     ):
         return _json_response({"accepted": False}, 403)
     return _json_response({"accepted": stage.vote(payload["id"], voter)})

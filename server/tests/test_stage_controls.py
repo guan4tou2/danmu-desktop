@@ -325,3 +325,21 @@ def test_a_full_question_board_counts_what_it_could_not_take(monkeypatch):
     assert any(q["text"] == "新的問題？" for q in stage.questions.values())
     assert stage.status()["questions_dropped"] == 2
     stage.questions.clear()
+
+
+def test_permanent_block_stops_question_upvotes(client, host):
+    """永久封鎖（指紋規則）跟有期限的封鎖一樣，不能替提問按讚。"""
+    from server.services.filter_engine import filter_engine
+
+    host("questions", enabled=True)
+    stage.record_question({"text": "要按讚的問題？", "message_id": "mq"})
+    (row,) = client.get("/questions").json["questions"]
+    rule_id = filter_engine.add_rule(
+        {"type": "fingerprint", "pattern": "fp-perm-q", "action": "block", "enabled": True}
+    )
+    try:
+        resp = client.post("/questions", json={"id": row["id"], "fingerprint": "fp-perm-q"})
+        assert resp.status_code == 403
+        assert stage.board()[0]["votes"] == 0
+    finally:
+        filter_engine.remove_rule(rule_id)

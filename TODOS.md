@@ -111,8 +111,6 @@
   （見 CHANGELOG 的 Unreleased）。owner 決定**不做**的：正式環境的密碼最短長度、
   縮短登入有效期、桌面版釘選伺服器憑證指紋、IP 白名單涵蓋 `/overlay`（場地的
   顯示電腦要能載入）。其餘項目的明細不入庫。**Priority:** P2
-- **觀眾頁主題後端持久化**（顏色／Logo／字型）— 目前只存 localStorage，換裝置
-  就沒了；UI 有如實標示。**Priority:** P2
 - **瀏覽器測試的時序問題治本** — 目前靠 retry 與等待；5.6.0 修掉其中一個
   根因（色票無效狀態重繪後消失），其餘尚未逐一追。**Priority:** P2
 - **全域 undo（F12）** — 只有個別模組有撤銷，沒有共用 action log。注意
@@ -166,9 +164,6 @@
 - **deepmerge 忽略到期檢查** — `osv-scanner.toml` 的例外 2027-02-14 到期，到期
   前確認 jest 上游是否已換掉它。2026-12-23 再查：最新的 jest-config 仍是 30.5.2、
   仍依賴 `deepmerge ^4.3.1`，deepmerge 本身 2023 年後沒有新版。**Priority:** P3
-- **永久封鎖不擋投票**（待 owner 決定）— 封鎖確認框選「永久」走 `/admin/live/block`
-  （指紋過濾規則），只擋 `/fire`；選有期限的走 `/admin/mod/bans/add`，`/fire` 與投票
-  都擋。要不要讓永久封鎖也擋投票，會改變現有行為，先問。**Priority:** P3
 - Mac 的 Developer ID 簽署與公證（#194）**決定不做**，維持 ad-hoc 簽章與手動
   更新。
 
