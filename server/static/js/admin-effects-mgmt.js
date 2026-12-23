@@ -1242,6 +1242,16 @@
 
   // 成功時就地更新狀態文字。之前會重建整個控制台外殼（所有模組重新注入），
   // 只為了換這一行字。
+  // 全域復原把樣式設定寫回舊值後，效果總開關跟著伺服器。
+  document.addEventListener("admin-undo-applied", async ({ detail }) => {
+    const input = document.getElementById("toggle-Effects");
+    if (!input || !detail || detail.area !== "style") return;
+    try {
+      const settings = await (await fetch("/get_settings", { credentials: "same-origin" })).json();
+      if (Array.isArray(settings.Effects)) _setMasterState(input, settings.Effects[0] !== false);
+    } catch (_) { /* 下一次進頁面會重抓 */ }
+  });
+
   function _wireMasterToggle(settings) {
     const input = document.getElementById("toggle-Effects");
     if (!input) return;

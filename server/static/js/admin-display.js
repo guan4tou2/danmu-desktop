@@ -1775,6 +1775,13 @@
   function boot() {
     if (!window.DANMU_CONFIG?.session?.logged_in) return;
     document.addEventListener("admin-route-mount", ({ detail }) => mount(detail.route));
+    // 全域復原（admin-undo.js）把某一區寫回舊值後：重抓那一區再重畫。
+    document.addEventListener("admin-undo-applied", ({ detail }) => {
+      const area = detail && detail.area;
+      if (area === "style") Promise.all([fetchSettings(), fetchFonts()]).then(renderRows);
+      else if (area === "viewer-images") fetchViewerImages();
+      else if (area === "display-layer") fetchDisplayLayer();
+    });
     // 套用主題、改描邊／陰影之後，主題模組重抓完會發這個事件。
     document.addEventListener("admin-themes-changed", () => {
       refreshRow("stroke");

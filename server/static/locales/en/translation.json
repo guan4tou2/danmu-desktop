@@ -3060,5 +3060,14 @@
   "extLinkColor": "Set a colour",
   "extLinkCopy": "Copy link",
   "extLinkCopied": "Link copied",
-  "extTokenCardDesc": "Slido, OBS and Discord all send messages with this token. After regenerating or revoking it, set all three up again."
+  "extTokenCardDesc": "Slido, OBS and Discord all send messages with this token. After regenerating or revoking it, set all three up again.",
+  "undoAreaStyle": "danmu style",
+  "undoAreaViewerImages": "viewer images",
+  "undoAreaDisplayLayer": "display layer",
+  "undoAreaTheme": "theme",
+  "undoChanged": "Changed {area}",
+  "undoAction": "Undo",
+  "undoDone": "Undid the {area} change",
+  "undoFailed": "Could not undo the {area} change. Try again.",
+  "undoNothing": "Nothing to undo"
 }

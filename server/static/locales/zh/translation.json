@@ -3060,5 +3060,14 @@
   "extLinkColor": "指定顏色",
   "extLinkCopy": "複製連結",
   "extLinkCopied": "已複製連結",
-  "extTokenCardDesc": "Slido、OBS、Discord 都用這組金鑰把訊息送進來。重新產生或撤銷後，三者都要重新設定。"
+  "extTokenCardDesc": "Slido、OBS、Discord 都用這組金鑰把訊息送進來。重新產生或撤銷後，三者都要重新設定。",
+  "undoAreaStyle": "彈幕樣式",
+  "undoAreaViewerImages": "觀眾圖片",
+  "undoAreaDisplayLayer": "顯示層",
+  "undoAreaTheme": "主題",
+  "undoChanged": "已變更{area}",
+  "undoAction": "復原",
+  "undoDone": "已復原{area}",
+  "undoFailed": "{area}沒有復原成功，請再試一次",
+  "undoNothing": "沒有可以復原的變更"
 }

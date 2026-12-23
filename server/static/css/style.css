@@ -17350,3 +17350,29 @@ body.is-light .admin-login-wordmark.is-on-light,
   .admin-plugins-console-line { grid-template-columns: auto auto minmax(0, 1fr); }
   .admin-plugins-console-line .msg { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* ─── 全域復原的提示列（admin-undo.js，2026-12-24）────────────────────
+ * 固定在畫面底部中央，不推動版面；手機上讓出底部導覽列的高度。 */
+.admin-undo-bar {
+  position: fixed; left: 50%; bottom: var(--space-4); z-index: 9100;
+  transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--space-3);
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-radius: var(--radius-md-sm);
+  background: var(--admin-panel, var(--color-bg-base));
+  border: 1px solid var(--hud-line);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--color-bg-base) 60%, transparent);
+  color: var(--color-text-strong); font-size: var(--text-footnote);
+}
+.admin-undo-bar[hidden] { display: none; }
+.admin-undo-bar-btn {
+  min-height: 44px; padding: 0 var(--space-3);
+  border: 1px solid var(--hud-line); border-radius: var(--radius-xs);
+  background: transparent; color: var(--color-ink-accent); font: inherit;
+  cursor: pointer;
+}
+.admin-undo-bar-btn:hover { background: var(--hud-cyan-soft); }
+@media (max-width: 767px) {
+  .admin-undo-bar { bottom: calc(56px + env(safe-area-inset-bottom) + var(--space-2)); }
+}
