@@ -3044,5 +3044,6 @@
   "eoffHome": "Back to home",
   "skipToMain": "Skip to message box",
   "viewerListSep": ", ",
-  "viewerStyleSummary": "Style: {s}"
+  "viewerStyleSummary": "Style: {s}",
+  "displaySizeBandNote": "The viewer page offers three sizes: small = viewer minimum, medium = default, large = viewer maximum."
 }

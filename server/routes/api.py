@@ -148,6 +148,10 @@ def _resolve_danmu_style(data):
     # Layout mode
     layout_setting = options.get("Layout", [True, "", "", "scroll"])
     layout_input = data.pop("layout", None)
+    # 後台的「位置」允許清單（slot 1）：有填就只收清單內的；空＝全部允許。
+    layout_allow = layout_setting[1] if isinstance(layout_setting[1], list) else []
+    if layout_allow and layout_input not in layout_allow:
+        layout_input = None
     layout_mode = (
         layout_input if (layout_input and layout_setting[0]) else (layout_setting[3] or "scroll")
     )
@@ -757,6 +761,17 @@ def session_public_state():
     from ..services import broadcast
 
     state["display"] = broadcast.get_public_state()
+    # 觀眾圖片設定：觀眾頁的預覽才知道哪些圖片網址送出後會被擋（計畫
+    # §5.2(f)）。放這裡而不是 /get_settings：後者是設定備份的來源，多一個
+    # 非選項的鍵會讓還原失敗。內容就是後台的三個欄位，試送一次也問得出來。
+    from ..services import viewer_images
+
+    img = viewer_images.get_state()
+    state["viewer_images"] = {
+        "enabled": bool(img.get("enabled")),
+        "hosts": list(img.get("hosts") or []),
+        "extensions": list(img.get("extensions") or []),
+    }
     return _json_response(state, 200)
 
 
