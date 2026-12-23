@@ -104,16 +104,16 @@ test.describe("後台互動與自動化（投票 / 排程 / Webhooks）", () => 
     return { q1, q2 };
   }
 
-  /** 開一個「開了 Poll 分頁」的 viewer。 */
+  /** 開一個看得到投票卡的 viewer（呼叫前投票要已經開始）。 */
   async function openPollViewer() {
     // 2026-09-08 前這裡要帶 ?poll=1：舊 gate 沒帶參數就把投票面板整個從
     // DOM 拿掉。gate 已移除（設計稿 05 · V6「有投票時才浮出」），一般網址
     // 就能進——參數留著也無害，但已經不是必要條件。
     const page = await browser.newPage();
     await page.goto(new URL("/?poll=1", SERVER).toString());
-    await page.waitForSelector("#danmuText", { timeout: 15000 });
-    await page.locator('[data-viewer-tab="poll"]').click();
-    await expect(page.locator("#viewerPollPane")).toBeVisible();
+    await page.waitForSelector("#danmuText", { state: "attached", timeout: 15000 });
+    // 2026-12-24 起沒有分頁：有投票時投票卡直接出現在送出列上方。
+    await expect(page.locator("#viewerPollPane")).toBeVisible({ timeout: 15000 });
     return page;
   }
 

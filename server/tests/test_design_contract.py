@@ -147,23 +147,28 @@ def test_viewer_shell_grid_assigns_every_main_column_child():
     """設計稿 05 · D1 / 16 · VP1：桌面兩欄 grid，主欄的每一塊都要明確
     指定 `grid-column: 1`。
 
-    漏掉任何一個，它會被自動排到第 2 欄（樣式面板那欄）——`.viewer-tabbar`
+    漏掉任何一個，它會被自動排到第 2 欄（樣式面板那欄）——以前的投票分頁列
     就這樣在桌面寬度下被排到面板後面，投票分頁「存在但不可見」。
     這種 bug 只在一半的寬度出現，手機測不出來。
     """
     css = _read("server/static/css/viewer-v2.css")
     block = css[css.index("@media (min-width: 768px)") :]
     col1 = block[: block.index("grid-column: 1;")]
-    for sel in (".viewer-topbar", ".viewer-tabbar", ".viewer-pane", ".viewer-sendbar"):
+    for sel in (".viewer-topbar", ".viewer-pane", ".viewer-sendbar"):
         assert sel in col1, f"{sel} 沒有指定 grid-column"
 
 
 def test_viewer_keyboard_and_first_run_nickname():
-    """設計稿 16 · VK1/VN1：鍵盤跟隨、emoji 快捷列、首次暱稱提示。"""
+    """設計稿 16 · VK1：鍵盤跟隨、常用 emoji（在表情面板最前面）。
+
+    首次暱稱卡 2026-12-24 拿掉（D14）：第一次進來先讓人送出一則，暱稱入口只留
+    送出列的「改暱稱」與樣式抽層。
+    """
     html = _read("server/templates/index.html")
     assert "interactive-widget=resizes-content" in html
-    assert "data-quick-insert" in html
-    assert 'id="viewerNameAsk"' in html
+    panel = html[html.index('id="emojiPopover"') :]
+    assert "data-quick-insert" in panel[: panel.index('id="emojiPicker"')]
+    assert 'id="viewerNameAsk"' not in html
 
 
 # ── 設計稿 04 · 桌面端 ───────────────────────────────────────────────
@@ -1036,14 +1041,14 @@ def test_viewer_emoji_more_actually_opens_the_panel(zh):
     而且**沒有綁任何 handler**——`/emojis` 抓回來了、格子也填好了，就是打
     不開。設計稿 14 的詞彙表另外要求按鈕只寫動詞、不放圖示符號。
     """
-    assert zh["viewerEmojiMore"] == "更多"
+    # 2026-12-24：「更多」那顆改成輸入框裡的表情按鈕（只有圖示，名稱走 aria-label）。
     assert zh["viewerEmojiPanelTitle"] == "表情"
     assert zh["viewerEmojiPanelClose"] == "收起"
-    assert zh["viewerEmojiPanelEmpty"] == "這場還沒有自訂表情"
 
     html = _read("server/templates/index.html")
-    assert 'data-i18n="viewerEmojiMore"' in html
-    assert 'aria-controls="emojiPopover"' in html
+    toggle = html[html.index('id="emojiToggle"') :].split(">")[0]
+    assert 'data-i18n-aria="viewerEmojiPanelTitle"' in toggle
+    assert 'aria-controls="emojiPopover"' in toggle
     assert "viewer-emoji-panel-grid" in html
     assert "☺" not in html, "圖示符號按鈕（設計稿 14 詞彙表）"
     assert "viewer-emoji-popover" not in html
@@ -1055,7 +1060,8 @@ def test_viewer_emoji_more_actually_opens_the_panel(zh):
     # 空狀態／失敗都要走 i18n，不能是寫死的英文
     assert "No emojis available" not in js
     assert "Failed to load emojis" not in js
-    assert 'ServerI18n.t("viewerEmojiPanelEmpty")' in js
+    # 面板最前面已經有常用的五個；沒有自訂表情時那一格直接收起，不再寫「沒有表情」。
+    assert "emojiPicker.hidden = emojis.length === 0" in js
 
     css = _read("server/static/css/viewer-v2.css")
     tile = css.split(".viewer-emoji-panel-item{")[1].split("}")[0]
@@ -2045,7 +2051,7 @@ def test_viewer_poll_pane_is_not_gated_behind_a_url_parameter():
     而 2026-09-08 新做的「一次按下即投票」也跟著到不了任何人手上。
 
     設計稿 05 · V6 與桌面／手機對照表寫的都是「**有投票時才浮出**分段控制
-    並帶紅點」。浮出／收起的機制在 `viewer-style-sheet.js::refreshPollTab`
+    並帶紅點」。浮出／收起的機制在 `viewer-style-sheet.js::refreshPollCard`
     早就寫好了，只是被 gate 擋在 DOM 之外跑不到。
     """
     main_js = _read("server/static/js/main.js")
@@ -2058,20 +2064,21 @@ def test_viewer_poll_pane_is_not_gated_behind_a_url_parameter():
 
     assert "_resolveViewerPollEnabled" not in main_js, (
         "`?poll=1` gate 又回來了。投票分頁要留在 DOM 裡，"
-        "由 viewer-style-sheet.js 的 refreshPollTab 依有沒有投票決定顯示。"
+        "由 viewer-style-sheet.js 的 refreshPollCard 依有沒有投票決定顯示。"
     )
     assert (
         "VIEWER_POLL_ENABLED" not in main_js
     ), "VIEWER_POLL_ENABLED 已於 2026-09-08 移除；別再引入靜態開關。"
 
-    # 面板與分頁必須留在樣板裡——refreshPollTab 靠它們在 DOM 中才能浮出來。
+    # 面板必須留在樣板裡——refreshPollCard 靠它在 DOM 中才能浮出來。
+    # 2026-12-24 起沒有分頁：有投票時投票卡直接出現在送出列上方。
     index_html = _read("server/templates/index.html")
-    assert 'data-viewer-tab="poll"' in index_html
+    assert 'data-viewer-tab="poll"' not in index_html
     assert 'id="viewerPollPane"' in index_html
 
     # 浮出／收起的實作仍在
     sheet = _read("server/static/js/viewer-style-sheet.js")
-    assert "refreshPollTab" in sheet, "浮出／收起的機制不見了"
+    assert "refreshPollCard" in sheet, "浮出／收起的機制不見了"
 
 
 def test_session_public_state_carries_poll_active():

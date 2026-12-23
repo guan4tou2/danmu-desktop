@@ -220,20 +220,21 @@ def test_narrow_viewer_status_shortcuts_and_nickname_input(viewer_page, lang):
     page.goto(f"{live_url}/?lang={lang}")
     page.wait_for_selector('#overlayStatus[data-connected="true"]')
     assert page.locator("#overlayLabel").is_visible()
-    assert page.locator(".viewer-quickbar").evaluate("el => el.scrollWidth <= el.clientWidth")
+    # 2026-12-24：樣式色點與表情按鈕都在輸入框裡，首屏沒有暱稱卡（D14）。
+    pill = page.locator("#sendbarPill")
+    for sel in ("#viewerStyleRow", "#emojiToggle", "#danmuText", "#btnSend"):
+        assert pill.locator(sel).count() == 1, f"{sel} 不在送出列裡"
+        box = page.locator(sel).bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= 320, f"{sel} 超出 320 寬"
     assert page.locator("#emojiToggle").bounding_box()["height"] >= 44
-    assert page.locator("#viewerStyleRow").evaluate(
-        "el => el.getBoundingClientRect().bottom <="
-        " document.querySelector('.viewer-sendbar').getBoundingClientRect().top"
-    )
-    name = page.locator("[data-nameask-input]")
-    name.fill("測試")
-    name.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
-    assert name.is_visible()
-    name.press("Enter")
-    assert page.locator("#danmuText").evaluate("el => document.activeElement === el")
-    assert page.locator("#nicknameInput").input_value() == "測試"
-    assert page.locator("#sendbarPill").evaluate("el => getComputedStyle(el).outlineWidth == '2px'")
+    assert page.locator("#viewerStyleRow").bounding_box()["height"] >= 44
+    assert page.locator("#viewerNameAsk").count() == 0
+    page.locator("#emojiToggle").click()
+    quick = page.locator(".viewer-emoji-panel-quick")
+    assert quick.is_visible()
+    assert quick.evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator("#danmuText").focus()
+    assert pill.evaluate("el => getComputedStyle(el).outlineWidth == '2px'")
 
 
 def test_mobile_retry_replaces_failed_status_and_preserves_message(viewer_page):
@@ -270,9 +271,6 @@ def test_pending_fire_preserves_next_draft(viewer_page, status):
     pending = []
     page.route("**/fire", lambda route: pending.append(route))
     page.goto(f"{live_url}/")
-    dismiss = page.locator("[data-nameask-dismiss]")
-    if dismiss.is_visible():
-        dismiss.click()
 
     draft = page.locator("#danmuText")
     send = page.locator("#btnSend")
@@ -317,9 +315,6 @@ def test_queued_for_review_gives_feedback_and_clears_input(viewer_page):
 
     page.route("**/fire", fire)
     page.goto(f"{live_url}/")
-    dismiss = page.locator("[data-nameask-dismiss]")
-    if dismiss.is_visible():
-        dismiss.click()
 
     page.locator("#danmuText").fill("這句會進審核")
     page.locator("#btnSend").click()
@@ -334,9 +329,10 @@ def test_queued_for_review_gives_feedback_and_clears_input(viewer_page):
 
 
 def test_screen_off_shows_one_chip_one_card_one_hint(viewer_page):
-    """設計稿 05 · V4：大螢幕未開時，畫面上只有三處說明，而且是同一件事的
-    三個層級——頂欄灰 chip、一張說明卡、送出列下方一行。**沒有**紅色警語
-    橫幅（那是舊版的第四處，也是最吵的那一處）。"""
+    """大螢幕未開時，畫面上只有頂欄灰 chip 與一張說明卡。
+
+    2026-12-24 起送出列整個收起來：沒有大螢幕時送出一定被伺服器拒絕（503），
+    留著輸入框只是讓人寫了送不出去。**沒有**紅色警語橫幅。"""
     page, live_url = viewer_page
     _go_offline(page)
     page.goto(f"{live_url}/")
@@ -348,9 +344,8 @@ def test_screen_off_shows_one_chip_one_card_one_hint(viewer_page):
     card = page.locator("[data-viewer-screenoff-card]")
     assert card.is_visible()
     assert "現場大螢幕還沒開啟" in card.text_content()
-
-    hint = page.locator(".viewer-sendbar-meta__hint")
-    assert "大螢幕開啟後即可送出" in hint.text_content()
+    assert "留言框" in card.text_content()
+    assert not page.locator(".viewer-sendbar").is_visible()
 
     # 舊的紅色警語橫幅必須留空（元素還在，給 main.js 的其他狀態用）
     status_row = page.locator("#sendbarStatusRow")
@@ -377,22 +372,53 @@ def test_send_button_keeps_arrow_when_screen_is_off(viewer_page):
 
 
 def test_screen_off_hint_does_not_disappear(viewer_page):
-    """離線說明不應在數秒後自動消失（F12 迴歸保護：typing 不應清空它，
-    純粹等待也不應，因為 overlay 仍離線）。"""
+    """離線說明不應在數秒後自動消失（overlay 仍離線）；大螢幕斷線時輸入框裡的
+    草稿要留著，連回來後原樣出現。"""
     page, live_url = viewer_page
-    _go_offline(page)
-    page.goto(f"{live_url}/")
-    page.wait_for_selector(".viewer-screenoff-card:not([hidden])", timeout=8000)
+    state = {"count": 1}
 
+    def overlay(route):
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "mode": "live",
+                    "overlay_count": state["count"],
+                    "queue_size": 0,
+                    "session_status": "idle",
+                    "session_name": None,
+                }
+            ),
+        )
+
+    def session_state(route):
+        payload = route.fetch().json()
+        payload["display"] = {
+            "mode": "live",
+            "overlay_count": state["count"],
+            "queue_size": 0,
+            "session_status": "idle",
+            "session_name": None,
+        }
+        route.fulfill(json=payload)
+
+    page.route("**/overlay_status", overlay)
+    page.route("**/session/public-state", session_state)
+    page.goto(f"{live_url}/")
+    page.wait_for_selector('#overlayStatus[data-connected="true"]', timeout=8000)
+    page.fill("#danmuText", "斷線前寫的")
+
+    state["count"] = 0
+    page.wait_for_selector(".viewer-screenoff-card:not([hidden])", timeout=8000)
     # Wait past a full poll interval (2s) + some margin.
     page.wait_for_timeout(3000)
-    hint = page.locator(".viewer-sendbar-meta__hint")
-    assert "大螢幕開啟後即可送出" in hint.text_content()
-
-    page.fill("#danmuText", "test message while offline")
-    page.wait_for_timeout(300)
-    assert "大螢幕開啟後即可送出" in hint.text_content()
     assert page.locator("[data-viewer-screenoff-card]").is_visible()
+    assert not page.locator(".viewer-sendbar").is_visible()
+
+    state["count"] = 1
+    page.wait_for_selector("#danmuText", state="visible", timeout=8000)
+    assert page.locator("#danmuText").input_value() == "斷線前寫的"
 
 
 def test_screen_on_clears_the_offline_surfaces(viewer_page):
@@ -427,9 +453,8 @@ def test_poll_vote_marks_option_voted_without_counts(viewer_page, admin_http):
     page.goto(f"{live_url}/")
     page.wait_for_timeout(2500)  # let the 2s poll tick pick up poll state
 
-    poll_tab = page.locator('[data-viewer-tab="poll"]')
-    poll_tab.click()
-    page.wait_for_selector("[data-vpoll-options]", state="visible", timeout=5000)
+    # 2026-12-24：沒有分頁了，有投票時投票卡直接出現在送出列上方。
+    page.wait_for_selector("#viewerPollPane:not([hidden]) [data-vpoll-options]", timeout=5000)
 
     option_btn = page.locator(f'[data-vpoll-key="{option_key}"]')
     option_btn.wait_for(timeout=5000)
@@ -460,7 +485,7 @@ def test_poll_vote_marks_option_voted_without_counts(viewer_page, admin_http):
     # 投票不再經過彈幕輸入框——輸入框要保持原樣（這正是這次改動的重點）。
     assert page.locator("#danmuText").input_value() == ""
 
-    # 也不再切走分頁：確認就在原地出現，觀眾不必自己切回來看。
+    # 確認就在原地出現。
     page.wait_for_selector("[data-vpoll-options]", state="visible", timeout=5000)
 
     voted_option = page.locator(f'[data-vpoll-key="{option_key}"].is-voted')
@@ -472,12 +497,17 @@ def test_poll_vote_marks_option_voted_without_counts(viewer_page, admin_http):
     mark_text = voted_mark.text_content()
     assert "已投出" in mark_text or "Voted" in mark_text
 
-    # A rejected duplicate vote must not move the confirmation to another choice.
+    # 投完之後只留自己選的那一項，其他選項收起來（2026-12-24）。
+    assert not page.locator('[data-vpoll-key="B"]').is_visible()
+
+    # 重新整理後頁面不記得投過哪一項，觀眾可以再點；伺服器擋下重複投票，
+    # 被拒的那一下不能把「已投出」標到別的選項上。
+    page.reload()
+    page.wait_for_selector('#viewerPollPane:not([hidden]) [data-vpoll-key="B"]', timeout=8000)
     with page.expect_response("**/poll/vote") as duplicate:
         page.locator('[data-vpoll-key="B"]').click()
     assert duplicate.value.json()["accepted"] is False
     page.wait_for_selector('[data-vpoll-key="B"]:enabled')
-    assert voted_option.count() == 1
     assert page.locator('[data-vpoll-key="B"].is-voted').count() == 0
 
     # Product rule: never render vote counts / percentages anywhere on the
@@ -498,9 +528,7 @@ def test_poll_pane_never_shows_percentage_text(viewer_page, admin_http):
     _create_and_start_poll(admin_http, "Best season?", ["Spring", "Summer", "Fall"])
 
     page.goto(f"{live_url}/")
-    page.wait_for_timeout(2500)
-    page.locator('[data-viewer-tab="poll"]').click()
-    page.wait_for_selector("[data-vpoll-options]", state="visible", timeout=5000)
+    page.wait_for_selector("#viewerPollPane:not([hidden]) [data-vpoll-options]", timeout=8000)
 
     pane_text = page.locator("[data-vpoll-options]").inner_text()
     assert "%" not in pane_text, f"Poll pane leaked percentage text: {pane_text}"
@@ -522,9 +550,7 @@ def test_voted_marker_does_not_leak_into_the_next_poll(viewer_page, admin_http):
     page.goto(f"{live_url}/")
     page.wait_for_timeout(2500)
 
-    poll_tab = page.locator('[data-viewer-tab="poll"]')
-    poll_tab.click()
-    page.wait_for_selector("[data-vpoll-options]", state="visible", timeout=5000)
+    page.wait_for_selector("#viewerPollPane:not([hidden]) [data-vpoll-options]", timeout=5000)
     # 一次按下即投票（2026-09-08）——不再填輸入框、不再按 #btnSend。
     page.locator(f'[data-vpoll-key="{option_key}"]').click()
     page.wait_for_selector(f'[data-vpoll-key="{option_key}"].is-voted', timeout=5000)
@@ -559,12 +585,14 @@ def test_reconnected_toast_appears_and_disappears(viewer_page):
     # Going offline only after polling is established is also what the test
     # name describes.
     state = {"fail": False}
+    # 大螢幕要連著，送出列才在（2026-12-24 起沒有大螢幕時整列收起）。
+    _mock_display(page, 1)
 
     def _handle(route):
         if state["fail"]:
             route.abort()
         else:
-            route.continue_()
+            route.fallback()
 
     page.route("**/get_settings", _handle)
     page.route("**/poll/public-status", _handle)
@@ -705,15 +733,15 @@ def test_color_swatches_aria_labels_follow_language_switch(viewer_page):
 
 
 def test_mobile_viewport_sendbar_no_overlap_with_status_row(viewer_page):
-    """375px 行動視口下，送出列下方那行說明與 sendbar pill 不應重疊。
-    （設計稿 05 · V4 之後這行說明取代了原本的紅色橫幅。）"""
+    """375px 行動視口下，送出列下方那一行（暱稱／說明／字數）與 sendbar pill
+    不應重疊。（設計稿 05 · V4 之後這行說明取代了原本的紅色橫幅。）"""
     page, live_url = viewer_page
     page.set_viewport_size({"width": 375, "height": 812})
-    _go_offline(page)
+    _mock_display(page, 1)
     page.goto(f"{live_url}/")
-    page.wait_for_selector(".viewer-screenoff-card:not([hidden])", timeout=8000)
+    page.wait_for_selector('#overlayStatus[data-connected="true"]', timeout=8000)
 
-    status_box = page.locator(".viewer-sendbar-meta__hint").bounding_box()
+    status_box = page.locator(".viewer-sendbar-meta").bounding_box()
     pill_box = page.locator("#sendbarPill").bounding_box()
     assert status_box is not None, "status row should have a layout box"
     assert pill_box is not None, "sendbar pill should have a layout box"
@@ -738,10 +766,9 @@ def test_mobile_viewport_sendbar_no_overlap_with_status_row(viewer_page):
 def test_mobile_style_sheet_traps_focus_and_releases_background_on_resize(viewer_page):
     page, live_url = viewer_page
     page.set_viewport_size({"width": 375, "height": 900})
+    _mock_display(page, 1)
     page.goto(live_url)
-    dismiss = page.locator("[data-nameask-dismiss]")
-    if dismiss.is_visible():
-        dismiss.click()
+    page.wait_for_selector('#overlayStatus[data-connected="true"]', timeout=8000)
     page.locator("#viewerStyleRow").click()
     sheet = page.locator("#viewerStyleSheet")
     assert sheet.is_visible()

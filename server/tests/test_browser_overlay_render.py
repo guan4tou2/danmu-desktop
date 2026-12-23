@@ -746,9 +746,6 @@ def test_viewer_custom_color_and_fractional_speed_reach_animation(
         page.wait_for_function(
             "() => document.querySelector('#overlayStatus').dataset.connected === 'true'"
         )
-        dismiss = page.locator("[data-nameask-dismiss]")
-        if dismiss.is_visible():
-            dismiss.click()
         if width < 768:
             page.locator("#viewerStyleRow").click()
         custom = page.locator(".viewer-swatch--custom")

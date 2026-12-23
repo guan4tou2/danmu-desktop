@@ -60,6 +60,8 @@ def audience_logo():
 
 @main_bp.route("/")
 def index():
+    from ..services.ws_state import get_ws_client_count
+
     options = get_options()
     defaults = danmu_style.effective_defaults(options)
     return render_template(
@@ -73,6 +75,9 @@ def index():
         # 主題值（danmu_style.resolve，與 /fire 同一份優先序）。
         selected_color=defaults["Color"]["value"],
         style_defaults=defaults,
+        # 首次繪製就知道大螢幕有沒有連上：沒連上時送出列收起來，
+        # 不等第一次輪詢才收，避免載入時版面跳一下。
+        screen_off=get_ws_client_count() <= 0,
     )
 
 

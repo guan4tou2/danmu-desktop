@@ -29,7 +29,7 @@
 </head>
 
 <body
-  class="viewer-body-v2 min-h-screen overflow-x-hidden"
+  class="viewer-body-v2 min-h-screen overflow-x-hidden{% if screen_off %} viewer-screen-off{% endif %}"
   data-viewer-theme-mode="{{ options.get('ViewerThemeMode', [True, 'auto'])[1] }}"
   data-viewer-lang-mode="{{ options.get('ViewerLangMode', [True, 'auto'])[1] }}"
 >
@@ -72,8 +72,11 @@
             </p>
           </div>
 
-          <span id="overlayStatus" class="viewer-screen-chip" role="status" aria-live="polite">
-            <span class="viewer-screen-chip-dot connection-dot--disconnected"></span>
+          <!-- 首次繪製就照伺服器知道的大螢幕狀態畫（screen_off），JS 開機時讀
+               data-connected，不會先當成沒連上把送出列收起來再打開。 -->
+          <span id="overlayStatus" class="viewer-screen-chip" role="status" aria-live="polite"
+                data-connected="{{ 'false' if screen_off else 'true' }}">
+            <span class="viewer-screen-chip-dot {{ 'connection-dot--disconnected' if screen_off else 'connection-dot--connected' }}"></span>
             <span class="viewer-screen-chip-value" id="overlayLabel" data-i18n="overlayNone">大螢幕未開</span>
           </span>
           <!-- main.js 仍會寫入這裡（updateConnectionUI／離線橫幅的觸發點），
@@ -138,41 +141,24 @@
                 <button type="button" class="viewer-mobile-sheet-seg" data-lang-choice="ko" role="radio" aria-checked="false">한</button>
               </div>
             </div>
-            <div class="viewer-mobile-sheet-foot">v{{ app_version }}</div>
+            <div class="viewer-mobile-sheet-foot">
+              <a href="https://github.com/guan4tou2/danmu-desktop" target="_blank" rel="noopener noreferrer"
+                 class="viewer-mobile-sheet-link">GitHub</a>
+              <span>v{{ app_version }}</span>
+            </div>
           </div>
         </div>
 
-        <!-- 彈幕／投票分段控制 —— 設計稿 05 · V6：**有投票時才浮出**，
-             並在「投票」上帶紅點。無投票時 hidden，首屏就只有彈幕。 -->
-        <div class="viewer-tabbar" role="tablist" aria-label="Viewer mode" hidden>
-          <button
-            type="button"
-            class="viewer-tab is-active"
-            role="tab"
-            aria-selected="true"
-            aria-controls="viewerFirePane"
-            data-viewer-tab="fire"
-          >
-            <span class="viewer-tab-label" data-i18n="viewerTabDanmu">彈幕</span>
-          </button>
-          <button
-            type="button"
-            class="viewer-tab"
-            role="tab"
-            aria-selected="false"
-            aria-controls="viewerPollPane"
-            data-viewer-tab="poll"
-          >
-            <span class="viewer-tab-label" data-i18n="viewerTabPoll">投票</span>
-            <span class="viewer-tab-live" data-viewer-tab-live hidden aria-hidden="true"></span>
-          </button>
-        </div>
+        <!-- 2026-12-24：投票不再是另一個分頁。有投票時，投票卡直接出現在送出列上方
+             （#viewerPollPane，由 viewer-style-sheet.js 依內容顯示），沒有投票就不佔位置。 -->
 
         <section id="viewerFirePane" class="viewer-pane is-active" data-viewer-pane="fire">
           <div class="viewer-body">
           <div class="viewer-fire-content">
 
-          <div class="viewer-preview" role="group" data-i18n-aria="viewerPreview" aria-label="預覽">
+          <!-- 2026-12-24：首屏不再顯示預覽（D13），預覽只留在樣式抽層裡。這個節點保留給
+               main.js 的 updatePreview() 寫入，一律不顯示。 -->
+          <div class="viewer-preview" role="group" data-i18n-aria="viewerPreview" aria-label="預覽" hidden>
             <div class="viewer-preview-row" aria-live="polite">
               <div class="viewer-preview-track">
                 <span id="previewNick" class="viewer-preview-nick"></span>
@@ -184,14 +170,10 @@
                 >講得好！+1</span>
               </div>
             </div>
-            <!-- 大螢幕未開時取代滾動彈幕（設計稿 05 · V4）。 -->
-            <p class="viewer-preview-idle" data-viewer-preview-idle data-i18n="viewerPreviewIdle" hidden>
-              大螢幕開啟後這裡會顯示你的彈幕
-            </p>
           </div>
 
           <!-- 大螢幕未開說明卡（設計稿 05 · V4）。overlay 上線時隱藏。 -->
-          <div class="viewer-screenoff-card" data-viewer-screenoff-card hidden>
+          <div class="viewer-screenoff-card" data-viewer-screenoff-card{% if not screen_off %} hidden{% endif %}>
             <span class="viewer-screenoff-card-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
@@ -200,12 +182,11 @@
             </span>
             <div>
               <div class="viewer-screenoff-card-title" data-i18n="viewerOfflineTitle">現場大螢幕還沒開啟</div>
-              <div class="viewer-screenoff-card-body" data-i18n="viewerOfflineBody">可以先寫好留言，等大螢幕開啟再送出。</div>
+              <div class="viewer-screenoff-card-body" data-i18n="viewerOfflineBody">大螢幕開啟後，這裡就會出現留言框。</div>
             </div>
           </div>
 
-          <!-- 首次進入的暱稱提示（設計稿 16 · VN1）。內嵌卡片、不是 modal，
-               可關；填過或關過就不再出現（localStorage）。 -->
+          <!-- 大螢幕連上、但主持人還沒開始顯示（或暫停）時的說明卡。 -->
           <div class="viewer-screenoff-card viewer-display-wait" data-viewer-display-wait hidden role="status" aria-live="polite">
             <div>
               <div class="viewer-screenoff-card-title" data-display-wait-title></div>
@@ -217,42 +198,6 @@
             <label><input id="stage-ask" type="checkbox"><span data-i18n="stageAsk">這則留言也加入公開提問板</span></label>
             <div class="stage-list"></div>
           </details>
-          <div class="viewer-nameask" id="viewerNameAsk" hidden>
-            <div class="viewer-nameask-head">
-              <span class="viewer-nameask-avatar" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                  <circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>
-                </svg>
-              </span>
-              <div class="viewer-nameask-copy">
-                <div class="viewer-nameask-title" data-i18n="viewerNameAskTitle">想留個名字嗎？</div>
-                <div class="viewer-nameask-body" data-i18n="viewerNameAskBody">暱稱會顯示在留言前，留空就匿名送出。</div>
-              </div>
-              <button type="button" class="viewer-nameask-dismiss" data-nameask-dismiss aria-label="關閉" data-i18n-aria="close">
-                <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor"
-                     stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
-              </button>
-            </div>
-            <div class="viewer-nameask-row">
-              <input type="text" class="viewer-nameask-input" data-nameask-input data-i18n-aria="nickname" maxlength="12"
-                     data-i18n-placeholder="viewerNameAskPlaceholder" placeholder="暱稱（最多 12 字）" autocomplete="off" />
-              <button type="button" class="viewer-nameask-ok" data-nameask-ok data-i18n="viewerNameAskOk">好</button>
-            </div>
-          </div>
-
-          <!-- 「樣式」摘要列 —— 首屏唯一的樣式入口（設計稿 05 · V1）。
-               左：目前顏色的色點 ＋「樣式」；右：「白 · 中 · 發光 ›」。 -->
-          <button type="button" class="viewer-style-row" id="viewerStyleRow"
-                  aria-haspopup="dialog" aria-expanded="false" aria-controls="viewerStyleSheet">
-            <span class="viewer-style-row-left">
-              <span class="viewer-style-row-swatch" data-style-swatch aria-hidden="true"></span>
-              <span data-i18n="viewerStyle">樣式</span>
-            </span>
-            <span class="viewer-style-row-right">
-              <span class="viewer-style-row-summary" data-style-summary></span>
-              <span class="viewer-style-row-caret" aria-hidden="true">›</span>
-            </span>
-          </button>
 
           <!-- 「我送過的」（設計稿 05 · V3）。送出成功後由 main.js 填。 -->
           <div class="viewer-sent" data-viewer-sent hidden>
@@ -298,8 +243,8 @@
             aria-live="polite"
             hidden
           ></div>
-          <!-- 鍵盤上方一列常用 emoji（設計稿 10 · V2 / 16 · VK1）：
-               6 格，常用五個 ＋「更多」開這場的自訂表情面板。 -->
+          <!-- 表情面板：輸入框裡的表情按鈕打開；最前面是常用的五個，
+               後面是這場的自訂表情。2026-12-24 起不再常駐一列在輸入框上方。 -->
           <div
             id="emojiPopover"
             class="viewer-emoji-panel"
@@ -320,24 +265,22 @@
                 data-i18n="viewerEmojiPanelClose"
               >收起</button>
             </div>
+            <div class="viewer-emoji-panel-quick">
+              <button type="button" class="viewer-quickbar-item" data-quick-insert="🔥">🔥</button>
+              <button type="button" class="viewer-quickbar-item" data-quick-insert="👏">👏</button>
+              <button type="button" class="viewer-quickbar-item" data-quick-insert="❤️">❤️</button>
+              <button type="button" class="viewer-quickbar-item" data-quick-insert="😂">😂</button>
+              <button type="button" class="viewer-quickbar-item" data-quick-insert="✨">✨</button>
+            </div>
             <div id="emojiPicker" class="viewer-emoji-panel-grid"></div>
           </div>
-          <div class="viewer-quickbar" data-viewer-quickbar>
-            <button type="button" class="viewer-quickbar-item" data-quick-insert="🔥">🔥</button>
-            <button type="button" class="viewer-quickbar-item" data-quick-insert="👏">👏</button>
-            <button type="button" class="viewer-quickbar-item" data-quick-insert="❤️">❤️</button>
-            <button type="button" class="viewer-quickbar-item" data-quick-insert="😂">😂</button>
-            <button type="button" class="viewer-quickbar-item" data-quick-insert="✨">✨</button>
-            <button
-              type="button"
-              id="emojiToggle"
-              class="viewer-quickbar-more"
-              aria-expanded="false"
-              aria-controls="emojiPopover"
-              data-i18n="viewerEmojiMore"
-            >更多</button>
-          </div>
           <div id="sendbarPill" class="viewer-sendbar-pill">
+            <!-- 樣式入口：目前顏色的色點，點開樣式抽層（桌面的抽層常駐，這顆不顯示）。 -->
+            <button type="button" class="viewer-style-row" id="viewerStyleRow"
+                    aria-haspopup="dialog" aria-expanded="false" aria-controls="viewerStyleSheet"
+                    data-i18n-aria="viewerStyle" aria-label="樣式">
+              <span class="viewer-style-row-swatch" data-style-swatch aria-hidden="true"></span>
+            </button>
             <input
               type="text"
               id="danmuText"
@@ -348,6 +291,21 @@
               data-i18n-placeholder="placeholder"
               autocomplete="off"
             />
+            <button
+              type="button"
+              id="emojiToggle"
+              class="viewer-emoji-toggle"
+              aria-expanded="false"
+              aria-controls="emojiPopover"
+              data-i18n-aria="viewerEmojiPanelTitle"
+              aria-label="表情"
+            >
+              <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor"
+                   stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/>
+                <path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/>
+              </svg>
+            </button>
             <button
               type="button"
               id="btnSend"

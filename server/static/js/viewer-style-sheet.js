@@ -8,11 +8,10 @@
  *   · 大小三段控制 ↔ #sizeInput（真值仍在那顆 range，送出流程不動）
  *   · 摘要文字「白 · 中 · 發光」與左側色點
  *   · 送出列的「小明 · 改暱稱」
- *   · 大螢幕未開時的說明卡與預覽替代文案（V4）
+ *   · 大螢幕未開時的說明卡（V4）；沒有大螢幕時送出列由 CSS 收起
  *   · 送出成功 Toast 與「我送過的」（V3）
- *   · 投票分段控制只在有投票時浮出（V6）
- *   · 鍵盤上方常用 emoji 快捷（設計稿 16 · VK1）
- *   · 首次進入的暱稱提示（設計稿 16 · VN1）
+ *   · 有投票時投票卡出現在送出列上方（2026-12-24 起不再是分頁）
+ *   · 表情面板最前面的常用 emoji（設計稿 16 · VK1）
  *
  * 桌面 ≥768 由 CSS 把抽層改成右側常駐面板（設計稿 16 · VP1），這支不分裝置。
  */
@@ -212,8 +211,8 @@
     const fx = effectLabels();
     const parts = [colorLabel(hex), sizeLabel()];
     parts.push(fx.length ? fx.join("・") : t("viewerNoEffect", "無效果"));
-    const out = $("[data-style-summary]");
-    if (out) out.textContent = parts.join(" · ");
+    // 首屏只剩一顆色點，摘要改放在它的可讀名稱裡。
+    if (styleRow) styleRow.setAttribute("aria-label", t("viewerStyle", "樣式") + "：" + parts.join("、"));
 
     // 抽層內的即時預覽跟著換色／換字級
     $$("[data-sheet-preview-text]").forEach((el) => {
@@ -271,59 +270,23 @@
     });
   }
 
-  // ── 首次進入的暱稱提示（設計稿 16 · VN1）─────────────────────────
-  const NAMEASK_KEY = "danmu_nameask_seen";
-  const nameAsk = $("#viewerNameAsk");
-  if (nameAsk) {
-    let seen = false;
-    try { seen = localStorage.getItem(NAMEASK_KEY) === "1"; } catch (_) {}
-    const hasNick = nicknameInput && (nicknameInput.value || "").trim();
-    if (!seen && !hasNick) nameAsk.hidden = false;
-
-    const dismiss = () => {
-      const restoreFocus = nameAsk.contains(document.activeElement);
-      nameAsk.hidden = true;
-      if (restoreFocus) $("#danmuText")?.focus({ preventScroll: true });
-      try { localStorage.setItem(NAMEASK_KEY, "1"); } catch (_) {}
-    };
-    const askInput = $("[data-nameask-input]", nameAsk);
-    const commit = () => {
-      const v = askInput ? (askInput.value || "").trim() : "";
-      if (v && nicknameInput) {
-        nicknameInput.value = v;
-        nicknameInput.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-      dismiss();
-    };
-    const dismissBtn = $("[data-nameask-dismiss]", nameAsk);
-    if (dismissBtn) dismissBtn.addEventListener("click", dismiss);
-    const okBtn = $("[data-nameask-ok]", nameAsk);
-    if (okBtn) okBtn.addEventListener("click", commit);
-    if (askInput) {
-      askInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); commit(); }
-      });
-    }
-  }
-
   // ── 大螢幕開關狀態（設計稿 05 · V1 vs V4）─────────────────────────
   // main.js 只把狀態寫進 #overlayStatus 的色點 class，這裡用 MutationObserver
   // 讀那個唯一真相，不另外再打一次 /overlay_status。
   const overlayStatus = $("#overlayStatus");
   const offlineCard = $("[data-viewer-screenoff-card]");
-  const previewIdle = $("[data-viewer-preview-idle]");
-  const previewRow = $(".viewer-preview-row");
 
   function applyOverlayState() {
     if (!overlayStatus) return;
     const dot = overlayStatus.querySelector("[class*='connection-dot--']");
-    const online = overlayStatus.dataset.connected === "true"
-      || !!(dot && dot.classList.contains("connection-dot--connected"));
+    // data-connected 由伺服器在首次繪製時寫入，之後由 main.js 更新；以它為準。
+    const online = overlayStatus.dataset.connected
+      ? overlayStatus.dataset.connected === "true"
+      : !!(dot && dot.classList.contains("connection-dot--connected"));
     overlayStatus.classList.toggle("is-online", online);
     overlayStatus.classList.toggle("is-offline", !online);
     if (offlineCard) offlineCard.hidden = online;
-    if (previewIdle) previewIdle.hidden = online;
-    if (previewRow) previewRow.hidden = !online;
+    // 沒有大螢幕時送出一定被拒絕，送出列由 CSS 依這個 class 收起（草稿保留在輸入框裡）。
     document.body.classList.toggle("viewer-screen-off", !online);
   }
 
@@ -336,10 +299,10 @@
     applyOverlayState();
   }
 
-  // ── 投票分段控制只在有投票時浮出（設計稿 05 · V6）────────────────
-  const tabbar = $(".viewer-tabbar");
+  // ── 有投票時，投票卡出現在送出列上方（2026-12-24）────────────────
+  // 原本是「彈幕／投票」兩個分頁，有投票時浮出分頁並帶紅點，觀眾要自己切過去。
+  // 現在投票卡直接出現，跟彈幕畫面同時在；投票結束就收起來。
   const pollPane = $("#viewerPollPane");
-  const tabLive = $("[data-viewer-tab-live]");
 
   function pollIsLive() {
     if (!pollPane) return false;
@@ -352,22 +315,18 @@
       && !!(opts && opts.children.length);
   }
 
-  function refreshPollTab() {
+  function refreshPollCard() {
     const live = pollIsLive();
-    if (tabbar) tabbar.hidden = !live;
-    if (tabLive) tabLive.hidden = !live;
-    // 投票收掉時把使用者拉回彈幕頁，避免停在空面板上
-    if (!live && pollPane && !pollPane.hidden) {
-      const fireTab = $("[data-viewer-tab='fire']");
-      if (fireTab) fireTab.click();
-    }
+    if (pollPane.hidden === !live) return;
+    pollPane.hidden = !live;
+    pollPane.classList.toggle("is-active", live);
   }
 
   if (pollPane) {
-    new MutationObserver(refreshPollTab).observe(pollPane, {
+    new MutationObserver(refreshPollCard).observe(pollPane, {
       subtree: true, childList: true, characterData: true,
     });
-    refreshPollTab();
+    refreshPollCard();
   }
 
   // ── 鍵盤上方常用 emoji（設計稿 16 · VK1）─────────────────────────

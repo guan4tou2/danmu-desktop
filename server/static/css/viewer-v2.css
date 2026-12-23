@@ -395,60 +395,6 @@ body.viewer-body-v2.is-dark{
     gap: var(--space-1);
   }}
 
-/* Viewer Fire/Poll tabs + pane switcher. */
-
-.viewer-tabbar{
-  display: flex;
-  align-items: flex-end;
-  gap: 0;
-  padding: 0 var(--space-3);
-  border-bottom: 1px solid var(--hud-line);
-}
-
-.viewer-tab{
-  appearance: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--color-text-primary);
-  padding: var(--space-2) var(--space-4);
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  cursor: pointer;
-  margin-bottom: -1px;
-  transition: border-color var(--motion-fast), color var(--motion-fast);
-}
-
-.viewer-tab-label{
-  font-size: var(--text-footnote);
-  font-weight: 500;
-  letter-spacing: 0.2px;
-}
-
-.viewer-tab:hover{
-  border-bottom-color: var(--hud-line-strong);
-  color: var(--color-text-primary);
-}/* 2026-07-29：sky-400 是深色臂專用的亮青，淺色主題下 tab 文字只有 2.14:1。
-   文字改吃 --viewer-ink-accent（淺色 sky-700、深色仍是 sky-400＝原值）→ 5.93；
-   底線是非文字（門檻 3.0），留 --color-primary 就夠。 */
-
-.viewer-tab.is-active,
-.viewer-tab[aria-selected="true"]{
-  border-bottom-color: var(--color-primary);
-  color: var(--viewer-ink-accent);
-}
-
-.viewer-tab.is-active .viewer-tab-label,
-.viewer-tab[aria-selected="true"] .viewer-tab-label{
-  font-weight: 700;
-}
-
-.viewer-tab.is-active .viewer-tab-sub,
-.viewer-tab[aria-selected="true"] .viewer-tab-sub{
-  color: var(--viewer-ink-accent);
-}
-
 .viewer-pane{
   flex: 1 1 0;
   min-height: 0;
@@ -578,18 +524,6 @@ body.viewer-body-v2.is-dark{
 }
 
 @media (max-width: 599px) {
-  .viewer-tabbar{
-    padding: 0 var(--space-2);
-  }
-
-  .viewer-tab{
-    padding: var(--space-2) var(--space-3);
-    gap: var(--space-1);
-  }
-
-  .viewer-tab-label{
-    font-size: var(--text-footnote);
-  }
 
   .viewer-poll-card{
     margin: var(--space-4);
@@ -1083,7 +1017,7 @@ body.viewer-body-v2.is-dark{
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  padding: var(--space-1);
   border-radius: var(--radius-pill);
   border: 1px solid var(--hud-line);
   background: var(--color-bg-elevated); /* lightBg2 in light theme */
@@ -1651,12 +1585,23 @@ body[data-viewer-state]{
   color: var(--color-primary);
 }
 .viewer-mobile-sheet-foot{
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
   padding: var(--space-4);
-  text-align: center;
   font-family: var(--font-mono);
   font-size: var(--text-caption);
   color: var(--color-text-muted);
 }/* Desktop — bottom sheet never opens (hamburger is display:none anyway). */
+
+.viewer-mobile-sheet-link{
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text-secondary);
+  text-decoration: underline;
+}
 
 @media (min-width: 769px) {
   .viewer-mobile-sheet{ display: none !important; }}/* ═══════════════════════════════════════════════════════════════════
@@ -1879,36 +1824,10 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
 }
 @media (max-width: 359px) {
   .viewer-topbar-subtitle { display: none; }
-  .viewer-nameask { padding: var(--space-3); gap: var(--space-2); }
-  .viewer-nameask-head { gap: var(--space-2); }
-}
-
-/* ── 分頁分段控制（有投票才浮出）────────────────────────────────────── */
-.viewer-tab-live {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-danger);
-  margin-left: var(--space-2);
-  display: inline-block;
 }
 
 /* ── 預覽區 ───────────────────────────────────────────────────────────── */
-.viewer-preview-idle {
-  margin: 0;
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--space-5);
-  text-align: center;
-  line-height: 1.4;
-  /* 舞台是恆定深底，這行字不能吃主題的次要文字色（淺色臂會變深底深字）。 */
-  color: var(--viewer-stage-ink);
-  opacity: 0.72;
-  font-size: var(--text-footnote);
-}
+
 
 /* ── 大螢幕未開的說明卡（設計稿 05 · V4）──────────────────────────── */
 .viewer-screenoff-card {
@@ -1945,133 +1864,22 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
   line-height: 1.6;
 }
 
-/* ── 首次暱稱提示（設計稿 16 · VN1）──────────────────────────────── */
-.viewer-nameask {
-  padding: var(--space-4);
-  border-radius: var(--radius-card, 14px);
-  background: var(--color-bg-base);
-  border: 1px solid var(--hud-line);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.viewer-nameask-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.viewer-nameask-avatar {
-  width: 40px;
-  height: 40px;
+/* ── 樣式入口：送出列左側的色點（2026-12-24 起取代首屏那一整列）──── */
+.viewer-style-row {
   flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--color-bg-elevated);
-  color: var(--color-text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--text-subhead);
-  font-weight: 700;
-}
-
-.viewer-nameask-copy { flex: 1 1 auto; min-width: 0; }
-@media (max-width: 419px) {
-  .viewer-nameask-avatar { display: none; }
-}
-.viewer-nameask-title { font-size: var(--text-subhead); font-weight: 600; }
-
-.viewer-nameask-body {
-  margin-top: var(--space-1);
-  font-size: var(--text-footnote);
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-}
-
-.viewer-nameask-dismiss {
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 0;
+  border-radius: 50%;
   background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  border-radius: var(--radius-control, 10px);
-  font-size: var(--text-body);
-  /* 命中區撐到 44（設計稿 17） */
-  position: relative;
-}
-
-.viewer-nameask-dismiss::after {
-  content: "";
-  position: absolute;
-  inset: -6px;
-}
-
-.viewer-nameask-row { display: flex; gap: var(--space-2); }
-
-.viewer-nameask-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 44px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-control, 10px);
-  border: 1px solid var(--hud-line-strong);
-  background: var(--color-bg-deep);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-subhead);
-}
-
-.viewer-nameask-ok {
-  flex: 0 0 auto;
-  height: 44px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-control, 10px);
-  /* 2026-09-08：淺色主題下 `--color-accent`（sky-600）配白字只有 4.10:1，
-   * 低於設計稿 17 的 4.5。改用 `--color-primary-hover` —— 它的淺色臂正是
-   * 深一階的 sky-700（5.93:1），深色臂是 sky-500，兩邊都過。
-   * **不動 `--color-accent` 本身**：它有 15 個使用者，多數是大字或圖示，
-   * 為了這一顆 13px 的按鈕把整組 accent 調深會波及一整片。
-   * 直接寫 `var(--sky-700)` 也不行 —— 那是色階不是語意 token，
-   * `check-css-tokens` 的 themeBlind 會擋（而且它擋得對：色階沒有深淺兩臂）。 */
-  background: var(--color-primary-hover);
-  color: var(--color-ink-on-accent);
-  font-size: var(--text-footnote);
-  font-weight: 600;
   cursor: pointer;
 }
 
-/* ── 首屏唯一的樣式入口（設計稿 05 · V1）──────────────────────────── */
-.viewer-style-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: 52px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-card, 14px);
-  border: 1px solid var(--hud-line);
-  background: var(--color-bg-base);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-subhead);
-  cursor: pointer;
-  text-align: left;
-}
-
-.viewer-style-row:hover { border-color: var(--hud-line-strong); }
-
-.viewer-style-row-left,
-.viewer-style-row-right {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
+.viewer-style-row:hover { background: var(--color-bg-row-hover); }
 
 .viewer-style-row-swatch {
   width: 22px;
@@ -2082,15 +1890,25 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
   flex: 0 0 auto;
 }
 
-.viewer-style-row-summary {
+/* 輸入框裡的表情按鈕：打開表情面板。 */
+.viewer-emoji-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--color-text-secondary);
-  font-size: var(--text-footnote);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--text-title2);
+  cursor: pointer;
 }
 
-.viewer-style-row-caret { color: var(--color-text-secondary); }
+.viewer-emoji-toggle:hover { background: var(--color-bg-row-hover); }
+.viewer-emoji-toggle[aria-expanded="true"] { color: var(--viewer-ink-accent); }
 
 /* ── 「我送過的」（設計稿 05 · V3）───────────────────────────────── */
 .viewer-sent { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -2135,19 +1953,20 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
 
 .viewer-sent-time { font-size: var(--text-caption); color: var(--color-text-secondary); }
 
-/* ── 鍵盤上方常用 emoji（設計稿 16 · VK1）────────────────────────── */
-.viewer-quickbar {
+/* ── 表情面板最前面的常用 emoji（設計稿 16 · VK1）──────────────────── */
+.viewer-emoji-panel-quick {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: var(--space-2);
 }
 
-.viewer-quickbar::-webkit-scrollbar { display: none; }
+.viewer-emoji-panel-quick + .viewer-emoji-panel-grid:not([hidden]) {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--hud-line);
+}
 
-.viewer-quickbar-item,
-.viewer-quickbar-more {
+.viewer-quickbar-item {
   flex: 0 0 auto;
   width: 44px;
   height: 44px;
@@ -2165,23 +1984,33 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
   justify-content: center;
 }
 
-.viewer-quickbar-more {
-  width: auto;
-  min-width: 44px;
-  padding-inline: var(--space-2);
-  white-space: nowrap;
-  font-size: var(--text-footnote);
-  color: var(--color-text-secondary);
-}
-
 @media (max-width: 419px) {
   .viewer-sendbar { padding-inline: var(--space-4); }
-  .viewer-quickbar { gap: var(--space-1); }
 }
 
-@media (max-width: 359px) {
-  /* 留給「更多」及其翻譯足夠位置，避免按鈕只露出一半。 */
-  .viewer-quickbar-item:nth-child(5) { display: none; }
+/* ── 依伺服器狀態收起的區塊（2026-12-24）─────────────────────────────
+   沒有大螢幕連上時送出一定被拒絕：送出列整個收起，只留上面那張說明卡。
+   草稿留在輸入框裡，大螢幕連上後原樣回來。首屏預覽只留在樣式抽層裡（D13）。 */
+body.viewer-screen-off .viewer-sendbar { display: none; }
+/* 跟伺服器斷線時投票卡的內容已經不會更新，投了也送不到，跟送出列一起收起。 */
+body:has(.viewer-offline-card) #viewerPollPane { display: none; }
+.viewer-fire-content > .viewer-preview { display: none; }
+
+/* 投票卡：有投票時出現在送出列上方，內容多時自己捲動，不把送出列擠出畫面。 */
+#viewerPollPane {
+  flex: 0 1 auto;
+  max-height: 60%;
+  border-top: 1px solid var(--hud-line);
+}
+
+/* 投完這一題：只留題目與自己選的那一項，其他選項與「點選一個選項投票」收起來，
+   把畫面還給彈幕。下一題或新的投票重新顯示全部選項（main.js 依題目清掉標記）。 */
+.viewer-poll-options:has(.viewer-poll-option.is-voted) .viewer-poll-option:not(.is-voted),
+.viewer-poll-card:has(.viewer-poll-option.is-voted) .viewer-poll-meta { display: none; }
+
+/* 頁尾的 GitHub 與版本號在手機上收進 ☰。 */
+@media (max-width: 768px) {
+  .site-footer { display: none; }
 }
 
 /* ── 送出列（設計稿 05：48px 輸入框 ＋ 48px 圓形送出鍵）──────────── */
@@ -2562,14 +2391,14 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
     /* 主欄置中 560（設計稿 05 · D1），面板佔右側 360 */
     display: grid;
     grid-template-columns: minmax(0, 1fr) 360px;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto 1fr auto auto;
   }
 
   /* 主欄的每一塊都要明確指定 grid-column。漏掉任何一個，它會被自動排到
-     第 2 欄（樣式面板那欄）或另起一列——`.viewer-tabbar` 就這樣在桌面寬度
-     下被排到面板後面，投票分頁「存在但不可見」，CI 的 e2e 逾時。 */
+     第 2 欄（樣式面板那欄）或另起一列——以前的投票分頁列就這樣在桌面寬度
+     下被排到面板後面，「存在但不可見」，CI 的 e2e 逾時。
+     列：頂欄／彈幕區（1fr）／投票卡／送出列。 */
   .viewer-topbar,
-  .viewer-tabbar,
   .viewer-pane,
   .viewer-sendbar { grid-column: 1; }
 
@@ -2600,8 +2429,9 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
   .viewer-style-sheet-view[hidden] { display: flex; }
   .viewer-style-sheet-view[data-style-view="nickname"] .viewer-sheet-preview { display: none; }
 
-  /* 首屏那一列摘要在桌面沒有作用（面板已常駐） */
+  /* 色點在桌面沒有作用（面板已常駐）；輸入框的左邊留回內距 */
   .viewer-style-row { display: none; }
+  .viewer-sendbar-pill { padding-left: var(--space-4); }
 
   /* 送出鍵改回帶字的 pill（設計稿 05 · D1） */
   .viewer-fire-btn {
@@ -2615,8 +2445,6 @@ body.viewer-body-v2:not(.is-dark) .viewer-topbar-wordmark.is-on-light { display:
   .viewer-fire-btn-arrow { display: none; }
   .viewer-fire-btn.is-cooldown { padding: 0 var(--space-4); }
 
-  /* 桌面用鍵盤，不需要 emoji 快捷列（emoji picker 仍在） */
-  .viewer-quickbar-item { display: none; }
 }
 
 /* ── 動態減弱（設計稿 17 · RM1）──────────────────────────────────── */
@@ -2660,6 +2488,11 @@ body.viewer-body-v2 #toast-container {
   }
 
   .viewer-sendbar { padding-inline: var(--space-6); }
+
+  /* 投票區是 flex 欄，左右 margin:auto 會讓卡片縮成內容寬；撐滿後由 max-width 收回 560。
+     grid 的列高不是確定值，百分比上限算不準，桌面改用視窗高度。 */
+  .viewer-poll-card { width: calc(100% - 2 * var(--space-6)); box-sizing: border-box; }
+  #viewerPollPane { max-height: 60vh; }
 }
 
 /* 短視窗保留樣式入口，內容仍由 .viewer-body 捲動。 */
@@ -2668,8 +2501,6 @@ body.viewer-body-v2 #toast-container {
   .viewer-body { padding-block: var(--space-2); }
   .viewer-fire-content { gap: var(--space-2); }
   .viewer-preview { min-height: 64px; padding-block: var(--space-2); }
-  .viewer-style-row { min-height: 44px; }
-  .viewer-nameask { padding: var(--space-3); gap: var(--space-2); }
 }
 
 /* 訊息輸入框與送出鍵共用膠囊外框，鍵盤移到按鈕時保留按鈕本身的焦點環。 */
@@ -2706,15 +2537,13 @@ input[type="range"]:focus-visible {
 @media (pointer: coarse) {
   .viewer-sendbar-nicklink,
   .site-footer-link,
-  .viewer-hamburger,
-  .viewer-nameask-dismiss {
+  .viewer-hamburger {
     position: relative;
   }
 
   .viewer-sendbar-nicklink::after,
   .site-footer-link::after,
-  .viewer-hamburger::after,
-  .viewer-nameask-dismiss::after {
+  .viewer-hamburger::after {
     content: "";
     position: absolute;
     top: 50%;
