@@ -326,15 +326,7 @@ summary:focus-visible {
 }
 
 @container (min-width: 660px) {
-  .admin-ext-card.is-ready {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: var(--space-4); column-gap: var(--space-4);
-  }
-  .admin-ext-card.is-soon {
-    grid-template-columns: minmax(16rem, 35%) minmax(0, 1fr);
-    align-items: center; gap: var(--space-4);
-    padding: var(--space-2) var(--space-4);
-  }
+  .admin-ext-card { padding: var(--space-4); }
 }
 
 @keyframes hud-fade-in { from { opacity: 0; } to { opacity: 1; } }
