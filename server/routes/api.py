@@ -667,6 +667,9 @@ def poll_vote():
     過濾過的。這裡只回「收下了沒有」。
     """
     data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        # A JSON array or string used to reach data.get() and return 500.
+        return _json_response({"error": "Body must be a JSON object"}, 400)
     key = str(data.get("key") or "").strip().upper()
     if not key:
         return _json_response({"error": "key is required"}, 400)

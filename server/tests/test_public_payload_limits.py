@@ -647,3 +647,32 @@ def test_normal_display_messages_pass_the_ws_ceiling(app):
         except Exception:
             pass
         cli_sock.close()
+
+
+# ─── malformed values answer 400 or are ignored, never 500 ───────────────────
+
+
+@pytest.mark.parametrize("bad", ["inf", "-Infinity", "NaN", "1e999", "9" * 400])
+def test_non_finite_effect_params_fall_back_to_the_default(bad):
+    # TODOS「格式不合的請求回 500」：int(float("inf")) 丟 OverflowError。
+    for ptype in ("int", "float"):
+        pdef = {"type": ptype, "min": 1, "max": 30, "default": 5}
+        assert eff_svc._sanitize_param("p", bad, pdef) == "5"
+    assert eff_svc._sanitize_param("p", float("inf"), {"type": "float", "default": 2}) == "2"
+
+
+@pytest.mark.parametrize("bad", ["inf", "1e999", "9" * 400])
+def test_fire_with_non_finite_effect_param_is_not_a_500(client, overlay, bad):
+    effects = [
+        {"name": e["name"], "params": {k: bad for k in (e.get("params") or {})}}
+        for e in _viewer_effects()
+    ]
+    resp = _fire(client, {"text": "params", "effects": effects})
+    # 短的被收下並換成預設值；太長的在驗證時就以 400 擋下。
+    assert resp.status_code == (400 if len(bad) > 100 else 200), resp.data
+
+
+@pytest.mark.parametrize("body", [[1, 2], "A", 3])
+def test_poll_vote_with_a_non_object_body_is_400(client, body):
+    resp = client.post("/poll/vote", json=body)
+    assert resp.status_code == 400

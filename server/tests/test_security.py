@@ -263,6 +263,20 @@ def test_rate_limiter_different_keys_independent():
     assert limiter.allow("b", 1, 60)  # "b" unaffected
 
 
+def test_rate_limiter_sweeps_expired_buckets_but_keeps_live_ones(monkeypatch):
+    # 安全審查的 Low 項目：每個訪客 IP 與指紋各留一個桶，原本永遠不回收。
+    clock = [1000.0]
+    monkeypatch.setattr(security_svc.time, "time", lambda: clock[0])
+    limiter = security_svc.InMemoryRateLimiter()
+    limiter.allow("gone", 1, 60)
+    limiter.allow("still-blocked", 1, 300)
+    clock[0] += 120  # "gone" expired; "still-blocked" is inside its 300 s window
+    limiter.allow("trigger", 5, 60)
+    assert "gone" not in limiter.history
+    assert "still-blocked" in limiter.history
+    assert not limiter.allow("still-blocked", 1, 300)
+
+
 def test_rate_limiter_window_expiry():
     import time
 
