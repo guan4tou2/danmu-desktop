@@ -2868,6 +2868,29 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (_) { }
       }
 
+      // 後台「預填連結」（擴充頁）：?nick= 蓋過記住的暱稱，套用後從網址拿掉——
+      // 暱稱本來就會記在 localStorage，觀眾之後自己改名，重新整理也不會被改回來。
+      // ?color= 留在網址：顏色不會被記住，重新整理時要靠它再帶一次。
+      (function applyPrefillLink() {
+        let params;
+        try { params = new URLSearchParams(window.location.search); } catch (_) { return; }
+        const nick = (params.get("nick") || "").trim().slice(0, 12);
+        const color = (params.get("color") || "").replace(/^#/, "");
+        if (nick && nicknameInput) {
+          nicknameInput.value = nick;
+          params.delete("nick");
+          const rest = params.toString();
+          try {
+            history.replaceState(history.state, "",
+              window.location.pathname + (rest ? "?" + rest : "") + window.location.hash);
+          } catch (_) { }
+        }
+        if (/^[0-9a-fA-F]{6}$/.test(color) && elements.colorInput) {
+          elements.colorInput.value = "#" + color.toLowerCase();
+          elements.colorInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      })();
+
       // Nickname → preview-nick (top-left of the preview block) live
       // sync. No `@` prefix. Save to localStorage on change.
       (function wireNickname() {

@@ -36,8 +36,6 @@
 - **清混語** — logo／品牌字樣用英文，其餘介面文字一律走 i18n、同一畫面不混語。
   「EN · 中文」雙語標籤與混在中文裡的大寫英文 token 全部清掉（推翻 2026-08-09
   的 monolabel 決議）。**Priority:** P1
-- **Extensions 頁三張「即將支援」卡**（Discord Bridge／OBS Plugin／Bookmarklet，
-  `admin-extensions.js`）— 沒有實作的空殼，減法的首批候選。**Priority:** P1
 
 ### UI/UX 稽核待修（2026-11-14 實機稽核）
 

@@ -3650,21 +3650,11 @@ summary:focus-visible {
   gap: var(--space-2); padding: var(--space-3);
 }
 .admin-ext-card + .admin-ext-card { border-top: 1px solid var(--hud-line); }
-.admin-ext-card.is-soon { gap: var(--space-1); }
-.admin-ext-card.is-ready > :is(.admin-ext-head, .admin-ext-desc, .admin-ext-live-status) {
-  grid-column: 1 / -1;
-}
 @container (min-width: 660px) {
-  .admin-ext-card.is-ready {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: var(--space-4); column-gap: var(--space-4);
-  }
-  .admin-ext-card.is-soon {
-    grid-template-columns: minmax(16rem, 35%) minmax(0, 1fr);
-    align-items: center; gap: var(--space-4);
-    padding: var(--space-2) var(--space-4);
-  }
+  .admin-ext-card { padding: var(--space-4); }
 }
+/* 步驟與連結產生器是一欄長文字：限寬，寬螢幕上不拉成一整行 */
+.admin-ext-install { max-width: 48rem; }
 .admin-ext-head {
   display: flex; align-items: center; gap: var(--space-2);
 }
@@ -3687,21 +3677,6 @@ summary:focus-visible {
 .admin-ext-title .meta {
   font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 0.05em;
   color: var(--color-text-muted); margin-top: 2px;
-}
-.admin-ext-flag {
-  padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs);
-  font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-.admin-ext-flag.is-ready {
-  background: var(--hud-cyan-soft);
-  color: var(--color-ink-accent);
-  border: 1px solid var(--hud-cyan-line);
-}
-.admin-ext-flag.is-soon {
-  background: color-mix(in srgb, var(--color-text-secondary) 12%, transparent);
-  color: var(--color-text-muted);
-  border: 1px solid var(--hud-line);
 }
 
 .admin-ext-desc {
@@ -3741,6 +3716,31 @@ summary:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* 執行指令（Discord 轉發）：照原樣分行、不在參數中間斷開，窄螢幕時橫向捲動 */
+.admin-ext-step-cmd {
+  margin: var(--space-1) 0 0; padding: var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-base); border: 1px solid var(--hud-line);
+  white-space: pre; overflow-wrap: normal; overflow-x: auto;
+}
+/* 預填連結：暱稱、顏色兩欄，下面是產生的網址與複製鍵 */
+.admin-ext-link { display: flex; flex-direction: column; gap: var(--space-2); }
+.admin-ext-link-fields { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.admin-ext-link-field {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;
+  font-size: var(--text-footnote); color: var(--color-text-strong);
+}
+.admin-ext-link-field .admin-ui-input { width: 12rem; }
+.admin-ext-link-color {
+  width: 44px; height: 32px; padding: 0;
+  border: 1px solid var(--hud-line); border-radius: var(--radius-xs);
+  background: transparent;
+}
+.admin-ext-link-color:disabled { opacity: 0.4; }
+.admin-ext-link-warn { margin: 0; font-size: var(--text-footnote); color: var(--color-ink-warning); }
+/* Fire Token 列：三個外掛共用，放在卡片清單的第一列 */
+.admin-ext-token-card .admin-ext-token { border-top: 0; }
+
 .admin-ext-token {
   border-top: 1px solid var(--hud-line);
 }
@@ -3767,11 +3767,6 @@ summary:focus-visible {
   background: var(--hud-cyan-soft);
   border-color: var(--color-primary);
   user-select: all;
-}
-.admin-ext-token-hint {
-  margin-top: var(--space-2);
-  font-size: var(--text-footnote);
-  color: var(--color-text-muted); line-height: 1.6;
 }
 
 /* ─── Admin Fire Token deep page (v5.2 Sprint 2 · 2026-04-27) ─────────

@@ -2,11 +2,12 @@
  * Admin · Extensions Catalog (整合)
  *
  * v5.2 Sprint 1. Single page replacing the previous .env-only Slido setup.
- * Slido setup and compact rows for upcoming integrations:
- *   - Slido Extension — fully wired (token display + copy + regen + revoke)
- *   - Discord Bridge        — placeholder (即將支援)
- *   - OBS Plugin            — placeholder (即將支援)
- *   - Bookmarklet           — placeholder (即將支援)
+ * Fire Token row (shared) and one card per integration:
+ *   - Slido   — browser extension (token display + copy + regen + revoke)
+ *   - OBS     — downloadable OBS Python script: hotkeys send preset messages
+ *   - Discord — downloadable bridge: moderator-approved channel messages
+ *   - Link    — viewer link that fills in a nickname and colour
+ * The two scripts live in static/extensions/ (tests/test_extension_scripts.py).
  *
  * Status light per card driven by GET /admin/integrations/sources/recent —
  * lights up when the matching source label has fired in the last 5 minutes.
@@ -24,14 +25,13 @@
   const EXTENSIONS = [
     {
       id: "slido",
-      name: "Slido Extension",
+      nameKey: "extSlidoName",
       // Filled from /admin/integrations/slido/status (read from the zip the
       // server actually serves), so label and download can never disagree.
       version: "—",
       // D-4：頂層常數，模組 parse 時 ServerI18n 尚未 init——存 key，
       // 渲染時（_cardHtml）才 t()。
       descKey: "extSlidoDesc",
-      status: "ready",
       sourceMatch: "slido",
       install: {
         steps: [
@@ -39,34 +39,49 @@
           { kind: "config",   labelKey: "extSlidoStepConfig", showOrigin: true },
         ],
       },
-      hasFireTokenUI: true,
       hasLiveStatus: true,
     },
     {
-      id: "discord",
-      name: "Discord Bridge",
-      version: "—",
-      descKey: "extDiscordDesc",
-      status: "soon",
-      sourceMatch: "discord",
-    },
-    {
       id: "obs",
-      name: "OBS Plugin",
-      version: "—",
+      nameKey: "extObsName",
       descKey: "extObsDesc",
-      status: "soon",
       sourceMatch: "obs",
+      install: {
+        steps: [
+          { kind: "download", labelKey: "extObsStepDownload", href: "/static/extensions/danmu_obs_hotkeys.py" },
+          { kind: "text",     labelKey: "extObsStepAdd" },
+          { kind: "config",   labelKey: "extObsStepConfig", showOrigin: true },
+          { kind: "text",     labelKey: "extObsStepHotkeys" },
+        ],
+      },
     },
     {
-      id: "bookmarklet",
-      name: "Bookmarklet",
-      version: "—",
-      descKey: "extBookmarkletDesc",
-      status: "soon",
-      sourceMatch: "bookmarklet",
+      id: "discord",
+      nameKey: "extDiscordName",
+      descKey: "extDiscordDesc",
+      sourceMatch: "discord",
+      install: {
+        steps: [
+          { kind: "download", labelKey: "extDiscordStepDownload", href: "/static/extensions/danmu_discord_bridge.py" },
+          { kind: "text",     labelKey: "extDiscordStepBot" },
+          { kind: "command",  labelKey: "extDiscordStepRun", command: _discordCommand },
+          { kind: "text",     labelKey: "extDiscordStepApprove" },
+        ],
+      },
+    },
+    {
+      id: "link",
+      nameKey: "extLinkName",
+      descKey: "extLinkDesc",
+      hasLinkBuilder: true,
     },
   ];
+
+  function _discordCommand(origin) {
+    return 'pip install "discord.py>=2.3"\n' +
+      "DISCORD_BOT_TOKEN=… DANMU_FIRE_TOKEN=… python danmu_discord_bridge.py --server " +
+      origin + " --channel CHANNEL_ID";
+  }
 
   let _state = {
     fireToken: null,        // {enabled, prefix, has_token, rotated_at}
@@ -74,6 +89,7 @@
     sources: [],            // [{source, last_seen, count}]
     sourcesTimer: 0,
     slidoStatus: null,      // {report, stale, token_rejected, extension} from /admin/integrations/slido/status
+    joinUrl: null,          // viewer join URL from /admin/qr/public (link card)
   };
 
   const SLIDO_ERRORS = [
@@ -117,68 +133,150 @@
         </div>
 
         <div class="admin-ext-grid" id="adminExtensionsGrid">
+          ${_tokenCardHtml()}
           ${EXTENSIONS.map(_cardHtml).join("")}
         </div>
       </div>`;
   }
 
-  function _cardHtml(ext) {
-    const isReady = ext.status === "ready";
-    const dotState = "is-cold";  // updated post-fetch
-    const flag = isReady
-      ? `<span class="admin-ext-flag is-ready">${ServerI18n.t("lbReady")}</span>`
-      : `<span class="admin-ext-flag is-soon">${ServerI18n.t("extFlagSoon")}</span>`;
-    const installSection = isReady && ext.install
-      ? `<div class="admin-ext-install">
-          <ol class="admin-ext-install-steps">
-            ${ext.install.steps.map((s) => {
-              if (s.kind === "download") {
-                // Hidden until the server says which zip it has: never show
-                // a link that would 404.
-                return `<li data-ext-download-step hidden><a class="admin-ext-step-link" data-ext-download download>${escapeHtml(ServerI18n.t(s.labelKey))} ↓</a></li>`;
-              }
-              const origin = s.showOrigin
-                ? ` <code class="admin-ext-step-code">${escapeHtml(window.location.origin)}</code>`
-                : "";
-              return `<li>${escapeHtml(ServerI18n.t(s.labelKey))}${origin}</li>`;
-            }).join("")}
-          </ol>
-        </div>`
+  function _stepHtml(s) {
+    const label = escapeHtml(ServerI18n.t(s.labelKey));
+    if (s.kind === "download" && s.href) {
+      return `<li><a class="admin-ext-step-link" href="${escapeHtml(s.href)}" download>${label}</a></li>`;
+    }
+    if (s.kind === "download") {
+      // Hidden until the server says which zip it has: never show a link
+      // that would 404.
+      return `<li data-ext-download-step hidden><a class="admin-ext-step-link" data-ext-download download>${label}</a></li>`;
+    }
+    if (s.kind === "command") {
+      return `<li>${label}<pre class="admin-ext-step-code admin-ext-step-cmd">${escapeHtml(s.command(window.location.origin))}</pre></li>`;
+    }
+    const origin = s.showOrigin
+      ? ` <code class="admin-ext-step-code">${escapeHtml(window.location.origin)}</code>`
       : "";
-    const tokenSection = ext.hasFireTokenUI
-      ? `<div class="admin-ext-token" data-ext-token>
-          <div class="admin-ext-token-heading">
-            <span>Fire Token</span>
-            <a href="#/system/firetoken" class="admin-ext-token-deeplink">${ServerI18n.t("extTokenDeepLink")}</a>
+    return `<li>${label}${origin}</li>`;
+  }
+
+  function _linkBuilderHtml() {
+    return `
+        <div class="admin-ext-install admin-ext-link" data-ext-link>
+          <div class="admin-ext-link-fields">
+            <label class="admin-ext-link-field">
+              <span>${escapeHtml(ServerI18n.t("extLinkNick"))}</span>
+              <input type="text" class="admin-ui-input" data-ext-link-nick maxlength="12"
+                autocomplete="off" spellcheck="false" />
+            </label>
+            <label class="admin-ext-link-field">
+              <input type="checkbox" class="admin-ui-checkbox" data-ext-link-use-color />
+              <span>${escapeHtml(ServerI18n.t("extLinkColor"))}</span>
+              <input type="color" class="admin-ext-link-color" data-ext-link-color value="#ffd700"
+                aria-label="${escapeHtml(ServerI18n.t("extLinkColor"))}" disabled />
+            </label>
           </div>
+          <code class="admin-ext-step-code" data-ext-link-url></code>
+          <p class="admin-ext-link-warn" data-ext-link-warn hidden></p>
+          <div class="admin-ext-token-row">
+            <button type="button" class="admin-ui-action admin-ext-token-action" data-ext-link-copy>${escapeHtml(ServerI18n.t("extLinkCopy"))}</button>
+          </div>
+        </div>`;
+  }
+
+  // Shared by Slido, OBS and Discord, so it is its own row above the cards.
+  function _tokenCardHtml() {
+    return `
+      <article class="admin-ext-card is-ready admin-ext-token-card" data-ext="firetoken">
+        <div class="admin-ext-head">
+          <div class="admin-ext-title">
+            <div class="name">Fire Token</div>
+          </div>
+          <a href="#/system/firetoken" class="admin-ext-token-deeplink">${ServerI18n.t("extTokenDeepLink")}</a>
+        </div>
+        <p class="admin-ext-desc">${escapeHtml(ServerI18n.t("extTokenCardDesc"))}</p>
+        <div class="admin-ext-token" data-ext-token>
           <div class="admin-ext-token-row">
             <code class="admin-ext-token-code" data-fire-token-display>${ServerI18n.t("firetokenTokenUnsetPlaceholder")}</code>
             <button type="button" class="admin-ui-action admin-ext-token-action" data-fire-token-action="copy" disabled>${ServerI18n.t("extTokenCopyBtn")}</button>
             <button type="button" class="admin-ui-action admin-ext-token-action" data-fire-token-action="regen">${ServerI18n.t("firetokenGenerateBtn")}</button>
             <button type="button" class="admin-ui-action is-danger admin-ext-token-action" data-fire-token-action="revoke" disabled>${ServerI18n.t("firetokenRevokeBtn")}</button>
           </div>
-          <div class="admin-ext-token-hint">
-            ${ServerI18n.t("extTokenHint")}
-          </div>
+        </div>
+      </article>`;
+  }
+
+  function _cardHtml(ext) {
+    const installSection = ext.install
+      ? `<div class="admin-ext-install">
+          <ol class="admin-ext-install-steps">
+            ${ext.install.steps.map(_stepHtml).join("")}
+          </ol>
         </div>`
       : "";
+    // Status dot only for integrations that send through /fire with the token.
+    const dot = ext.sourceMatch
+      ? `<span class="admin-ext-status-dot is-cold" data-ext-dot></span>`
+      : "";
     return `
-      <article class="admin-ext-card ${isReady ? "is-ready" : "is-soon"}" data-ext="${ext.id}">
+      <article class="admin-ext-card is-ready" data-ext="${ext.id}">
         <div class="admin-ext-head">
-          <span class="admin-ext-status-dot ${dotState}" data-ext-dot></span>
+          ${dot}
           <div class="admin-ext-title">
-            <div class="name">${escapeHtml(ext.name)}</div>
-            ${isReady ? `<span class="meta" data-ext-version>${escapeHtml(ext.version)}</span>` : ""}
+            <div class="name">${escapeHtml(ServerI18n.t(ext.nameKey))}</div>
+            ${ext.version ? `<span class="meta" data-ext-version>${escapeHtml(ext.version)}</span>` : ""}
           </div>
-          ${flag}
         </div>
         <p class="admin-ext-desc">${escapeHtml(ServerI18n.t(ext.descKey))}</p>
         ${ext.hasLiveStatus
           ? `<p class="admin-ext-live-status" data-slido-status role="status" aria-live="polite">${escapeHtml(ServerI18n.t("extSlidoStatusNone"))}</p>`
           : ""}
         ${installSection}
-        ${tokenSection}
+        ${ext.hasLinkBuilder ? _linkBuilderHtml() : ""}
       </article>`;
+  }
+
+  // ── prefilled viewer link ──────────────────────────────────────────
+
+  // Pure so jest can pin it. base: the viewer join URL ("https://host/").
+  function buildViewerLink(base, nick, color) {
+    const url = new URL(base || window.location.origin + "/");
+    const name = String(nick || "").trim().slice(0, 12);
+    if (name) url.searchParams.set("nick", name);
+    const hex = String(color || "").replace(/^#/, "");
+    if (/^[0-9a-fA-F]{6}$/.test(hex)) url.searchParams.set("color", hex.toLowerCase());
+    return url.toString();
+  }
+
+  function _renderLink() {
+    const box = document.querySelector("[data-ext-link]");
+    if (!box) return;
+    const useColor = box.querySelector("[data-ext-link-use-color]");
+    const colorEl = box.querySelector("[data-ext-link-color]");
+    colorEl.disabled = !useColor.checked;
+    const join = _state.joinUrl;
+    const link = buildViewerLink(
+      join && join.url,
+      box.querySelector("[data-ext-link-nick]").value,
+      useColor.checked ? colorEl.value : "",
+    );
+    box.querySelector("[data-ext-link-url]").textContent = link;
+    const warn = box.querySelector("[data-ext-link-warn]");
+    const local = join && join.source === "unavailable";
+    warn.hidden = !local;
+    if (local) {
+      warn.textContent = join.blocked_host
+        ? ServerI18n.t("joinUrlNotTrusted", { host: join.blocked_host })
+        : ServerI18n.t("joinUrlLocalOnly");
+    }
+  }
+
+  async function _fetchJoinUrl() {
+    try {
+      const r = await fetch("/admin/qr/public", { credentials: "same-origin" });
+      if (!r.ok) return;
+      const data = await r.json();
+      _state.joinUrl = { url: data.url, source: data.source, blocked_host: data.blocked_host };
+    } catch (_) { /* keep this page's own origin */ }
+    _renderLink();
   }
 
   // ── data fetch ─────────────────────────────────────────────────────
@@ -336,7 +434,7 @@
     if (!grid || document.getElementById(PAGE_ID)) return;
     grid.insertAdjacentHTML("beforeend", buildSection());
 
-    // Token actions (single Slido card has the buttons; delegated click)
+    // Token actions (the shared Fire Token row; delegated click)
     const page = document.getElementById(PAGE_ID);
     if (page) {
       page.addEventListener("click", (e) => {
@@ -353,6 +451,18 @@
       });
     }
 
+    const linkBox = page && page.querySelector("[data-ext-link]");
+    if (linkBox) {
+      linkBox.addEventListener("input", _renderLink);
+      linkBox.addEventListener("change", _renderLink);
+      linkBox.querySelector("[data-ext-link-copy]").addEventListener("click", () => {
+        const text = linkBox.querySelector("[data-ext-link-url]").textContent;
+        window.AdminUtils.copyText(text, ServerI18n.t("extLinkCopied"));
+      });
+      _renderLink();
+      _fetchJoinUrl();
+    }
+
     _fetchTokenState();
     // 2026-09-08：改成只在自己那一區看得見時才輪詢。以前是無條件跑，
     // 而 admin 的模組是全部一起載入的 —— 停在別的頁也照打。
@@ -365,7 +475,7 @@
     }
   }
 
-  window.AdminExtensions = { slidoStatusView };
+  window.AdminExtensions = { slidoStatusView, buildViewerLink };
 
   document.addEventListener("admin-route-mount", ({ detail }) => {
     if (detail.route === "system" && detail.leaf === "integrations") init();
