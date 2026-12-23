@@ -2123,7 +2123,7 @@
   "historyV2PrivacyTitle": "⚠ Privacy",
   "historyV2PrivacyBody": "You manage the downloaded file. IP addresses and device fingerprints are excluded by default. Only retained records can be exported.",
   "dashKpiMsgTotal": "Messages",
-  "dashKpiPeakPerMin": "Peak per minute",
+  "dashKpiPeakPerHour": "Peak hour",
   "dashKpiUniqueFp": "People",
   "dashKpiSessionDuration": "Elapsed",
   "dashKpiLoading": "Loading…",

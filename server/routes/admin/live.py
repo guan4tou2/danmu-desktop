@@ -40,6 +40,37 @@ def live_feed_recent():
     return _json_response(live_feed_buffer.recent(since=since, limit=limit))
 
 
+@admin_bp.route("/live-feed/events")
+@require_login
+def live_feed_events():
+    """Short-lived stream that only says "there is something new".
+
+    The dashboard used to poll /live-feed/recent every 1.5 s, which was most
+    of the admin's own request volume. With this stream open it fetches only
+    when the head seq moves, and keeps a slow poll as a fallback. Same shape
+    as /broadcast/events: about a minute long, then the browser reconnects.
+    """
+    from flask import Response
+    from gevent import sleep
+
+    def changes():
+        last = None
+        for tick in range(240):
+            head = live_feed_buffer.head_seq()
+            if head != last:
+                yield f"data: {head}\n\n"
+                last = head
+            elif tick % 40 == 0:
+                yield ": keepalive\n\n"
+            sleep(0.25)
+
+    return Response(
+        changes(),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
 @admin_bp.route("/live/block", methods=["POST"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf

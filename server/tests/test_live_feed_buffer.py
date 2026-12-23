@@ -204,3 +204,32 @@ def test_live_feed_recent_invalid_params_default_safely(client):
     # Bad limit → default 100
     body2 = client.get("/admin/live-feed/recent?since=0&limit=abc").get_json()
     assert len(body2["entries"]) == 1
+
+
+def test_head_seq_tracks_newest_entry():
+    assert live_feed_buffer.head_seq() == 0
+    live_feed_buffer.append({"text": "a"})
+    live_feed_buffer.append({"text": "b"})
+    assert live_feed_buffer.head_seq() == 2
+
+
+def test_live_feed_events_requires_login(client):
+    res = client.get("/admin/live-feed/events")
+    assert res.status_code in {401, 403}
+
+
+def test_live_feed_events_announces_head_then_new_entries(client):
+    # 控制台靠這條推送才不必每 1.5 秒輪詢：一連上先報目前的游標，
+    # 之後只在有新訊息時再報一次。
+    _login(client)
+    live_feed_buffer.append({"text": "before"})
+    res = client.get("/admin/live-feed/events", buffered=False)
+    assert res.status_code == 200
+    assert res.mimetype == "text/event-stream"
+    assert res.headers["X-Accel-Buffering"] == "no"
+    chunks = iter(res.response)
+    assert next(chunks) == b"data: 1\n\n"
+    live_feed_buffer.append({"text": "after"})
+    seen = [next(chunks) for _ in range(3)]
+    assert b"data: 2\n\n" in seen
+    res.close()

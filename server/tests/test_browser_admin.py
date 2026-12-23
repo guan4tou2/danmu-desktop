@@ -1431,6 +1431,9 @@ def test_friction_feed_scroll_anchor_survives_new_message(admin_page):
         route.fulfill(json={"entries": items, "next_since": 1})
 
     page.route("**/admin/live-feed/recent?*", respond)
+    # 這裡用假的 recent 塞訊息，真伺服器的推送不會知道有新訊息。擋掉推送，
+    # 前端就退回每 1.5 秒輪詢——順便驗證推送連不上時的退路。
+    page.route("**/admin/live-feed/events", lambda route: route.abort())
     _mock_live_session(page)
     page.reload()
     expect(page.locator(".admin-live-feed-row")).to_have_count(80)
