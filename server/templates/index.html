@@ -412,8 +412,9 @@
 
             <!-- 大小 · 小／中／大三段（設計稿 05）。#sizeInput 保留成隱藏 range，
                  仍是送出流程唯一的真值來源，由三段控制寫入。 -->
-            {% if options.FontSize[0] %}
-            <div id="fontSizeControl" class="viewer-sheet-group">
+            <!-- 大小、透明度、速度、位置：後台關掉時照樣輸出、只加 hidden，
+                 main.js 的 applyViewerOptionControls 依輪詢到的設定開關，不必重新整理。 -->
+            <div id="fontSizeControl" class="viewer-sheet-group"{% if not options.FontSize[0] %} hidden{% endif %}>
               <div class="viewer-sheet-group-label" data-i18n="viewerSizeLabel">大小</div>
               <div class="viewer-seg" role="radiogroup" data-size-seg aria-label="大小" data-i18n-aria="viewerSizeLabel">
                 <button type="button" class="viewer-seg-item" data-size-step="small"
@@ -437,7 +438,6 @@
               />
               <span id="sizeValue" hidden>{{ options.FontSize[3] }}</span>
             </div>
-            {% endif %}
 
             <!-- 效果 · 可多選 pill -->
             <div id="effectControl" class="viewer-sheet-group">
@@ -463,23 +463,23 @@
             </div>
 
             <!-- 位置 · 飄過／停在上方／停在下方（設計稿 05 · V2） -->
-            {% if options.get('Layout', [True])[0] %}
-            <div id="layoutControl" class="viewer-sheet-group">
+            {% set layout_opt = options.get('Layout', [True, [], '', 'scroll']) %}
+            {% set layout_allow = layout_opt[1] if layout_opt[1] is iterable and layout_opt[1] is not string else [] %}
+            <div id="layoutControl" class="viewer-sheet-group"{% if not layout_opt[0] %} hidden{% endif %}>
               <div class="viewer-sheet-group-label" data-i18n="viewerPosition">位置</div>
               <div class="viewer-seg" id="layoutButtons" role="radiogroup" aria-label="位置" data-i18n-aria="viewerPosition">
-                <button type="button" data-layout="scroll" role="radio" aria-checked="true"
+                <button type="button" data-layout="scroll"{% if layout_allow and "scroll" not in layout_allow %} hidden{% endif %} role="radio" aria-checked="true"
                         aria-pressed="true" class="layout-btn viewer-seg-item active is-active"
                         data-i18n="viewerPosScroll">飄過</button>
-                <button type="button" data-layout="top_fixed" role="radio" aria-checked="false"
+                <button type="button" data-layout="top_fixed"{% if layout_allow and "top_fixed" not in layout_allow %} hidden{% endif %} role="radio" aria-checked="false"
                         aria-pressed="false" class="layout-btn viewer-seg-item"
                         data-i18n="viewerPosTop">停在上方</button>
-                <button type="button" data-layout="bottom_fixed" role="radio" aria-checked="false"
+                <button type="button" data-layout="bottom_fixed"{% if layout_allow and "bottom_fixed" not in layout_allow %} hidden{% endif %} role="radio" aria-checked="false"
                         aria-pressed="false" class="layout-btn viewer-seg-item"
                         data-i18n="viewerPosBottom">停在下方</button>
               </div>
               <input type="hidden" id="layoutSelect" value="scroll" />
             </div>
-            {% endif %}
 
             <!-- 字型（admin 開啟時才顯示；main.js 控制） -->
             <div id="userFontSelectControl" class="viewer-sheet-group" style="display: none;">
@@ -501,11 +501,10 @@
             </button>
 
             <!-- 更多：透明度、速度 -->
-            <details class="viewer-sheet-more">
+            <details class="viewer-sheet-more" data-viewer-sheet-more{% if not options.Opacity[0] and not options.Speed[0] %} hidden{% endif %}>
               <summary class="viewer-sheet-more-summary" data-i18n="viewerStyleMore">更多：透明度、速度</summary>
               <div class="viewer-sheet-more-body">
-                {% if options.Opacity[0] %}
-                <div id="opacityControl" class="viewer-sheet-group">
+                <div id="opacityControl" class="viewer-sheet-group"{% if not options.Opacity[0] %} hidden{% endif %}>
                   <div class="viewer-sheet-group-label">
                     <span data-i18n="opacity">透明度</span>
                     <span class="viewer-sheet-group-note"> · <span id="opacityValue">{{ options.Opacity[3] }}</span>%</span>
@@ -522,9 +521,7 @@
                     aria-valuemax="{{ options.Opacity[2] }}"
                   />
                 </div>
-                {% endif %}
-                {% if options.Speed[0] %}
-                <div id="speedControl" class="viewer-sheet-group">
+                <div id="speedControl" class="viewer-sheet-group"{% if not options.Speed[0] %} hidden{% endif %}>
                   <div class="viewer-sheet-group-label">
                     <span data-i18n="speed">速度</span>
                     <span class="viewer-sheet-group-note"> · <span id="speedValue">{{
@@ -543,7 +540,6 @@
                     aria-valuemax="{{ options.Speed[2] }}"
                   />
                 </div>
-                {% endif %}
               </div>
             </details>
           </div>

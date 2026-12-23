@@ -3044,5 +3044,6 @@
   "eoffHome": "홈으로 돌아가기",
   "skipToMain": "입력창으로 이동",
   "viewerListSep": ", ",
-  "viewerStyleSummary": "스타일: {s}"
+  "viewerStyleSummary": "스타일: {s}",
+  "displaySizeBandNote": "관객 페이지에는 세 단계만 있습니다: 작게 = 하한, 보통 = 기본값, 크게 = 상한."
 }

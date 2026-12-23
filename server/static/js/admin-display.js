@@ -58,7 +58,8 @@
     }];
   }));
 
-  const FONT_SIZE_PRESETS = [14, 20, 32, 44, 64];
+  // 伺服器的字級範圍是 16–64（managers/settings.py _RANGES），14 存不進去。
+  const FONT_SIZE_PRESETS = [16, 20, 32, 44, 64];
   const COLOR_PRESETS = window.DANMU_CONFIG?.defaultColorPalette || [];
   // 頂層常數 parse 時 ServerI18n 尚未 init，所以存 key、渲染時才 t()。
   const LAYOUT_PRESETS = [
@@ -624,7 +625,10 @@
       <div class="admin-dsp2-band">
         ${cell("displayMinAudience", 1, lo, `min="${r.min}" max="${r.max}" step="${step}"`)}
         ${cell("displayMaxAudience", 2, hi, `min="${r.min}" max="${r.max}" step="${step}"`)}
-        ${cell("mlStep", "step", step, `min="0.1" step="0.1"`)}
+        ${row.kind === "size"
+          // 觀眾頁的字級只有小／中／大三段，對到下限／預設／上限，用不到間距。
+          ? `<p class="admin-dsp2-band-note">${escapeHtml(t("displaySizeBandNote"))}</p>`
+          : cell("mlStep", "step", step, `min="0.1" step="0.1"`)}
       </div>`;
   }
 

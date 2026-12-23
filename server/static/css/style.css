@@ -15311,6 +15311,12 @@ body.is-light .admin-login-wordmark.is-on-light,
 }
 
 .admin-dsp2-band-cell { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.admin-dsp2-band-note {
+  margin: 0;
+  align-self: center;
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
 
 .admin-dsp2-band-input {
   display: flex; align-items: center; gap: var(--space-1);

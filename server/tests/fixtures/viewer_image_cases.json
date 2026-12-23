@@ -1,0 +1,75 @@
+{
+  "_note": "觀眾頁預覽（main.js parseSafeImageUrl）與伺服器（services/viewer_images.evaluate_url）共用的對照表。兩邊的測試都讀這份。",
+  "policy": {
+    "enabled": true,
+    "hosts": [
+      "i.example.com",
+      "127.0.0.1"
+    ],
+    "extensions": [
+      "png"
+    ]
+  },
+  "cases": [
+    {
+      "url": "https://i.example.com/a.png",
+      "image": true
+    },
+    {
+      "url": "https://x.i.example.com/a.PNG",
+      "image": true
+    },
+    {
+      "url": "  https://i.example.com/a.png",
+      "image": true
+    },
+    {
+      "url": "https://@i.example.com/a.png",
+      "image": false
+    },
+    {
+      "url": "https://i.example.com\\a.png",
+      "image": false
+    },
+    {
+      "url": "https://i.example.com/a b.png",
+      "image": false
+    },
+    {
+      "url": "https://[::1]/a.png",
+      "image": false
+    },
+    {
+      "url": "https://ｉ.example.com/a.png",
+      "image": false
+    },
+    {
+      "url": "https://0x7f.0.0.1/a.png",
+      "image": false
+    },
+    {
+      "url": "https://127.0.0.1/a.png",
+      "image": true
+    },
+    {
+      "url": "http://i.example.com/a.png",
+      "image": false
+    },
+    {
+      "url": "https://i.example.com/a.gif",
+      "image": false
+    },
+    {
+      "url": "https://i.example.com:8443/a.png",
+      "image": true
+    },
+    {
+      "url": "https://I.Example.com./a.png",
+      "image": true
+    },
+    {
+      "url": "https://evil.com/a.png",
+      "image": false
+    }
+  ]
+}

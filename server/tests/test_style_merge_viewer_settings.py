@@ -62,9 +62,11 @@ def test_viewer_page_exposes_the_same_controls(client, upgraded_store):
     assert 'id="colorControl"' in html
     color_tag = html[html.index('id="colorControl"') :].split(">", 1)[0]
     assert " hidden" in color_tag
-    # FontSize[0] / Layout[0] = False → 整個群組不渲染
-    assert 'id="fontSizeControl"' not in html
-    assert 'id="layoutControl"' not in html
+    # FontSize[0] / Layout[0] = False → 群組藏起來（2026-12-24 起照樣輸出、加
+    # hidden，後台打開時觀眾頁不必重新整理）
+    for gid in ("fontSizeControl", "layoutControl"):
+        tag = html[html.index(f'id="{gid}"') :].split(">", 1)[0]
+        assert " hidden" in tag, gid
     # Opacity / Speed 開著 → 範圍照檔案裡的觀眾範圍
     assert 'id="opacityRange"' in html and 'min="30"' in html and 'max="90"' in html
     assert 'id="speedRange"' in html and 'min="0.8"' in html and 'max="2.5"' in html

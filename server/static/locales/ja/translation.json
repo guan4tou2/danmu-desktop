@@ -3044,5 +3044,6 @@
   "eoffHome": "ホームに戻る",
   "skipToMain": "入力欄へ移動",
   "viewerListSep": "、",
-  "viewerStyleSummary": "スタイル：{s}"
+  "viewerStyleSummary": "スタイル：{s}",
+  "displaySizeBandNote": "観客ページは 3 段階のみ：小＝下限、中＝既定値、大＝上限。"
 }

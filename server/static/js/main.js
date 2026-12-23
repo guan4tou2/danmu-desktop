@@ -107,6 +107,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let _cooldownThrottled = false; // 這次冷卻是不是被限流（429）造成的
   let _bannerTimer = null;
   // selectedEffects: { [name]: {params} } — multi-select effect state
+  let _viewerImagePolicy = null;  // /session/public-state 的 viewer_images
   let _effectDefs = [];         // Effect definitions loaded from /effects API
   const selectedEffects = {};   // name -> {params}
   let autoDismissTimer = null;
@@ -465,13 +466,35 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
 
-  // Check if URL is an image
-  const parseSafeImageUrl = (url) => {
-    if (!url) return null;
+  // 預覽要不要把文字畫成圖片：照後台的觀眾圖片設定（/get_settings 的
+  // ViewerImages），跟伺服器 services/viewer_images.evaluate_url 同一套規則的
+  // 子集——關閉、非 https、帶帳密、主機不在清單、副檔名不在清單都只預覽成文字。
+  // 判斷的最後裁決仍在伺服器，這裡只是讓預覽不要秀一張送不出去的圖。
+  // 政策來自 /session/public-state 的 viewer_images；第一輪輪詢前一律當文字。
+  const _IMG_EXT = { png: [".png"], jpg: [".jpg", ".jpeg"], gif: [".gif"], webp: [".webp"] };
+  const parseSafeImageUrl = (raw) => {
+    // 送出前會 trim，預覽也照 trim 後的字判斷。
+    const url = String(raw || "").trim();
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+    const policy = _viewerImagePolicy;
+    if (!policy || !policy.enabled) return null;
+    // 跟伺服器一樣：控制字元、空白、反斜線一出現就不放行（瀏覽器會自己
+    // 改寫它們，伺服器不會）；授權段有 @ 一律當帶帳密。
+    if (/[\x00-\x20\x7f\\\s]/.test(url)) return null;
+    const authority = url.replace(/^https?:\/\//i, "").split(/[/?#]/)[0];
+    if (authority.indexOf("@") !== -1) return null;
     try {
-      const parsed = new URL(url, window.location.origin);
-      if (!["http:", "https:"].includes(parsed.protocol)) return null;
-      if (!/\.(jpeg|jpg|gif|png|webp|svg)$/i.test(parsed.pathname)) return null;
+      const parsed = new URL(url);
+      if (parsed.protocol !== "https:") return null;
+      const rawHost = authority.replace(/:\d*$/, "").replace(/\.$/, "").toLowerCase();
+      const host = parsed.hostname.replace(/\.$/, "").toLowerCase();
+      // IPv6、全形字、0x7f 這類會被瀏覽器改寫成別的主機的寫法，伺服器判為格式錯誤。
+      if (host.startsWith("[") || host !== rawHost) return null;
+      const hosts = Array.isArray(policy.hosts) ? policy.hosts : [];
+      if (hosts.length && !hosts.some((h) => host === h || host.endsWith("." + h))) return null;
+      const path = parsed.pathname.toLowerCase();
+      const exts = (policy.extensions || []).flatMap((e) => _IMG_EXT[e] || []);
+      if (!exts.some((suffix) => path.endsWith(suffix))) return null;
       return parsed.href;
     } catch (error) {
       return null;
@@ -1940,8 +1963,11 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       // Layout mode
+      // 位置那組收起來（鎖住，或允許清單裡觀眾頁能選的不到兩種）時不送，
+      // 讓伺服器用後台的預設——預設可能是觀眾頁沒有按鈕的 float／rise。
       const layoutSelect = document.getElementById("layoutSelect");
-      const layout = layoutSelect ? layoutSelect.value : null;
+      const layoutGroup = document.getElementById("layoutControl");
+      const layout = layoutSelect && !(layoutGroup && layoutGroup.hidden) ? layoutSelect.value : null;
 
       const payload = {
         text: text,
@@ -2562,6 +2588,7 @@ document.addEventListener("DOMContentLoaded", () => {
           elements.userFontSelectControl.style.display = "none";
         }
         applyEffectsVisibility(currentSettings);
+        applyViewerOptionControls(currentSettings);
         updatePreview();
       }
       _settingsHash = hash;
@@ -2588,6 +2615,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Session — fire ended handler on live → idle transition.
     if (sessionState) {
+      if (sessionState.viewer_images) {
+        const was = JSON.stringify(_viewerImagePolicy);
+        _viewerImagePolicy = sessionState.viewer_images;
+        if (JSON.stringify(_viewerImagePolicy) !== was) updatePreview();
+      }
       updateDisplayState(sessionState.display);
       // 下一輪要不要抓投票內容看這裡（見上面 fetches 的註解）。
       _pollMaybeLive = sessionState.poll_active === true;
@@ -2692,6 +2724,100 @@ document.addEventListener("DOMContentLoaded", () => {
         elements.effectParamsPanel.hidden = true;
       }
     }
+  }
+
+  // 後台改了大小／透明度／速度／位置的開關、範圍或允許清單，或是強制主題／
+  // 語言，觀眾頁在下一輪輪詢就跟上，不必重新整理（計畫 §5.2(f)）。
+  // 模板一律輸出這幾組控制項，關掉的只加 hidden。鎖住時伺服器本來就改用後台
+  // 預設值，這裡把滑桿拉回預設，預覽才會跟實際送出的樣子一致。
+  function _applyRangeOption(opt, group, input) {
+    if (!Array.isArray(opt) || !group || !input) return;
+    const on = opt[0] !== false;
+    group.hidden = !on;
+    const lo = Number(opt[1]);
+    const hi = Number(opt[2]);
+    const def = Number(opt[3]);
+    let changed = false;
+    if (Number.isFinite(lo) && String(lo) !== input.min) { input.min = String(lo); input.setAttribute("aria-valuemin", String(lo)); changed = true; }
+    if (Number.isFinite(hi) && String(hi) !== input.max) { input.max = String(hi); input.setAttribute("aria-valuemax", String(hi)); changed = true; }
+    if (Number.isFinite(def) && String(def) !== input.defaultValue) { input.defaultValue = String(def); changed = true; }
+    const cur = Number(input.value);
+    let next = cur;
+    if (!on && Number.isFinite(def)) next = def;
+    else if (Number.isFinite(lo) && cur < lo) next = lo;
+    else if (Number.isFinite(hi) && cur > hi) next = hi;
+    if (next !== cur) { input.value = String(next); changed = true; }
+    if (changed) input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function _applyLayoutOption(opt) {
+    const group = document.getElementById("layoutControl");
+    const select = document.getElementById("layoutSelect");
+    if (!Array.isArray(opt) || !group || !select) return;
+    const allow = Array.isArray(opt[1]) ? opt[1] : [];
+    const btns = Array.from(group.querySelectorAll("[data-layout]"));
+    btns.forEach((b) => { b.hidden = allow.length > 0 && allow.indexOf(b.dataset.layout) === -1; });
+    const visible = btns.filter((b) => !b.hidden);
+    // 只剩一個（或零個）能選時，這組控制項沒有意義，整組收起。
+    group.hidden = opt[0] === false || visible.length < 2;
+    const current = btns.find((b) => b.dataset.layout === select.value);
+    if (!current || current.hidden || group.hidden) {
+      const fallback = visible.find((b) => b.dataset.layout === opt[3]) || visible[0];
+      if (fallback && fallback !== current) fallback.click();
+    }
+  }
+
+  function _applyForcedModes(settings) {
+    const theme = Array.isArray(settings.ViewerThemeMode) ? settings.ViewerThemeMode[1] : null;
+    if (theme && theme !== document.body.dataset.viewerThemeMode && typeof window.applyViewerTheme === "function") {
+      window.applyViewerTheme(theme);
+      // ☰ 裡的三段也要重新高亮（開機時若是強制，那一列根本沒標過）。
+      let saved = null;
+      try { saved = localStorage.getItem("theme-mode"); } catch (_) {}
+      const cur = theme === "force-dark" ? "dark" : theme === "force-light" ? "light"
+        : ["dark", "light", "auto"].indexOf(saved) !== -1 ? saved : "auto";
+      document.querySelectorAll("#viewerMobileSheet [data-theme-choice]").forEach((b) => {
+        const on = b.dataset.themeChoice === cur;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+      });
+    }
+    const lang = Array.isArray(settings.ViewerLangMode) ? settings.ViewerLangMode[1] : null;
+    if (!lang || lang === document.body.dataset.viewerLangMode) return;
+    document.body.dataset.viewerLangMode = lang;
+    if (typeof window.syncViewerOverrideControlVisibility === "function") window.syncViewerOverrideControlVisibility();
+    let target = lang.replace(/^force-/, "");
+    if (lang === "auto") {
+      // 解除強制：回到觀眾自己選過的語言，沒選過就跟瀏覽器。
+      try { target = localStorage.getItem("viewer.lang.override") || ""; } catch (_) { target = ""; }
+      if (!target) {
+        const nav = String(navigator.language || "").toLowerCase();
+        target = nav.startsWith("zh") ? "zh" : nav.startsWith("ja") ? "ja" : nav.startsWith("ko") ? "ko" : "en";
+      }
+    }
+    if (target && window.ServerI18n && target !== window.ServerI18n.currentLang) {
+      window.ServerI18n.setLanguage(target);
+      document.querySelectorAll("[data-lang-choice]").forEach((b) => {
+        const on = b.dataset.langChoice === target;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+      });
+    }
+  }
+
+  function applyViewerOptionControls(settings) {
+    if (!settings) return;
+    _applyRangeOption(settings.FontSize, document.getElementById("fontSizeControl"), elements.sizeInput);
+    _applyRangeOption(settings.Opacity, document.getElementById("opacityControl"), elements.opacityRange);
+    _applyRangeOption(settings.Speed, document.getElementById("speedControl"), elements.speedRange);
+    const more = document.querySelector("[data-viewer-sheet-more]");
+    if (more) {
+      more.hidden = !!document.getElementById("opacityControl")?.hidden
+        && !!document.getElementById("speedControl")?.hidden;
+    }
+    _applyLayoutOption(settings.Layout);
+    _applyForcedModes(settings);
+    document.dispatchEvent(new CustomEvent("viewer:style-changed"));
   }
 
   // --- Initialization ---
@@ -2804,6 +2930,8 @@ document.addEventListener("DOMContentLoaded", () => {
           });
         });
       }
+      // 按鈕的 click handler 掛好之後才套用：允許清單可能要把選取移到別顆。
+      applyViewerOptionControls(settings);
 
       // 自訂表情面板（設計稿 10 · V2 的「更多」）。
       //

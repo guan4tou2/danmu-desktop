@@ -3044,5 +3044,6 @@
   "eoffHome": "返回首頁",
   "skipToMain": "跳到留言框",
   "viewerListSep": "、",
-  "viewerStyleSummary": "樣式：{s}"
+  "viewerStyleSummary": "樣式：{s}",
+  "displaySizeBandNote": "觀眾頁只有三段：小＝觀眾下限、中＝預設、大＝觀眾上限。"
 }
