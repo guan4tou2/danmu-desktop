@@ -74,7 +74,10 @@ jobs:
           restore-keys: uv-${{ runner.os }}-py3.11-
 
       - name: Set up environment
-        run: cp .env.example .env
+        # The template password is refused at startup; give CI its own.
+        run: |
+          cp .env.example .env
+          sed -i "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$(openssl rand -hex 16)/" .env
 
       - name: Install dependencies
         working-directory: server
@@ -122,7 +125,10 @@ jobs:
           restore-keys: uv-${{ runner.os }}-py3.11-
 
       - name: Set up environment
-        run: cp .env.example .env
+        # The template password is refused at startup; give CI its own.
+        run: |
+          cp .env.example .env
+          sed -i "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$(openssl rand -hex 16)/" .env
 
       - name: Install dependencies
         working-directory: server
@@ -255,7 +261,10 @@ jobs:
           restore-keys: uv-${{ runner.os }}-py3.11-
 
       - name: Set up environment
-        run: cp .env.example .env
+        # The template password is refused at startup; give CI its own.
+        run: |
+          cp .env.example .env
+          sed -i "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$(openssl rand -hex 16)/" .env
 
       - name: Install Python dependencies
         working-directory: server

@@ -85,6 +85,10 @@ def _pick_i18n_lang() -> str:
     return "zh"
 
 
+# The ADMIN_PASSWORD value shipped in .env.example.
+TEMPLATE_PLACEHOLDER_PASSWORD = "your_secure_password_here"
+
+
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
@@ -101,6 +105,16 @@ def create_app(config_class=Config):
     if not app.config.get("ADMIN_PASSWORD_HASHED") and not app.config.get("ADMIN_PASSWORD"):
         raise RuntimeError(
             "Admin password is not configured. Set ADMIN_PASSWORD or ADMIN_PASSWORD_HASHED."
+        )
+    # The .env.example placeholder is published in a public repo, so a server
+    # still using it has no password at all, whatever ENV says (review
+    # SEC4-08: `cp .env.example .env` gives ENV=development, which only warned).
+    if app.config.get("ADMIN_PASSWORD") == TEMPLATE_PLACEHOLDER_PASSWORD and not app.config.get(
+        "TESTING"
+    ):
+        raise RuntimeError(
+            "ADMIN_PASSWORD is still the .env.example placeholder. "
+            "Set your own ADMIN_PASSWORD (or ADMIN_PASSWORD_HASHED) in .env."
         )
     _weak_passwords = {"password", "changeme", "admin", "123456"}
     if app.config.get("ADMIN_PASSWORD") in _weak_passwords:
@@ -176,7 +190,10 @@ def create_app(config_class=Config):
         g.request_id = str(uuid.uuid4())
         g.csp_nonce = secrets.token_urlsafe(24)
         current_app.logger.debug(f"Request ID: {g.request_id} - {request.method} {request.path}")
-        if request.path.startswith("/admin"):
+        # The login form is covered too (review L5): otherwise anyone outside
+        # the allowlist could still guess the password there. /overlay stays
+        # open on purpose; the venue's display machines load it.
+        if request.path.startswith("/admin") or request.path == "/login":
             from .services import security_settings
             from .services.ip import get_client_ip
 

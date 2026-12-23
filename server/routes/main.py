@@ -1,4 +1,5 @@
 import hmac
+import time
 
 from flask import (
     Blueprint,
@@ -16,9 +17,11 @@ from ..config import save_runtime_hash
 from ..services import danmu_style, event_logo
 from ..services.admin_session import start_admin_session
 from ..services.security import (
+    charge_login_failure,
     hash_password,
     issue_csrf_token,
     limit_public_body,
+    login_failure_guard,
     rate_limit,
     require_csrf,
     verify_password,
@@ -89,7 +92,11 @@ def overlay():
     # 機器是常態）改用區網位址，否則投影出去的 QR 沒有人連得到。
     from ..services import join_url as join_url_service
 
-    resolved = join_url_service.resolve(request.host_url, current_app.config.get("TRUSTED_HOSTS"))
+    resolved = join_url_service.resolve(
+        request.host_url,
+        current_app.config.get("TRUSTED_HOSTS"),
+        current_app.config.get("PUBLIC_URL"),
+    )
     join_url = resolved["url"]
     join_label = join_url.split("://", 1)[-1]
     # 找不到觀眾連得到的位址時不印 QR：這個畫面是投影給全場看的，印一個掃了
@@ -115,7 +122,7 @@ def _wants_json() -> bool:
 
 
 @main_bp.route("/login", methods=["POST"])
-@rate_limit("login", "LOGIN_RATE_LIMIT", "LOGIN_RATE_WINDOW")
+@login_failure_guard
 @limit_public_body
 def login():
     password = request.form.get("password", "")
@@ -156,6 +163,9 @@ def login():
         )
     except Exception:
         current_app.logger.warning("audit_log.append failed for auth/login_failed", exc_info=True)
+    delay = charge_login_failure()
+    if delay:
+        time.sleep(delay)  # gevent-patched: other requests keep running
     if _wants_json():
         return jsonify({"ok": False, "error": "wrong_password"}), 401
     flash("wrong password!")

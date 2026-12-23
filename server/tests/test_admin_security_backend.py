@@ -148,6 +148,17 @@ def test_admin_ip_allowlist_blocks_unlisted_remote_addr(client):
     )
     assert blocked.status_code == 403
 
+    # 審查 L5：登入頁也在範圍內，否則白名單外的人還能在那裡猜密碼。
+    login = client.post(
+        "/login",
+        data={"password": "wrong"},
+        environ_overrides={"REMOTE_ADDR": "203.0.113.44"},
+    )
+    assert login.status_code == 403
+    # 投影頁刻意不在範圍內：場地的顯示電腦要能載入。
+    overlay = client.get("/overlay", environ_overrides={"REMOTE_ADDR": "203.0.113.44"})
+    assert overlay.status_code != 403
+
 
 def test_security_revoke_api_tokens_disables_all_tokens(client, isolated_api_tokens):
     create = _authed_post(
@@ -185,3 +196,44 @@ def test_metrics_include_system_counts_and_security_summary(client, isolated_api
     assert body["tokens_count"] == 1
     assert body["security"]["ip_allowlist"]["enabled"] is False
     assert "hsts_enabled" in body["security"]["tls"]
+
+
+def test_successful_logins_do_not_use_up_the_login_budget(client, monkeypatch):
+    # 審查 B1：成功登入原本也扣額度，共用 IP 時主持人會被別人的錯誤鎖住。
+    from flask import current_app
+
+    monkeypatch.setitem(current_app.config, "LOGIN_RATE_LIMIT", 2)
+    good = current_app.config["ADMIN_PASSWORD"]
+    for _ in range(4):
+        ok = client.post("/login", data={"password": good}, headers={"X-Requested-With": "fetch"})
+        assert ok.status_code == 200
+    for _ in range(2):
+        bad = client.post(
+            "/login", data={"password": "nope"}, headers={"X-Requested-With": "fetch"}
+        )
+        assert bad.status_code == 401
+    locked = client.post("/login", data={"password": "nope"}, headers={"X-Requested-With": "fetch"})
+    assert locked.status_code == 429
+
+
+def test_server_wide_backoff_delays_failures_but_never_the_right_password(client, monkeypatch):
+    from flask import current_app
+
+    from server.services import security as security_svc
+
+    monkeypatch.setitem(current_app.config, "LOGIN_RATE_LIMIT", 1000)
+    slept = []
+    monkeypatch.setattr("server.routes.main.time.sleep", slept.append)
+    for i in range(security_svc.LOGIN_BACKOFF_FREE_FAILURES + 3):
+        client.post(
+            "/login",
+            data={"password": "nope"},
+            headers={"X-Requested-With": "fetch"},
+            environ_overrides={"REMOTE_ADDR": f"198.51.100.{i}"},  # spread over many IPs
+        )
+    assert slept and slept[-1] > slept[0] > 0
+    slept.clear()
+    good = current_app.config["ADMIN_PASSWORD"]
+    ok = client.post("/login", data={"password": good}, headers={"X-Requested-With": "fetch"})
+    assert ok.status_code == 200
+    assert slept == []

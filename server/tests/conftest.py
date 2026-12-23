@@ -9,6 +9,8 @@ import os
 # 生的 .env 因此一夕之間變成空值。這裡先放一個測試用的值；load_dotenv 用
 # override=False，環境變數已有的值優先。需要測正式環境檢查的測試自己會改。
 os.environ.setdefault("SECRET_KEY", "test-secret-from-conftest")
+# 同理，.env.example 的佔位密碼會被拒絕啟動（CI 也是從範本複製 .env）。
+os.environ.setdefault("ADMIN_PASSWORD", "test")
 
 # isort: split
 import logging
@@ -37,6 +39,7 @@ from server.services.filter_engine import (  # ty: ignore[unresolved-import]
 from server.services.scheduler import scheduler_service  # ty: ignore[unresolved-import]
 from server.services.security import (  # ty: ignore[unresolved-import]
     rate_limiter,
+    reset_login_backoff,
     reset_rate_limit_counters,
 )
 from server.services.ws_state import update_ws_client_count  # ty: ignore[unresolved-import]
@@ -596,6 +599,7 @@ def app(tmp_path):
     settings_store.reset()
     rate_limiter.reset()
     reset_rate_limit_counters()
+    reset_login_backoff()
     update_ws_client_count(0)
     eff_svc._cache.clear()
     eff_svc._mtime_map.clear()

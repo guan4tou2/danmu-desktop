@@ -148,7 +148,11 @@ def public_url_qr():
     """
     from ...services import join_url, qr
 
-    resolved = join_url.resolve(request.host_url, current_app.config.get("TRUSTED_HOSTS"))
+    resolved = join_url.resolve(
+        request.host_url,
+        current_app.config.get("TRUSTED_HOSTS"),
+        current_app.config.get("PUBLIC_URL"),
+    )
     return _json_response({**resolved, "svg": qr.render_svg(resolved["url"])})
 
 

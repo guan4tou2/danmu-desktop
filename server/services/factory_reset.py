@@ -19,10 +19,15 @@ logger = logging.getLogger(__name__)
 _SERVER_ROOT = Path(__file__).resolve().parent.parent
 _RUNTIME_DIR = _SERVER_ROOT / "runtime"
 _STATE_SUFFIXES = {".json", ".jsonl", ".log", ".tmp"}
+# The audit trail survives a reset (security review SEC4-07): otherwise a
+# reset erases the record of what happened before it, including the reset.
+_KEPT_FILES = {"audit.log", "audit.log.1"}
 
 
 def _is_state_file(path: Path) -> bool:
     if path.name.startswith("."):
+        return False
+    if path.parent == _RUNTIME_DIR and path.name in _KEPT_FILES:
         return False
     if path.suffix in _STATE_SUFFIXES:
         return True
@@ -94,17 +99,6 @@ def _reset_in_memory_services() -> List[str]:
             reset.append(label)
         except Exception as exc:  # pragma: no cover
             logger.warning("factory reset %s reset failed: %s", label, exc)
-
-    try:
-        from . import audit_log
-
-        with audit_log._lock:  # noqa: SLF001 - clear in-memory ring only
-            audit_log._ring.clear()  # noqa: SLF001
-            audit_log._loaded = True  # noqa: SLF001
-            audit_log._write_failure_logged = False  # noqa: SLF001
-        reset.append("audit")
-    except Exception as exc:  # pragma: no cover
-        logger.warning("factory reset audit reset failed: %s", exc)
 
     try:
         from . import widgets

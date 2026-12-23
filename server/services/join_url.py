@@ -139,12 +139,34 @@ def _declared_address(trusted_hosts: Optional[Iterable[str]]) -> Optional[str]:
     return None
 
 
-def resolve(host_url: str, trusted_hosts: Optional[Iterable[str]] = None) -> Dict[str, str]:
+def public_url(value: Optional[str]) -> Optional[str]:
+    """The operator's ``PUBLIC_URL`` if it is a usable http(s) address."""
+    value = (value or "").strip().rstrip("/")
+    if not value:
+        return None
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    return value
+
+
+def resolve(
+    host_url: str,
+    trusted_hosts: Optional[Iterable[str]] = None,
+    configured_public_url: Optional[str] = None,
+) -> Dict[str, str]:
     """Return the address the audience should open, and where it came from.
 
     ``{"url", "source"}``, plus ``"blocked_host"`` in one case below.
 
     source:
+        ``public_url``   the operator set ``PUBLIC_URL``; used as-is, always.
+                         Needed when the server runs in a container and the
+                         host page is opened on localhost: the container
+                         cannot see the machine's LAN address.
         ``request``      the request's own address (not loopback) — unchanged
         ``lan``          loopback replaced by this machine's LAN address
         ``configured``   loopback replaced by the IP address in ``TRUSTED_HOSTS``
@@ -154,6 +176,10 @@ def resolve(host_url: str, trusted_hosts: Optional[Iterable[str]] = None) -> Dic
                          refuse it, ``blocked_host`` names it so the warning
                          can say what to fix.
     """
+    declared_url = public_url(configured_public_url)
+    if declared_url:
+        return {"url": declared_url, "source": "public_url"}
+
     url = (host_url or "").rstrip("/")
     try:
         parts = urlsplit(url)

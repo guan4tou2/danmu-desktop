@@ -88,6 +88,10 @@ class Config:
     APP_VERSION = "5.15.2"
     PORT = int(os.getenv("PORT", "8080"))
     ENV = os.getenv("ENV", "development").lower()
+    # Address the audience opens, shown on the standby screen and as a QR.
+    # Optional; set it when the server cannot work it out itself (Docker with
+    # the host page opened on localhost, or a reverse proxy on another name).
+    PUBLIC_URL = os.getenv("PUBLIC_URL", "").strip()
     MAX_CONTENT_LENGTH = 15 * 1024 * 1024  # 15 MB uploads
     # Body ceiling for the public, unauthenticated POST endpoints (/fire,
     # /poll/vote, /check_blacklist, /integrations/*, incoming webhooks,

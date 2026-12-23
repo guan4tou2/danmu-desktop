@@ -157,6 +157,38 @@ def test_production_requires_explicit_secret_key():
         create_app(ProdConfig)
 
 
+def test_template_placeholder_password_is_refused_in_any_env():
+    # 審查 SEC4-08：`cp .env.example .env` 是 development，原本佔位密碼只會警告。
+    from server.app import TEMPLATE_PLACEHOLDER_PASSWORD  # ty: ignore[unresolved-import]
+
+    class DevConfig:
+        ENV = "development"
+        TESTING = False
+        SECRET_KEY = "dev"
+        SECRET_KEY_FROM_ENV = False
+        ADMIN_PASSWORD = TEMPLATE_PLACEHOLDER_PASSWORD
+        ADMIN_PASSWORD_HASHED = ""
+        SESSION_COOKIE_SECURE = False
+        TRUSTED_HOSTS = []
+        WS_REQUIRE_TOKEN = False
+        WS_AUTH_TOKEN = ""
+        LOG_LEVEL = "INFO"
+        RATE_LIMIT_BACKEND = "memory"
+        SETTINGS_FILE = "/tmp/test-danmu-settings.json"
+
+    with pytest.raises(RuntimeError, match="placeholder"):
+        create_app(DevConfig)
+
+
+def test_the_placeholder_matches_the_template():
+    from pathlib import Path
+
+    from server.app import TEMPLATE_PLACEHOLDER_PASSWORD  # ty: ignore[unresolved-import]
+
+    template = Path(__file__).resolve().parents[2] / ".env.example"
+    assert f"ADMIN_PASSWORD={TEMPLATE_PLACEHOLDER_PASSWORD}\n" in template.read_text("utf-8")
+
+
 def test_production_requires_secure_session_cookie():
     class ProdConfig:
         ENV = "production"

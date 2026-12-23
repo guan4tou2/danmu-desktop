@@ -81,7 +81,9 @@ gen-certs: ## 手動產生自簽 SSL 憑證（docker-up-https 會自動產生，
 setup-env: ## 建立 .env 檔案
 	@if [ ! -f .env ]; then \
 		cp .env.example .env; \
-		echo "已建立 .env 檔案，請編輯並設定 ADMIN_PASSWORD"; \
+		pw=$$(openssl rand -hex 12); \
+		sed -i.bak "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$$pw/" .env && rm -f .env.bak; \
+		echo "已建立 .env 檔案，ADMIN_PASSWORD 設為隨機值（見 .env，可自行修改）"; \
 	else \
 		echo ".env 檔案已存在"; \
 	fi

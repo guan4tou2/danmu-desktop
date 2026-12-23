@@ -277,3 +277,48 @@ def test_overlay_idle_screen_prints_no_qr_when_nobody_could_use_it(client, lan):
     assert 'id="overlayIdleQr"' not in html
     assert "joinReachable: false" in html
     assert "用手機掃描 QR" not in html
+
+
+# ── PUBLIC_URL：營運者明講觀眾要開的網址 ───────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("https://danmu.example.com/", "https://danmu.example.com"),
+        ("  http://192.168.1.20:4000  ", "http://192.168.1.20:4000"),
+        ("", None),
+        (None, None),
+        ("danmu.example.com", None),  # 少了 scheme，掃了 QR 也開不了
+        ("javascript:alert(1)", None),
+        ("http://", None),
+    ],
+)
+def test_public_url_accepts_only_http_addresses(value, expected):
+    assert join_url.public_url(value) == expected
+
+
+def test_public_url_wins_over_everything_else(monkeypatch):
+    monkeypatch.setattr(join_url, "detect_lan_ip", lambda: "192.168.1.20")
+    for host_url in ("http://localhost:4000/", "https://danmu.example.com/"):
+        got = join_url.resolve(host_url, ["localhost"], "https://join.example.org")
+        assert got == {"url": "https://join.example.org", "source": "public_url"}
+
+
+def test_a_broken_public_url_falls_back_to_the_usual_rules(monkeypatch):
+    monkeypatch.setattr(join_url, "detect_lan_ip", lambda: None)
+    got = join_url.resolve("http://localhost:4000/", ["localhost"], "not a url")
+    assert got["source"] == "unavailable"
+
+
+def test_standby_screen_and_admin_qr_use_public_url(client, monkeypatch):
+    from flask import current_app
+
+    monkeypatch.setitem(current_app.config, "PUBLIC_URL", "https://join.example.org")
+    _login(client)
+    qr = client.get("/admin/qr/public", base_url="http://localhost:4000").get_json()
+    assert qr["url"] == "https://join.example.org"
+    assert qr["source"] == "public_url"
+    page = client.get("/overlay", base_url="http://localhost:4000")
+    assert page.status_code == 200
+    assert b"join.example.org" in page.data
