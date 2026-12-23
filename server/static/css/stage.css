@@ -64,3 +64,6 @@
   .stage-tools .admin-ui-action { min-height:44px; font-size:var(--text-footnote); white-space:normal; }
   .stage-tools .stage-list { max-height:none; overflow:visible; }
 }
+/* 提問板滿了、新提問收不進來時的提醒（2026-12-24）。 */
+.stage-board-full { margin: 0; font-size: var(--text-caption); color: var(--color-ink-warning); }
+.stage-board-full[hidden] { display: none; }

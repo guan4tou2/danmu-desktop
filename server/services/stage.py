@@ -23,6 +23,10 @@ adaptive = False
 max_age = 60
 questions_enabled = False
 questions = {}
+QUESTIONS_MAX = 200
+# 提問板滿了、又沒有已回答的可以讓位時，新提問收不進來。原本是默默丟掉，
+# 主持人看不出來（2026-12-24）。
+questions_dropped = 0
 spotlight = ""
 sample_id = None
 _repeats = OrderedDict()
@@ -123,7 +127,8 @@ def record_question(data):
                 item["duplicates"].append(message_id)
             item["copies"] += 1
             return
-    if len(questions) >= 200:
+    global questions_dropped
+    if len(questions) >= QUESTIONS_MAX:
         oldest = next(
             (
                 key
@@ -133,6 +138,7 @@ def record_question(data):
             None,
         )
         if oldest is None:
+            questions_dropped += 1
             return
         del questions[oldest]
     key = uuid.uuid4().hex
@@ -246,7 +252,7 @@ def discard(clear_screen=False):
 
 
 def finish_session():
-    global rehearsing, questions_enabled
+    global rehearsing, questions_enabled, questions_dropped
     from .mod_queue import mod_queue
     from .poll import poll_service
 
@@ -256,6 +262,7 @@ def finish_session():
     poll_service.end()
     poll_service.reset()
     questions.clear()
+    questions_dropped = 0
     rehearsing = questions_enabled = False
 
 
@@ -305,6 +312,8 @@ def status():
         spotlight=spotlight,
         pending=onscreen_limiter.pressure(),
         questions=board() if questions_enabled else [],
+        questions_max=QUESTIONS_MAX,
+        questions_dropped=questions_dropped,
     )
 
 

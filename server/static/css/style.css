@@ -12088,6 +12088,37 @@ body.is-light .admin-login-wordmark.is-on-light,
   color: var(--color-text-secondary);
 }
 
+/* 場次詳情：投票結果與提問（2026-12-24）。 */
+.admin-sd-recap { display: flex; flex-direction: column; gap: var(--space-3); }
+.admin-sd-recap-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.admin-sd-recap-title { margin: 0; font-size: var(--text-body); font-weight: 600; color: var(--color-text-strong); }
+.admin-sd-poll { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.admin-sd-poll:first-child { padding-top: 0; border-top: 0; }
+.admin-sd-poll-q { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); color: var(--color-text-strong); }
+.admin-sd-poll-total { flex: none; font-size: var(--text-caption); color: var(--color-text-secondary); }
+.admin-sd-poll-opt {
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr) minmax(calc(var(--space-8) * 2), 30%) auto;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+.admin-sd-poll-opt.is-lead { color: var(--color-text-strong); }
+.admin-sd-poll-key { font-family: var(--font-mono); }
+.admin-sd-poll-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-sd-poll-bar { height: var(--space-2); border-radius: var(--radius-sm); background: var(--color-surface-muted); overflow: hidden; }
+.admin-sd-poll-bar > span { display: block; height: 100%; background: var(--color-text-secondary); }
+.admin-sd-poll-opt.is-lead .admin-sd-poll-bar > span { background: var(--color-primary); }
+.admin-sd-poll-num { min-width: calc(var(--space-8) * 2); font-family: var(--font-mono); text-align: right; }
+.admin-sd-poll-pct { margin-left: var(--space-2); color: var(--color-text-secondary); }
+.admin-sd-qa-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.admin-sd-qa { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-border); }
+.admin-sd-qa:first-child { border-top: 0; }
+.admin-sd-qa-text { color: var(--color-text-strong); overflow-wrap: anywhere; }
+.admin-sd-qa-meta { flex: none; display: flex; gap: var(--space-3); font-size: var(--text-caption); color: var(--color-text-secondary); }
+.admin-sd-qa.is-answered .admin-sd-qa-text { color: var(--color-text-secondary); }
+
 .admin-sd-timeline-summary {
   cursor: pointer;
   font-size: var(--text-caption);

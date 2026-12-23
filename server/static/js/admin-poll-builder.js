@@ -335,6 +335,14 @@
         return `${m}:${s}`;
       }
 
+      // 倒數到 0 之後伺服器就不再收這一題的票（2026-12-24），所以寫「時間到」
+      // 而不是停在 00:00，主持人才知道不用再等。
+      function fmtRemain(remain, limit) {
+        if (remain == null) return ServerI18n.t("pollBuilderNoTimeLimit");
+        if (limit > 0 && remain === 0) return ServerI18n.t("pollBuilderTimeUp");
+        return fmtMmSs(remain);
+      }
+
       function renderLive() {
         if (!pollState || !pollState.questions || pollState.questions.length === 0) {
           liveEl.innerHTML = "";
@@ -384,7 +392,7 @@
                   </div>
                   <div>
                     <div class="poll-caption">${ServerI18n.t("pollBuilderRemainingLabel")}</div>
-                    <div class="mmss ${lowTime ? 'is-low' : ''}" data-live-mmss>${remain == null ? ServerI18n.t("pollBuilderNoTimeLimit") : fmtMmSs(remain)}</div>
+                    <div class="mmss ${lowTime ? 'is-low' : ''}" data-live-mmss>${escapeHtml(fmtRemain(remain, limit))}</div>
                   </div>
                 </div>
               </div>
@@ -471,7 +479,7 @@
         const mmssEl = liveEl.querySelector("[data-live-mmss]");
         const ringEl = liveEl.querySelector("[data-live-ring]");
         if (mmssEl) {
-          mmssEl.textContent = remain == null ? ServerI18n.t("pollBuilderNoTimeLimit") : fmtMmSs(remain);
+          mmssEl.textContent = fmtRemain(remain, limit);
           mmssEl.classList.toggle("is-low", limit > 0 && remain != null && remain <= Math.max(5, limit * 0.15));
         }
         if (ringEl && limit > 0 && remain != null) {

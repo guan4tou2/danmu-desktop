@@ -708,6 +708,8 @@ document.addEventListener("DOMContentLoaded", () => {
       currentIndex: idx,
       questionCount,
       mode: raw.mode === "auto" ? "auto" : "manual",
+      // 倒數已過：伺服器不再收票（2026-12-24 起由伺服器判定）。
+      votingClosed: raw.voting_closed === true,
     };
   }
 
@@ -719,11 +721,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const active = poll.state === "active";
     if (elements.pollStateLabel) {
       elements.pollStateLabel.textContent = ServerI18n.t(
-        active ? "pollSessionActive" : poll.state === "ended" ? "pollStateEnded" : "pollBuilderSessionNotStarted"
+        active ? (poll.votingClosed ? "pollBuilderTimeUp" : "pollSessionActive")
+          : poll.state === "ended" ? "pollStateEnded" : "pollBuilderSessionNotStarted"
       );
     }
     elements.pollQuestion.textContent = poll.question || ServerI18n.t("pollNoActive");
-    elements.pollMeta.textContent = active ? ServerI18n.t("viewerPollSelectOne") : "";
+    const closed = active && poll.votingClosed;
+    elements.pollMeta.textContent = closed
+      ? ServerI18n.t("viewerPollClosed")
+      : active ? ServerI18n.t("viewerPollSelectOne") : "";
 
     elements.pollOptions.innerHTML = "";
     if (active && poll.options.length) {
@@ -733,6 +739,10 @@ document.addEventListener("DOMContentLoaded", () => {
         button.className = "viewer-poll-option";
         button.dataset.vpollKey = opt.key;
         button.setAttribute("data-vpoll-key", opt.key);
+        if (closed) {
+          button.disabled = true;
+          button.dataset.closed = "1";
+        }
 
         const row = document.createElement("div");
         row.className = "viewer-poll-option-row";
@@ -757,7 +767,7 @@ document.addEventListener("DOMContentLoaded", () => {
           if (button.disabled) return;
           button.disabled = true;
           _submitPollVote(opt.key).finally(() => {
-            button.disabled = false;
+            button.disabled = _viewerPollState.votingClosed === true;
           });
         });
         elements.pollOptions.appendChild(button);
@@ -838,6 +848,12 @@ document.addEventListener("DOMContentLoaded", () => {
       if (resp.ok) {
         if (body.accepted === true) _markPollOptionVoted(key);
         else if (window.showToast) showToast(ServerI18n.t("viewerPollAlreadyVoted"), true);
+        return;
+      }
+      if (resp.status === 409 && body.closed === true) {
+        _viewerPollState = Object.assign({}, _viewerPollState, { votingClosed: true });
+        _renderPollPane();
+        if (window.showToast) showToast(ServerI18n.t("viewerPollClosed"), false);
         return;
       }
       if (window.showToast) {

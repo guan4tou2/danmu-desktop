@@ -63,7 +63,8 @@
   function _fmtTimestamp(iso) {
     if (!iso) return "—";
     try {
-      const d = new Date(iso);
+      // 封存場次的時間是秒級 epoch 數字，直接餵 Date 會變成 1970 年。
+      const d = new Date(typeof iso === "number" && iso < 1e12 ? iso * 1000 : iso);
       if (isNaN(d.getTime())) return String(iso);
       const pad = (n) => String(n).padStart(2, "0");
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -158,6 +159,22 @@
           <div class="admin-sd-kpi"><div class="k">${ServerI18n.t("sessionDetailStatPeak")}</div><div class="v" data-sd-stat="peak">—</div><div class="sub" data-sd-stat-sub="peak"></div></div>
           <div class="admin-sd-kpi"><div class="k">${ServerI18n.t("sessionDetailStatBlocked")}</div><div class="v" data-sd-stat="blocked">—</div></div>
         </div>
+
+        <section class="admin-sd-card admin-sd-recap" data-sd-polls hidden>
+          <div class="admin-sd-recap-head">
+            <h3 class="admin-sd-recap-title">${ServerI18n.t("sessionDetailPollsTitle")}</h3>
+            <button type="button" class="admin-ui-action" data-sd-action="export-polls">${ServerI18n.t("sessionDetailExportCsv")}</button>
+          </div>
+          <div data-sd-polls-list></div>
+        </section>
+
+        <section class="admin-sd-card admin-sd-recap" data-sd-questions hidden>
+          <div class="admin-sd-recap-head">
+            <h3 class="admin-sd-recap-title" data-sd-questions-title></h3>
+            <button type="button" class="admin-ui-action" data-sd-action="export-questions">${ServerI18n.t("sessionDetailExportCsv")}</button>
+          </div>
+          <ol class="admin-sd-qa-list" data-sd-questions-list></ol>
+        </section>
 
         <div class="admin-sd-msgs-wrap" data-sd-msgs-wrap hidden>
           <div class="admin-sd-msgbar">
@@ -313,9 +330,106 @@
 
   // ── render ────────────────────────────────────────────────────────────────
 
+  // ── 投票結果與提問（2026-12-24：結束場次時封存）───────────────────
+  // 只有封存紀錄有這兩個欄位；從歷史推導的場次與舊的封存沒有，整區不顯示。
+
+  function _sortedQuestions() {
+    const qs = (_state.session && Array.isArray(_state.session.questions)) ? _state.session.questions.slice() : [];
+    return qs.sort(function (a, b) {
+      return ((b.votes || 0) + (b.copies || 0)) - ((a.votes || 0) + (a.copies || 0));
+    });
+  }
+
+  function _renderRecap() {
+    const sess = _state.session || {};
+    const polls = Array.isArray(sess.polls) ? sess.polls : [];
+    const pollsEl = document.querySelector("[data-sd-polls]");
+    const pollsList = document.querySelector("[data-sd-polls-list]");
+    if (pollsEl && pollsList) {
+      pollsEl.hidden = polls.length === 0;
+      pollsList.innerHTML = polls.map(function (p) {
+        return (p.questions || []).map(function (q) {
+          const total = q.total_votes || 0;
+          const top = Math.max.apply(null, (q.options || []).map(function (o) { return o.count || 0; }).concat([0]));
+          return '<div class="admin-sd-poll">' +
+            '<div class="admin-sd-poll-q">' + escapeHtml(q.text || "") +
+              '<span class="admin-sd-poll-total">' + escapeHtml(ServerI18n.t("sessionDetailPollVotes", { n: total })) + '</span></div>' +
+            (q.options || []).map(function (o) {
+              const pct = total ? Math.round((o.count || 0) * 100 / total) : 0;
+              const lead = total && (o.count || 0) === top;
+              return '<div class="admin-sd-poll-opt' + (lead ? ' is-lead' : '') + '">' +
+                '<span class="admin-sd-poll-key">' + escapeHtml(o.key || "") + '</span>' +
+                '<span class="admin-sd-poll-text">' + escapeHtml(o.text || "") + '</span>' +
+                '<span class="admin-sd-poll-bar" aria-hidden="true"><span style="width:' + pct + '%"></span></span>' +
+                '<span class="admin-sd-poll-num">' + (o.count || 0) + '<span class="admin-sd-poll-pct">' + pct + '%</span></span>' +
+              '</div>';
+            }).join("") +
+          '</div>';
+        }).join("");
+      }).join("");
+    }
+
+    const qs = _sortedQuestions();
+    const qEl = document.querySelector("[data-sd-questions]");
+    const qList = document.querySelector("[data-sd-questions-list]");
+    const qTitle = document.querySelector("[data-sd-questions-title]");
+    if (qEl && qList) {
+      qEl.hidden = qs.length === 0;
+      if (qTitle) qTitle.textContent = ServerI18n.t("sessionDetailQuestionsTitle", { n: qs.length });
+      qList.innerHTML = qs.map(function (q) {
+        const meta = [ServerI18n.t("sessionDetailQuestionAsked", { n: q.copies || 1 })];
+        if (q.votes) meta.push(ServerI18n.t("sessionDetailQuestionVotes", { n: q.votes }));
+        if (q.state === "answered") meta.push(ServerI18n.t("sessionDetailQuestionAnswered"));
+        return '<li class="admin-sd-qa' + (q.state === "answered" ? ' is-answered' : '') + '">' +
+          '<span class="admin-sd-qa-text">' + escapeHtml(q.text || "") + '</span>' +
+          '<span class="admin-sd-qa-meta">' + meta.map(function (m) { return '<span>' + escapeHtml(m) + '</span>'; }).join("") + '</span>' +
+        '</li>';
+      }).join("");
+    }
+  }
+
+  function _downloadCsv(name, rows) {
+    const cell = (window.AdminUtils && window.AdminUtils.csvCell) || function (v) {
+      const s = String(v == null ? "" : v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const text = "\ufeff" + rows.map(function (r) { return r.map(cell).join(","); }).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  function _exportPolls() {
+    const sess = _state.session || {};
+    const rows = [["poll", "question", "key", "option", "votes", "percent"]];
+    (sess.polls || []).forEach(function (p, pi) {
+      (p.questions || []).forEach(function (q) {
+        (q.options || []).forEach(function (o) {
+          const pct = q.total_votes ? Math.round((o.count || 0) * 100 / q.total_votes) : 0;
+          rows.push([pi + 1, q.text, o.key, o.text, o.count || 0, pct]);
+        });
+      });
+    });
+    _downloadCsv((sess.id || "session") + "-polls.csv", rows);
+  }
+
+  function _exportQuestions() {
+    const sess = _state.session || {};
+    const rows = [["question", "asked", "upvotes", "state", "source"]];
+    _sortedQuestions().forEach(function (q) {
+      rows.push([q.text, q.copies || 1, q.votes || 0, q.state || "", q.source || ""]);
+    });
+    _downloadCsv((sess.id || "session") + "-questions.csv", rows);
+  }
+
   function _renderAll() {
     _renderHeader();
     _renderStats();
+    _renderRecap();
     _renderTimeline();
     _renderMessages();
     _renderAnnotations();
@@ -336,7 +450,8 @@
     const titleEl = document.querySelector("[data-sd-title]");
 
     const sid = (sess && (sess.session_id || sess.id)) || _state.sessionId || "—";
-    if (idEl) idEl.textContent = sid;
+    // 主持人開場時取的名字比 id 好認；從歷史推導的場次沒有名字。
+    if (idEl) idEl.textContent = (sess && sess.name) || sid;
     if (startEl) startEl.textContent = _fmtTimestamp(sess && (sess.started_at || sess.start_time));
     if (durEl) durEl.textContent = _fmtDuration(sess && (sess.duration_s || sess.duration));
     if (titleEl) titleEl.textContent = ServerI18n.t("sessionDetailTitleWithId", { id: String(sid).slice(-8) });
@@ -740,7 +855,11 @@
   }
 
   function _handleAction(action, target) {
-    if (action === "back") {
+    if (action === "export-polls") {
+      _exportPolls();
+    } else if (action === "export-questions") {
+      _exportQuestions();
+    } else if (action === "back") {
       window.location.hash = "#/history/sessions";
     } else if (action === "retry") {
       if (_state.sessionId) _fetchSession(_state.sessionId);
