@@ -532,6 +532,7 @@
       title: ServerI18n.t("security2ResetWsTokenTitle"),
       subtitle: ServerI18n.t("cfmSubRotateWsToken"),
       severity: "warn",
+      defaultFocus: "cancel",
       body: ServerI18n.t("security2RotateConfirmBody"),
       confirmLabel: ServerI18n.t("security2GenerateNewTokenLabel"),
     });
@@ -599,6 +600,7 @@
       title: config.title || ServerI18n.t("security2ConfirmDefaultTitle"),
       subtitle: config.subtitle || ServerI18n.t("cfmSubSecurityAction"),
       severity: config.severity || "warn",
+      defaultFocus: "cancel",
       body: config.confirm,
       confirmLabel: config.confirmLabel || ServerI18n.t("security2ConfirmDefaultLabel"),
     });

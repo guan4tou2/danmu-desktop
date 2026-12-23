@@ -176,6 +176,7 @@
       title: ServerI18n.t("firetokenRegenModalTitle"),
       subtitle: ServerI18n.t("cfmSubRotateToken"),
       severity: "warn",
+      defaultFocus: "cancel",
       body: ServerI18n.t("firetokenRegenModalBody"),
       confirmLabel: ServerI18n.t("firetokenRegenModalConfirm"),
     });

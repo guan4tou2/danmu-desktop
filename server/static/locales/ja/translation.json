@@ -2868,7 +2868,7 @@
   "viGroupLabel": "視聴者の画像",
   "viAllowExternal": "視聴者の外部画像を許可",
   "viHosts": "許可するサイト",
-  "viHostsPlaceholder": "空欄＝すべてのサイト。1行に1つ（例：cdn.example.com）",
+  "viHostsPlaceholder": "空欄＝サイト制限なし（https のみ）。1 行に 1 つ、例：cdn.example.com。ここに書いたローカルネットワークのホスト（192.168.1.20 や nas.local など）は http も受け付けます。",
   "viExtensions": "許可する形式",
   "viErrInvalidHost": "サイトの形式が正しくありません：{host}",
   "viErrTooManyHosts": "サイトは最大 {max} 件までです",

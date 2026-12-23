@@ -11,7 +11,7 @@
              server sound URLs are https://host:port/static/sounds/… (v5
              WSS-only; self-signed accepted via main.js certificate-error
              handler for trustedWssHosts only), http 127.0.0.1/localhost kept
-             for local debugging like img-src, data:/blob: mirror the JS-side
+             for local debugging, data:/blob: mirror the JS-side
              sound guard in renderer-modules/overlay-ws.js. -->
         <meta
           http-equiv="Content-Security-Policy"
@@ -20,7 +20,7 @@
             script-src 'self';
             style-src 'self' 'unsafe-inline';
             font-src 'self' data:;
-            img-src 'self' https: http://127.0.0.1:* http://localhost:* data:;
+            img-src 'self' https: http: data:;
             media-src https: http://127.0.0.1:* http://localhost:* data: blob:;
             connect-src ws: wss:;
           "

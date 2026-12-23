@@ -40,7 +40,9 @@ def _build_content_security_policy(nonce: str) -> str:
         "frame-ancestors 'none'",
         "object-src 'none'",
         "form-action 'self'",
-        "img-src 'self' https: data:",
+        # http: 給區網圖床（D22，2026-12-24）：CSP 寫不出「只限私有位址」，哪些網址
+        # 算觀眾圖片由 services/viewer_images 決定（http 只收明確列出的區網主機）。
+        "img-src 'self' https: http: data:",
         "font-src 'self' https://fonts.gstatic.com data:",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         f"style-src-elem 'self' 'nonce-{nonce}' https://fonts.googleapis.com",

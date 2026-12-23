@@ -305,6 +305,7 @@
       title: ServerI18n.t("fontsSubsetModalTitle"),
       subtitle: ServerI18n.t("cfmSubFontSubset"),
       severity: "warn",
+      defaultFocus: "cancel",
       confirmLabel: ServerI18n.t("fontsSubsetGenerateBtn"),
       cancelLabel: ServerI18n.t("cancel"),
       body: body,

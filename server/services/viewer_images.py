@@ -270,6 +270,36 @@ def _is_image_candidate(text: str, flagged: bool) -> bool:
     return path.endswith(_LEGACY_IMAGE_SUFFIXES)
 
 
+_LAN_SUFFIXES = (".local", ".home.arpa")
+# 明列 RFC 1918 三段，不用 ip.is_private：後者還涵蓋 0.0.0.0（會連回顯示電腦
+# 自己）、198.18/15、文件用網段等，而且範圍隨 Python 版本變動；觀眾頁的
+# _isLanHost 也只認這三段，兩邊要一致。
+_LAN_NETS = tuple(
+    ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
+
+
+def is_lan_host(host: str) -> bool:
+    """區網裡的主機：私有 IPv4（10/8、172.16/12、192.168/16）、mDNS 的 `.local`、
+    RFC 8375 的 `.home.arpa`。不含 127.0.0.1——那是顯示電腦自己，不是圖床。"""
+    if host == "home.arpa" or host.endswith(_LAN_SUFFIXES):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.version == 4 and any(ip in net for net in _LAN_NETS)
+
+
+def _http_allowed(host: str, hosts: List[str]) -> bool:
+    """http 只放行區網圖床，而且這台主機要明確列在「允許的網站」裡。
+
+    2026-12-24 owner 決定放行區網 http（D22）。「允許的網站」留空（＝不限網站）時
+    仍只收 https：否則任何觀眾都能讓每台顯示電腦去連區網裡的任意位址。
+    """
+    return bool(hosts) and is_lan_host(host) and host_allowed(host, hosts)
+
+
 def evaluate_url(url: str, state: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
     """外部圖片網址能不能放行。回傳 (ok, reason)。
 
@@ -285,14 +315,17 @@ def evaluate_url(url: str, state: Optional[Dict[str, Any]] = None) -> Tuple[bool
         parts.port  # noqa: B018 — 非法埠號在這裡丟 ValueError
     except ValueError:
         return False, "malformed"
-    if parts.scheme != "https":
+    if parts.scheme not in ("https", "http"):
         return False, "scheme"
     if "@" in parts.netloc:
         return False, "credentials"
     host = canonical_host(parts.hostname)
     if host is None:
         return False, "malformed"
-    if not host_allowed(host, st.get("hosts") or []):
+    hosts = st.get("hosts") or []
+    if parts.scheme == "http" and not _http_allowed(host, hosts):
+        return False, "scheme"
+    if not host_allowed(host, hosts):
         return False, "host"
     path = parts.path.lower()
     suffixes = tuple(s for e in st.get("extensions") or [] for s in _EXT_SUFFIXES.get(e, ()))

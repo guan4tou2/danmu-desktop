@@ -47,6 +47,16 @@ describe("HUD confirmation user interactions", () => {
     },
   );
 
+  test.each([["warn", "cancel"], ["danger", "confirm"]])(
+    "%s dialog with defaultFocus=%s overrides the severity default",
+    async (severity, defaultFocus) => {
+      const response = window.HudConfirm.open({ severity, defaultFocus });
+      expect(document.activeElement).toBe(action(defaultFocus));
+      key("Escape");
+      expect(await response).toBe(false);
+    },
+  );
+
   test("the default button is focused with a visible focus ring even after a mouse click", async () => {
     const focus = jest.spyOn(HTMLElement.prototype, "focus");
     const response = window.HudConfirm.open({ severity: "danger" });

@@ -2868,7 +2868,7 @@
   "viGroupLabel": "Viewer images",
   "viAllowExternal": "Allow external images from viewers",
   "viHosts": "Allowed sites",
-  "viHostsPlaceholder": "Leave empty to allow any site. One per line, e.g. cdn.example.com",
+  "viHostsPlaceholder": "Leave empty to allow any site (https only). One per line, e.g. cdn.example.com. A local-network host listed here (e.g. 192.168.1.20 or nas.local) also accepts http.",
   "viExtensions": "Allowed formats",
   "viErrInvalidHost": "Not a valid site: {host}",
   "viErrTooManyHosts": "You can list up to {max} sites",
