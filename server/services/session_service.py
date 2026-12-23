@@ -197,6 +197,26 @@ def _retained_message_count(started_at: Any) -> int:
         return 0
 
 
+def retained_viewer_count(started_at: Any) -> Optional[int]:
+    """Distinct viewers history still holds for a session started at
+    ``started_at``; None when history is unavailable. History holds a day at
+    most, so a longer session is undercounted.
+    """
+    try:
+        from datetime import datetime, timezone
+
+        from . import history as history_service
+
+        if not history_service.danmu_history or not started_at:
+            return None
+        return history_service.danmu_history.viewers_since(
+            datetime.fromtimestamp(float(started_at), tz=timezone.utc)
+        )
+    except Exception as exc:
+        logger.warning("Could not read the session's viewer count: %s", exc)
+        return None
+
+
 def _known_count() -> int:
     """The live session's count, seeded from history if it has none yet.
 
@@ -343,6 +363,9 @@ def close_session(*, expected_id=None, viewer_end_behavior=None) -> Dict[str, An
             "ended_at": now,
             "duration_s": int(now - started),
             "viewer_end_behavior": behavior,
+            # 紀錄頁的場次列表讀這兩個欄位。2026-12-23 以前封存紀錄沒有它們，
+            # 每個結束的場次都顯示 0 則、0 人。
+            "msg_count": _known_count(),
         }
 
         # Do not publish idle or permit the next session until cleanup succeeds.
@@ -358,6 +381,10 @@ def close_session(*, expected_id=None, viewer_end_behavior=None) -> Dict[str, An
         )
         _message_count = None
         _persist()
+
+    viewers = retained_viewer_count(started)
+    if viewers is not None:
+        archived["viewer_count"] = viewers
 
     # Append archive record (outside lock)
     _append_archive(archived)

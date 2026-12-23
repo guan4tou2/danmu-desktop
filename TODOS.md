@@ -164,8 +164,11 @@
 - **Windows／Linux 實機驗收矩陣**（#197）— 三平台都有打包，只有 Mac 做過完整
   實機流程。**Priority:** P2
 - **deepmerge 忽略到期檢查** — `osv-scanner.toml` 的例外 2027-02-14 到期，到期
-  前確認 jest 上游是否已換掉它。2026-12-22 查過：最新的 jest-config 30.5.2 仍依賴
-  `deepmerge ^4.3.1`。**Priority:** P3
+  前確認 jest 上游是否已換掉它。2026-12-23 再查：最新的 jest-config 仍是 30.5.2、
+  仍依賴 `deepmerge ^4.3.1`，deepmerge 本身 2023 年後沒有新版。**Priority:** P3
+- **永久封鎖不擋投票**（待 owner 決定）— 封鎖確認框選「永久」走 `/admin/live/block`
+  （指紋過濾規則），只擋 `/fire`；選有期限的走 `/admin/mod/bans/add`，`/fire` 與投票
+  都擋。要不要讓永久封鎖也擋投票，會改變現有行為，先問。**Priority:** P3
 - Mac 的 Developer ID 簽署與公證（#194）**決定不做**，維持 ad-hoc 簽章與手動
   更新。
 

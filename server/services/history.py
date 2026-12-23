@@ -365,6 +365,28 @@ class DanmuHistory:
                     count += 1
         return count
 
+    def viewers_since(self, start_time: datetime) -> int:
+        """How many distinct fingerprints sent a retained, accepted message
+        at or after ``start_time``. Same retention limits as ``count_since``.
+        """
+        if start_time.tzinfo is None:
+            start_time = start_time.replace(tzinfo=timezone.utc)
+        seen = set()
+        with self._lock:
+            for record in self._records:
+                fp = record.get("fingerprint")
+                if not fp or record.get("blockedBy"):
+                    continue
+                stamp = record["timestamp"]
+                if stamp.endswith("Z"):
+                    stamp = stamp.replace("Z", "+00:00")
+                when = datetime.fromisoformat(stamp)
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+                if when >= start_time:
+                    seen.add(fp)
+        return len(seen)
+
     def get_stats(self) -> Dict:
         """
         獲取統計資訊

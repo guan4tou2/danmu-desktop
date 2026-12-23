@@ -122,13 +122,18 @@
   });
 
   // ── 大小三段 ↔ #sizeInput ──────────────────────────────────────────
-  // 三段對應到 admin 設定的 min/max 區間：小 = min、中 = 中位數、大 = max。
+  // 三段對應到 admin 設定：小 = 觀眾下限、中 = 預設值、大 = 觀眾上限。
+  // 「中」原本取 min/max 中位數（預設 16–64 時是 40），跟 admin 設的預設 32
+  // 對不上，觀眾一按「中」字就變大（2026-12-23）。defaultValue 是模板寫進
+  // value 屬性的 FontSize[3]，不受觀眾拖動影響。
   // #sizeInput 仍是唯一真值，維持 main.js 的送出與預覽流程不變。
   function sizeSteps() {
     if (!sizeInput) return null;
     const min = Number(sizeInput.min) || 16;
     const max = Number(sizeInput.max) || 72;
-    return { small: min, medium: Math.round((min + max) / 2), large: max };
+    const def = Number(sizeInput.defaultValue);
+    const medium = def >= min && def <= max ? def : Math.round((min + max) / 2);
+    return { small: min, medium, large: max };
   }
 
   function stepForValue(v) {

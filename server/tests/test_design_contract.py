@@ -1290,7 +1290,7 @@ def test_no_uninterpolated_template_placeholder_reaches_the_screen():
     # admin-replay.js 的三處隨該檔一起退場（設計稿 08 · H1 刪掉重播分頁），
     # 剩下這兩處。全樹掃描交給 jest 那支 acorn 測試。
     display = _read("server/static/js/admin-display.js")
-    assert '+ ServerI18n.t("lbCurrentSession") +' in display
+    assert '+ escapeHtml(t("displayStatSinceStart")) +' in display
     sched = _read("server/static/js/admin-scheduler.js")
     assert 'escapeHTML(ServerI18n.t("schJobsHeadMsg"))' in sched
     # 順手換掉的全大寫英文欄名（只看渲染出去的那幾個 span，

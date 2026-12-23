@@ -434,11 +434,9 @@
       '<div class="admin-aud-detail-messages">' + messagesHtml + '</div>' +
       '<div class="admin-ui-monolabel admin-aud-detail-label">' + ServerI18n.t("audienceDetailActionsLabel") + '</div>' +
       '<div class="admin-aud-detail-actions">' +
-        // Primary ban (long-term moderation_bans entry) — still useful
-        // even alongside kick because it scopes to all bans, not just
-        // audience-overlay state.
+        // 封鎖：確認框裡選期限（含永久）。原本另有一顆「改為遮罩模式」，做的事
+        // 跟這顆一樣（都建立永久指紋規則），2026-12-23 owner 決定併成一顆。
         '<button type="button" class="admin-ui-action is-danger is-block admin-aud-detail-action" data-aud-action="detail-ban" data-aud-fp="' + escapeHtml(fp) + '">' + ServerI18n.t("audienceActionBanFp") + '</button>' +
-        '<button type="button" class="admin-ui-action is-warn is-block admin-aud-detail-action" data-aud-action="detail-mask" data-aud-fp="' + escapeHtml(fp) + '">' + ServerI18n.t("audienceActionMask") + '</button>' +
         // Kick (= audience kick endpoint, also adds permanent fp ban).
         // Toggle to unkick when the row is already kicked.
         (rec.is_kicked
@@ -553,33 +551,9 @@
     }
   }
 
-  async function _maskFingerprint(fp) {
-    if (!fp || fp === "—") return;
-    try {
-      const r = await window.csrfFetch("/admin/filters/add", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "fingerprint",
-          pattern: fp,
-          // 指紋規則引擎只認 block。原本送的 "mask" 不在允許清單，這顆按鈕
-          // 每次都被伺服器以 400 拒絕。
-          action: "block",
-          priority: 0,
-          enabled: true,
-        }),
-      });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      window.showToast && window.showToast(ServerI18n.t("audienceToastMasked", { fp: fp.slice(0, 8) }), true);
-      _fetch();
-    } catch (e) {
-      window.showToast && window.showToast(ServerI18n.t("audienceToastMaskFailed", { msg: e.message || "" }), false);
-    }
-  }
-
-  // Mark safe = remove every fingerprint filter rule pointing at this fp.
-  // Uses /admin/filters/list + cascading /admin/filters/remove. Best-effort
-  // — UI shows count of rules cleared.
+  // Mark safe = remove every fingerprint filter rule pointing at this fp,
+  // and lift a timed block（/admin/mod/bans）. 踢出也存在同一筆封鎖裡，有自己的
+  // 「撤銷踢出」，所以被踢出的觀眾這裡不動它。Best-effort — UI shows count.
   async function _markSafe(fp) {
     if (!fp || fp === "—") return;
     try {
@@ -590,7 +564,25 @@
       const matches = rules.filter(function (rule) {
         return rule && rule.type === "fingerprint" && rule.pattern === fp;
       });
-      if (matches.length === 0) {
+      const rec = _findRecord(fp);
+      let liftedBan = 0;
+      if (!(rec && rec.is_kicked)) {
+        const bans = await fetch("/admin/mod/bans/list", { credentials: "same-origin" })
+          .then(function (res) { return res.ok ? res.json() : { bans: [] }; })
+          .catch(function () { return { bans: [] }; });
+        const active = (bans.bans || []).some(function (b) {
+          return b.target_kind === "fingerprint" && b.target === fp && b.status === "active";
+        });
+        if (active) {
+          const ub = await window.csrfFetch("/admin/mod/bans/remove", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ target_kind: "fingerprint", target: fp, reason: "marked safe" }),
+          }).catch(function () { return { ok: false }; });
+          if (ub.ok) liftedBan = 1;
+        }
+      }
+      if (matches.length === 0 && !liftedBan) {
         window.showToast && window.showToast(ServerI18n.t("audienceToastNoRules"), true);
         return;
       }
@@ -603,7 +595,7 @@
         }).catch(function () { return { ok: false }; });
         if (rr.ok) removed += 1;
       }
-      window.showToast && window.showToast(ServerI18n.t("audienceToastRulesCleared", { n: removed, fp: fp.slice(0, 8) }), true);
+      window.showToast && window.showToast(ServerI18n.t("audienceToastRulesCleared", { n: removed + liftedBan, fp: fp.slice(0, 8) }), true);
       _fetch();
     } catch (e) {
       window.showToast && window.showToast(ServerI18n.t("audienceToastClearFailed", { msg: e.message || "" }), false);
@@ -612,28 +604,22 @@
 
   async function _ban(fp) {
     if (!fp || fp === "—") return;
-    const ok = await window.HudConfirm?.open({
-      icon: "⊘",
-      title: ServerI18n.t("audienceBanTitle"),
-      subtitle: ServerI18n.t("cfmSubBanFp"),
-      severity: "danger",
-      body: ServerI18n.t("audienceBanBody", { fpHtml: '<div style="margin-top:10px;font-family:var(--font-mono);font-size:13px;color:var(--color-text-muted)">fp:' + escapeHtml(fp.slice(0, 8)) + "</div>" }),
-      confirmLabel: ServerI18n.t("audienceBanConfirm"),
+    const rec = _findRecord(fp);
+    const choice = await window.AdminModeration.chooseFingerprintBan({
+      fp,
+      nick: rec && rec.nickname ? rec.nickname : ServerI18n.t("audienceAnonymous"),
+      permanentOnly: !!(rec && rec.is_kicked),
     });
-    if (!ok) return;
-    try {
-      const r = await window.csrfFetch("/admin/live/block", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "fingerprint", value: fp }),
-      });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      window.showToast && window.showToast(ServerI18n.t("audienceToastBanned", { fp: fp.slice(0, 8) }), true);
-      _fetch();
-    } catch (e) {
-      window.showToast && window.showToast(ServerI18n.t("audienceToastBanFailed", { msg: e.message || "" }), false);
+    if (!choice) return;
+    const result = await window.AdminModeration.applyFingerprintBan(fp, choice);
+    if (!result.ok) {
+      window.showToast && window.showToast(ServerI18n.t("audienceToastBanFailed", { msg: result.error || "" }), false);
+      return;
     }
+    window.showToast && window.showToast(ServerI18n.t("msgDrawerToastBanned", { fp: fp.slice(0, 8), label: choice.label }), true);
+    _fetch();
   }
+
 
   // ── handlers ─────────────────────────────────────────────────────
 
@@ -691,8 +677,6 @@
       }
       const detailBan = e.target.closest("[data-aud-action='detail-ban']");
       if (detailBan) { _ban(detailBan.dataset.audFp); return; }
-      const detailMask = e.target.closest("[data-aud-action='detail-mask']");
-      if (detailMask) { _maskFingerprint(detailMask.dataset.audFp); return; }
       const detailSafe = e.target.closest("[data-aud-action='detail-safe']");
       if (detailSafe) { _markSafe(detailSafe.dataset.audFp); return; }
       // New audience-layer actions (2026-05-19)

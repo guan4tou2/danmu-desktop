@@ -133,8 +133,8 @@
         +     _escHtml(_sessionName(s))
         +     '<span class="admin-sessions-td-sub">' + _escHtml(formatTs(s.started_at)) + '</span>'
         +   '</span>'
-        +   '<span class="admin-sessions-td-num">' + (Number(s.msg_count) || 0).toLocaleString() + '</span>'
-        +   '<span class="admin-sessions-td-num">' + (Number(s.viewer_count) || 0).toLocaleString() + '</span>'
+        +   '<span class="admin-sessions-td-num">' + _count(s.msg_count) + '</span>'
+        +   '<span class="admin-sessions-td-num">' + _count(s.viewer_count) + '</span>'
         +   '<span class="admin-sessions-td-num">' + _escHtml(formatDuration(s.duration_s)) + '</span>'
         +   '<button type="button" class="admin-sessions-export-btn" data-sessions-export-open="' + sid + '">'
         +     _escHtml(ServerI18n.t("sessionsExportBtn")) + ' ›</button>'
@@ -252,6 +252,33 @@
     _renderExport();
   }
 
+  // 沒有數字（2026-12-23 以前封存的場次）顯示「—」，不顯示 0。
+  function _count(n) {
+    return n == null || n === "" || !isFinite(Number(n)) ? "—" : Number(n).toLocaleString();
+  }
+
+  function _ms(t) {
+    if (t == null || t === "") return NaN;
+    return typeof t === "number" ? t * 1000 : Date.parse(t);
+  }
+
+  function _dropOverlappingDerived(list) {
+    var now = Date.now();
+    // 沒有數字的舊封存場次不算：那時的推導場次是唯一有訊息數的一列，留著。
+    var spans = list.filter(function (s) { return s._explicit && s.msg_count != null; }).map(function (s) {
+      var a = _ms(s.started_at);
+      var b = s.ended_at == null ? now : _ms(s.ended_at);
+      return [a, isNaN(b) ? now : b];
+    }).filter(function (p) { return !isNaN(p[0]); });
+    return list.filter(function (s) {
+      if (s._explicit) return true;
+      var a = _ms(s.started_at), b = _ms(s.ended_at);
+      if (isNaN(a)) return true;
+      if (isNaN(b)) b = a;
+      return !spans.some(function (p) { return a <= p[1] && b >= p[0]; });
+    });
+  }
+
   // ── data fetching ─────────────────────────────────────────────────────────
 
   async function _fetchSessions() {
@@ -280,17 +307,19 @@
         derivedSessions = Array.isArray(derivedData.sessions) ? derivedData.sessions : [];
       }
 
-      // Merge: prefer archive records; deduplicate by id
+      // Merge: prefer archive records. 推導場次（歷史紀錄裡相隔 30 分鐘的一段）
+      // 與明確場次的 id 永遠不同，以 id 去重擋不住：同一場活動會出現兩列，
+      // 一列是明確場次、一列是推導出來的。時間有重疊就只留明確場次。
       var merged = archiveSessions.slice();
       var archiveIds = new Set(archiveSessions.map(function (s) { return s.id; }));
       derivedSessions.forEach(function (s) {
         if (!archiveIds.has(s.id)) merged.push(s);
       });
       // Sort newest-first by started_at (numeric or ISO string)
+      // 封存場次是秒級 epoch、推導場次是 ISO 字串：原本秒和毫秒直接相減，
+      // 封存場次永遠排到最後。
       merged.sort(function (a, b) {
-        var ta = typeof a.started_at === "number" ? a.started_at : Date.parse(a.started_at || 0);
-        var tb = typeof b.started_at === "number" ? b.started_at : Date.parse(b.started_at || 0);
-        return tb - ta;
+        return (_ms(b.started_at) || 0) - (_ms(a.started_at) || 0);
       });
 
       // Also prepend currently live session if any
@@ -303,14 +332,18 @@
               id: liveData.id,
               ended_at: null,
               is_live: true,
-              msg_count: 0,
-              viewer_count: 0,
+              // 原本寫死 0：進行中的場次永遠顯示 0 則。
+              msg_count: liveData.message_count,
+              viewer_count: liveData.viewer_count,
+              duration_s: liveData.started_at ? Math.max(0, Math.floor(Date.now() / 1000 - Number(liveData.started_at))) : null,
               _explicit: true,
             });
             merged.unshift(liveSession);
           }
         }
       } catch (_) { /* silent */ }
+
+      merged = _dropOverlappingDerived(merged);
 
       _state.sessions = merged;
       _state.total = merged.length;

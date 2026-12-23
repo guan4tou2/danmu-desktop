@@ -73,6 +73,38 @@ def test_current_counts_the_messages_accepted_in_this_session(client):
     assert _message_count(client) == 2
 
 
+def test_current_reports_distinct_viewers_of_this_session(client):
+    """紀錄頁的進行中場次讀 viewer_count；原本前端寫死 0。"""
+    from server.routes.api import _record_history_if_enabled
+
+    _record_history_if_enabled({"text": "before"}, "fp-old", "203.0.113.5")
+    _open(client)
+    _record_history_if_enabled({"text": "a"}, "fp-a", "203.0.113.5")
+    _record_history_if_enabled({"text": "b"}, "fp-a", "203.0.113.5")
+    _record_history_if_enabled({"text": "c"}, "fp-b", "203.0.113.6")
+    _record_history_if_enabled({"text": "x"}, "fp-c", "203.0.113.7", blocked_by="rule-1")
+    body = json.loads(client.get("/admin/session/current").data)
+    assert body["message_count"] == 3
+    assert body["viewer_count"] == 2
+
+
+def test_closed_session_keeps_its_counts_in_the_archive(client):
+    """封存紀錄要帶 msg_count／viewer_count，紀錄頁才不會每場都顯示 0。"""
+    from server.routes.api import _record_history_if_enabled
+
+    _open(client, "Counted")
+    for i, fp in enumerate(("fp-a", "fp-a", "fp-b")):
+        _record_history_if_enabled({"text": f"m{i}"}, fp, "203.0.113.5")
+    token = _login_csrf(client)
+    closed = client.post("/admin/session/close", headers={"X-CSRF-Token": token})
+    assert closed.status_code == 200
+    archived = json.loads(closed.data)["archived"]
+    assert archived["msg_count"] == 3
+    assert archived["viewer_count"] == 2
+    listed = json.loads(client.get("/admin/session/archive").data)["sessions"][0]
+    assert (listed["msg_count"], listed["viewer_count"]) == (3, 2)
+
+
 def test_the_count_does_not_shrink_when_history_is_cleaned_up(client):
     """History keeps a day; a session can run for weeks. The session's count
     is its own, so what history has dropped is still counted."""
