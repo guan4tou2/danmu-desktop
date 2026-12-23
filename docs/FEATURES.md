@@ -149,7 +149,7 @@ Theme bundle flags (`palette / font / layout / bg / effects`) drive the admin ba
 | Capability | Routes | Scenario |
 |---|---|---|
 | Scheduler (System › Extensions, collapsed block) | `/admin/scheduler/{list,create,pause,resume,cancel}` | Timed repeating danmu (e.g. "訂閱頻道!" every 5 min); max 20 jobs |
-| Polls | `/admin/poll/{create,start,advance,status,end,reset}` + `POST /admin/poll/<id>/upload-image/<qid>` + public `GET /polls/media/<path>` | Multi-question session: each question has 2–6 options (A/B/C/D…) + optional image (≤2MB, JPG/PNG/WebP). Live vote counts broadcast to overlays and admin. **Viewer poll tab shows only the question and option keys/text; counts and percentages are admin-only.** Legacy single-question shape still supported. |
+| Polls | `/admin/poll/{create,start,advance,status,end,reset}` + `POST /admin/poll/<id>/upload-image/<qid>` + public `GET /polls/media/<path>` | Multi-question session: each question has 2–6 options (A/B/C/D…) + optional image (≤2MB, JPG/PNG/WebP). Live vote counts broadcast to overlays and admin. **While a poll runs, the viewer page shows a poll card above the message box with only the question and option keys/text; counts and percentages are admin-only.** Legacy single-question shape still supported. |
 | Widgets (`#/widgets`) | `/admin/widgets/{list,create,update,delete,score,clear}` | Overlay widgets: scoreboard / ticker / label with position presets; persisted in `runtime/widgets.json` |
 
 ### 6. Extensions

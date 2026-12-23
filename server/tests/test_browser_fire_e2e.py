@@ -211,7 +211,9 @@ def test_viewer_identity_label_uses_nickname(browser_session, server_ports):
 
 
 def test_viewer_poll_tab_hidden_when_no_poll(browser_session, server_ports):
-    """沒有進行中的投票時，觀眾頁首屏看不到投票分頁（設計稿 05 · V6）。
+    """沒有進行中的投票時，觀眾頁首屏看不到投票卡（設計稿 05 · V6）。
+
+    2026-12-24 起投票不是分頁：有投票時投票卡直接出現在送出列上方。
 
     2026-09-08 改寫。這條原本叫 `..._hidden_by_default`，釘的是舊的
     `?poll=1` gate——沒帶參數就把分頁與面板整個從 DOM 移除。那條 gate 讀
@@ -228,16 +230,15 @@ def test_viewer_poll_tab_hidden_when_no_poll(browser_session, server_ports):
     page = context.new_page()
     try:
         page.goto(f"http://127.0.0.1:{http_port}/")
-        page.wait_for_selector("#danmuText", timeout=8000)
+        page.wait_for_selector("#danmuText", state="attached", timeout=8000)
         page.wait_for_selector("body[data-viewer-ready]", timeout=8000)
 
         page.wait_for_selector("#viewerFirePane", state="visible", timeout=5000)
         assert page.locator("#viewerFirePane").count() == 1
         assert page.locator("#viewerFirePane").is_visible()
 
-        # 元素留在 DOM（投票一開始就靠它浮出來），但現在不可見。
-        assert page.locator('[data-viewer-tab="poll"]').count() == 1
-        assert not page.locator('[data-viewer-tab="poll"]').is_visible()
+        # 元素留在 DOM（投票一開始就靠它浮出來），但現在不可見；沒有分頁按鈕。
+        assert page.locator('[data-viewer-tab="poll"]').count() == 0
         assert page.locator("#viewerPollPane").count() == 1
         assert not page.locator("#viewerPollPane").is_visible()
     finally:
@@ -323,9 +324,7 @@ def test_viewer_poll_tab_hides_results(browser_session, server_ports):
             question,
         )
 
-        # 投票一到，分段控制才浮出來（設計稿 05 · V6）
-        page.wait_for_selector('[data-viewer-tab="poll"]', state="visible", timeout=5000)
-        page.locator('[data-viewer-tab="poll"]').click()
+        # 投票一到，投票卡直接出現在送出列上方（2026-12-24 起沒有分頁）
         page.wait_for_selector("#viewerPollPane", state="visible", timeout=5000)
         page.wait_for_selector('[data-vpoll-key="A"]', timeout=5000)
         poll_text = page.locator("#viewerPollPane").inner_text()
@@ -376,7 +375,7 @@ def test_viewer_error_states(browser_session, server_ports):
 
         # Offline card classes exist in DOM after explicit trigger.
         page.goto(f"http://127.0.0.1:{http_port}/")
-        page.wait_for_selector("#danmuText", timeout=8000)
+        page.wait_for_selector("#danmuText", state="attached", timeout=8000)
         page.evaluate("""() => {
               const body = document.querySelector(".viewer-body");
               if (!body) return;

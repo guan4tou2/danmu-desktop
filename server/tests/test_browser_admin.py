@@ -1248,10 +1248,8 @@ def test_admin_palette_edits_and_picker_policy_sync_to_open_viewer(admin_page, l
     try:
         viewer.goto(live_url)
         if width < 768:
-            dismiss = viewer.locator("[data-nameask-dismiss]")
-            if dismiss.is_visible():
-                dismiss.click()
-            viewer.locator("#viewerStyleRow").click()
+            # 色點在送出列裡；沒有大螢幕時送出列收起，所以用程式觸發開抽層。
+            viewer.evaluate("() => document.getElementById('viewerStyleRow').click()")
         expect(viewer.locator(".viewer-swatch-preset")).to_have_count(6)
         for color in ["#123ABC", "#456DEF"]:
             editor.locator("[data-palette-hex]").fill(color)
@@ -1280,7 +1278,7 @@ def test_admin_palette_edits_and_picker_policy_sync_to_open_viewer(admin_page, l
         assert viewer.locator("#colorInput").input_value() == "#123abc"
         viewer.reload()
         if width < 768:
-            viewer.locator("#viewerStyleRow").click()
+            viewer.evaluate("() => document.getElementById('viewerStyleRow').click()")
         expect(viewer.locator(".viewer-swatch-preset")).to_have_count(7)
         expect(viewer.locator(".viewer-swatch--custom")).to_be_hidden()
         # One palette color is allowed; the last remove action is disabled.

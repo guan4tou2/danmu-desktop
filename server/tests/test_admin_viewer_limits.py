@@ -31,9 +31,10 @@ def test_nickname_length_matches_every_viewer_nickname_input():
     nick_inputs = [
         tag
         for tag in re.findall(r"<input[^>]*>", html, re.S)
-        if 'type="text"' in tag and ("nicknameInput" in tag or "data-nameask-input" in tag)
+        if 'type="text"' in tag and "nicknameInput" in tag
     ]
-    assert len(nick_inputs) == 2, nick_inputs
+    # 首次暱稱卡 2026-12-24 拿掉（D14），只剩樣式抽層裡那一個暱稱欄位。
+    assert len(nick_inputs) == 1, nick_inputs
     for tag in nick_inputs:
         assert 'maxlength="12"' in tag, tag
 

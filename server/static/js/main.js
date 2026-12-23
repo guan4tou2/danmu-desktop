@@ -65,8 +65,7 @@ document.addEventListener("DOMContentLoaded", () => {
     sendbar: document.querySelector(".viewer-sendbar"),
     sendbarStatusRow: document.getElementById("sendbarStatusRow"),
 
-    // Viewer tabs + poll pane
-    viewerTabButtons: Array.from(document.querySelectorAll("[data-viewer-tab]")),
+    // Poll card (shown above the send bar while a poll runs)
     viewerFirePane: document.getElementById("viewerFirePane"),
     viewerPollPane: document.getElementById("viewerPollPane"),
     pollStateLabel: document.querySelector("[data-vpoll-state-label]"),
@@ -75,17 +74,8 @@ document.addEventListener("DOMContentLoaded", () => {
     pollOptions: document.querySelector("[data-vpoll-options]"),
   };
 
-  // 2026-09-08：這裡原本是 `_resolveViewerPollEnabled()` —— 沒有 `?poll=1`
-  // 就把投票分頁與整個面板從 DOM 裡拿掉。那條 gate 讀的是
-  // `window.DANMU_CONFIG?.viewer?.pollEnabled`，而 `DANMU_CONFIG` **只在
-  // admin.html 裡定義**，觀眾頁從來沒有，所以唯一的開法是手動在網址後面加
-  // `?poll=1`。結果是：主持人開了投票，觀眾頁什麼都不會發生。
-  //
-  // 設計稿 05 · V6 與表尾對照表寫的是「**有投票時才浮出**分段控制並帶紅點」
-  // ——不是「預設關閉、要靠網址參數開」。浮出／收起的機制本來就寫好了
-  // （`viewer-style-sheet.js` 的 `refreshPollTab` 看面板內容決定 tabbar 的
-  // hidden），只是被這條 gate 擋在 DOM 之外永遠跑不到。所以整條移除：
-  // 沒有投票時 tabbar 仍然是 hidden，首屏一樣乾淨。
+  // 投票卡只在有進行中的投票時出現（`viewer-style-sheet.js` 的 refreshPollCard
+  // 看面板內容決定），沒有投票時首屏只有彈幕。
   // 「這一刻有沒有進行中的投票」。由 /session/public-state 的 poll_active
   // 維護（見 _pollViewerState），決定要不要花第三支請求去抓投票內容。
   let _pollMaybeLive = false;
@@ -104,7 +94,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // `_refreshSendButtonGate`, and the early input listener (which fires
   // before script parsing reaches the cooldown/banner section) can read
   // them without hitting a TDZ ReferenceError.
-  let _overlayOnline = true; // optimistic — flips false after first poll says 0
+  // 伺服器在首次繪製時就標好了大螢幕有沒有連上（body.viewer-screen-off）。
+  let _overlayOnline = !document.body.classList.contains("viewer-screen-off");
   let _displayState = null;
   let _sendPending = false;
   let _draftRevision = 0;
@@ -123,7 +114,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const FONT_REFRESH_BUFFER_SECONDS = 60;
   let fontsCache = [];
   let emojiCache = []; // [{name, url, filename}] — populated by /emojis fetch
-  let _viewerMode = "fire";
   // Which option this viewer voted for, and on which question. Survives the
   // 2s poll re-render; cleared implicitly when the poll advances (the index
   // no longer matches) — see the re-apply block in the poll pane renderer.
@@ -617,27 +607,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  function _setViewerMode(mode) {
-    const nextMode = mode === "poll" ? "poll" : "fire";
-    _viewerMode = nextMode;
-    if (elements.viewerFirePane) {
-      const isFire = nextMode === "fire";
-      elements.viewerFirePane.hidden = !isFire;
-      elements.viewerFirePane.classList.toggle("is-active", isFire);
-    }
-    if (elements.viewerPollPane) {
-      const isPoll = nextMode === "poll";
-      elements.viewerPollPane.hidden = !isPoll;
-      elements.viewerPollPane.classList.toggle("is-active", isPoll);
-    }
-    (elements.viewerTabButtons || []).forEach((btn) => {
-      const isActive = btn.dataset.viewerTab === nextMode;
-      btn.classList.toggle("is-active", isActive);
-      btn.setAttribute("aria-selected", isActive ? "true" : "false");
-      btn.setAttribute("tabindex", isActive ? "0" : "-1");
-    });
-  }
-
   function _normalizePollState(raw) {
     if (!raw || typeof raw !== "object") {
       return {
@@ -938,18 +907,6 @@ document.addEventListener("DOMContentLoaded", () => {
       window._lastPollQuestion = _viewerPollState.question;
     }
     _renderPollPane();
-  }
-
-  function _bindViewerTabs() {
-    if (!elements.viewerTabButtons || elements.viewerTabButtons.length === 0) {
-      return;
-    }
-    elements.viewerTabButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        _setViewerMode(btn.dataset.viewerTab || "fire");
-      });
-    });
-    _setViewerMode("fire");
   }
 
   async function populateUserFontDropdown(
@@ -1539,7 +1496,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   })();
 
-  _bindViewerTabs();
   _renderPollPane();
   window.addEventListener("viewer-poll-state", (event) => {
     _applyPollState(event.detail || {});
@@ -1801,10 +1757,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     if (elements.btnSend.dataset.state === "offline") delete elements.btnSend.dataset.state;
     if (_cooldownEnd <= Date.now()) {
-      _setSendbarHint(
-        ServerI18n.t(_displayState?.mode === "standby" ? "viewerDisplayWaitHint" : "sendbarHint"),
-        _displayState?.mode === "standby" ? "queued" : ""
-      );
+      // 暫停時上面的說明卡已經講了「會排隊」，送出列下方不再重複一次。
+      _setSendbarHint(ServerI18n.t("sendbarHint"), "");
       _setSendbarStatusRow("");
     }
   }
@@ -2380,7 +2334,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (_overlayOnline) {
       const paused = _displayState?.mode === "standby";
       dot.classList.add(paused ? "connection-dot--connecting" : "connection-dot--connected");
-      elements.overlayLabel.textContent = paused ? ServerI18n.t("viewerDisplayPaused")
+      // 跟說明卡的標題同一個判斷：場次進行中是「暫停」，沒有場次是「還沒開始」。
+      const pausedKey = _displayState?.stopped ? "stageStopped"
+        : _displayState?.rehearsal ? "stageRehearsal"
+          : _displayState?.session_status === "live" ? "viewerDisplayPaused" : "viewerDisplayNotStarted";
+      elements.overlayLabel.textContent = paused ? ServerI18n.t(pausedKey)
         : ServerI18n.t("overlayConnected").replace("{n}", count);
     } else {
       dot.classList.add("connection-dot--disconnected");
@@ -2464,7 +2422,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function showOfflineCard() {
-    _setViewerMode("fire");
     if (!fireContent || _offlineCardActive) return;
     _offlineCardActive = true;
     fireContent.hidden = true;
@@ -2877,13 +2834,9 @@ document.addEventListener("DOMContentLoaded", () => {
             emojiCache = emojis;
             updatePreview();
             emojiPicker.textContent = "";
-            if (emojis.length === 0) {
-              const empty = document.createElement("span");
-              empty.className = "viewer-emoji-panel-empty";
-              empty.textContent = ServerI18n.t("viewerEmojiPanelEmpty");
-              emojiPicker.appendChild(empty);
-              return;
-            }
+            // 面板最前面已經有常用的五個；這場沒有自訂表情就不再多一行「沒有表情」。
+            emojiPicker.hidden = emojis.length === 0;
+            if (emojis.length === 0) return;
             emojis.forEach((em) => {
               const btn = document.createElement("button");
               btn.type = "button";
