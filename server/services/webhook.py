@@ -596,6 +596,34 @@ class WebhookService:
         t.start()
         return True
 
+    def try_destination(self, config_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Send one test payload to a webhook that is not saved yet (F9).
+
+        The host sees whether the address answers before it goes into the
+        list. Same destination checks and signing as a real delivery; one
+        attempt, waited for, nothing stored and nothing logged as a delivery.
+        Raises ValueError for an address that is refused outright.
+        """
+        url = (config_data.get("url") or "").strip()
+        if not url:
+            raise ValueError("url is required")
+        _reject_link_local(url)
+        hook = WebhookConfig(
+            url=url,
+            events=config_data.get("events", []),
+            format=config_data.get("format", "json"),
+            secret=config_data.get("secret", ""),
+        )
+        payload = self._format_payload(hook, "test", {"text": "Test from danmu admin"})
+        status, error, _ = self._attempt_delivery(
+            hook, payload, self._delivery_headers(hook, payload)
+        )
+        return {
+            "ok": error is None,
+            "status": status,
+            "error": None if error is None else str(error),
+        }
+
     # ── Send (runs in worker thread) ─────────────────────────────────────
 
     def _send_webhook(

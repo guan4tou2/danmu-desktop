@@ -41,6 +41,7 @@ class RuleStorageMixin:
         """重新從檔案讀規則。"""
         with self._lock:
             self._regex_cache.clear()
+            self._timeouts.clear()
             self._load()
 
     def restore_file(self, data: bytes) -> int:
@@ -90,6 +91,7 @@ class RuleStorageMixin:
             old_rules, old_cache = self._rules, dict(self._regex_cache)
             self._write_bytes(data)
             self._regex_cache.clear()
+            self._timeouts.clear()
             try:
                 # 還原是把規則照備份帶回來，本場次規則也一樣：它們屬於哪一場記在規則
                 # 上，備份若連場次狀態一起帶回來，重啟後仍是那一場的規則。這裡不篩——

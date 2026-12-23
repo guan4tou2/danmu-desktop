@@ -285,11 +285,79 @@ def test_pressure_skips_expiries_without_charging_phantom_slots(monkeypatch):
     assert queue("busy")["status"] == "sent"
     assert queue("short")["status"] == "queued"
     assert delivery_tracking.snapshot("short")["status"] == "queued"
-    assert onscreen_limiter.pressure() == dict(count=1, seconds=0, expiring=1, cap=1, active=1)
+    assert onscreen_limiter.pressure() == dict(
+        count=1, seconds=0, expiring=1, cap=1, active=1, lost=0, mode="queue"
+    )
     monkeypatch.setattr(stage, "max_age", 60)
     queue("later")
-    assert onscreen_limiter.pressure() == dict(count=2, seconds=20, expiring=1, cap=1, active=1)
+    assert onscreen_limiter.pressure() == dict(
+        count=2, seconds=20, expiring=1, cap=1, active=1, lost=0, mode="queue"
+    )
     clock[0] += 5
     onscreen_limiter._sweep_expired()
     assert delivery_tracking.snapshot("short")["status"] == "expired"
-    assert onscreen_limiter.pressure() == dict(count=1, seconds=15, expiring=0, cap=1, active=1)
+    assert onscreen_limiter.pressure() == dict(
+        count=1, seconds=15, expiring=0, cap=1, active=1, lost=1, mode="queue"
+    )  # 過期的那則算沒上螢幕
+
+
+# ── 沒上螢幕的則數（2026-12-23：直播頁顯示給主持人看）──
+
+
+def test_pressure_counts_messages_that_missed_the_screen(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(onscreen_limiter, "_now", lambda: clock[0])
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="drop")
+    send = MagicMock(return_value=True)
+    assert onscreen_limiter.try_send({"text": "a", "speed": 1}, send)["status"] == "sent"
+    for i in range(3):
+        assert onscreen_limiter.try_send({"text": f"x{i}", "speed": 1}, send)["status"] == "dropped"
+    p = onscreen_limiter.pressure()
+    assert p["lost"] == 3
+    assert p["mode"] == "drop"
+    clock[0] += onscreen_limiter.LOST_WINDOW_SECONDS + 1  # 一分鐘前的不算
+    assert onscreen_limiter.pressure()["lost"] == 0
+
+
+def test_a_full_queue_counts_as_missed(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(onscreen_limiter, "_now", lambda: clock[0])
+    monkeypatch.setattr(onscreen_limiter, "_ensure_sweep_running", lambda: None)
+    monkeypatch.setattr(onscreen_limiter, "QUEUE_MAX_SIZE", 2)
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="queue")
+    send = MagicMock(return_value=True)
+    statuses = [
+        onscreen_limiter.try_send({"text": f"m{i}", "speed": 1}, send)["status"] for i in range(4)
+    ]
+    assert statuses == ["sent", "queued", "queued", "rejected"]
+    assert onscreen_limiter.pressure()["lost"] == 1
+
+
+def test_queued_messages_that_expire_count_as_missed(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(onscreen_limiter, "_now", lambda: clock[0])
+    monkeypatch.setattr(onscreen_limiter, "_ensure_sweep_running", lambda: None)
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="queue")
+    send = MagicMock(return_value=True)
+    onscreen_limiter.try_send({"text": "a", "speed": 0.5}, send)
+    onscreen_limiter.try_send({"text": "b", "speed": 0.5}, send)
+    clock[0] += onscreen_limiter.QUEUE_TTL_SECONDS + 1
+    onscreen_limiter._sweep_expired()
+    assert onscreen_limiter.pressure()["lost"] == 1
+
+
+def test_new_installs_queue_instead_of_dropping():
+    assert onscreen_config.get_state()["overflow_mode"] == "queue"
+
+
+def test_has_lost_flips_with_the_window(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(onscreen_limiter, "_now", lambda: clock[0])
+    onscreen_config.set_state(max_onscreen_danmu=1, overflow_mode="drop")
+    send = MagicMock(return_value=True)
+    onscreen_limiter.try_send({"text": "a", "speed": 1}, send)
+    assert onscreen_limiter.has_lost() is False
+    onscreen_limiter.try_send({"text": "b", "speed": 1}, send)
+    assert onscreen_limiter.has_lost() is True
+    clock[0] += onscreen_limiter.LOST_WINDOW_SECONDS + 1
+    assert onscreen_limiter.has_lost() is False

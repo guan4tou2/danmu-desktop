@@ -76,7 +76,11 @@
   // 不論當下看不看得見都照著更新，切回 #/live 時不必等輪詢。
   function publish() {
     document.dispatchEvent(new CustomEvent("admin-overlay-state", {
-      detail: { session:_sessionState, live: _serverState.mode == null ? null : _serverState.mode === "live", count: _overlayCount },
+      detail: {
+        session:_sessionState, live: _serverState.mode == null ? null : _serverState.mode === "live", count: _overlayCount,
+        // 最近一分鐘因畫面太滿沒上螢幕的則數；控制台的顯示層卡也要提醒主持人。
+        lost: _serverState.stage?.pending?.lost ?? null,
+      },
     }));
   }
 
@@ -217,6 +221,11 @@
             <button type="button" class="admin-ui-action is-primary admin-bc-v4__big" data-bc-big
                     disabled data-i18n="loading">${t("loading")}</button>
           </div>
+          <p class="admin-bc-v5__lost" data-bc-lost role="status" hidden>
+            <span data-bc-lost-text></span>
+            <a class="admin-bc-v5__session-link" href="#/moderation/ratelimit"
+               data-i18n="stageLostAdjust">${t("stageLostAdjust")}</a>
+          </p>
           ${window.AdminStage?.template() || ""}
           <div class="admin-bc-v5__session-ctx" data-bc-session-ctx hidden>
             <div class="admin-bc-v5__session-row">

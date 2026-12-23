@@ -433,3 +433,51 @@ def test_webhook_admin_actions_are_written_to_audit_log(client):
     assert "register" in kinds
     assert "test" in kinds
     assert "unregister" in kinds
+
+
+# ── 註冊前先試送（F9，2026-12-23）──────────────────────────────────────────
+
+
+def test_try_sends_one_signed_payload_without_saving(client, monkeypatch):
+    from server.services import webhook as wh
+
+    sent = []
+    monkeypatch.setattr(
+        wh, "_post", lambda url, body, headers, timeout: sent.append((url, headers)) or 204
+    )
+    token = _login(client)
+    resp = client.post(
+        "/admin/webhooks/try",
+        json={"url": "https://hooks.example.test/in", "events": ["on_danmu"], "secret": "s3"},
+        headers={"X-CSRF-Token": token},
+    )
+    assert resp.get_json() == {"ok": True, "status": 204, "error": None}
+    assert len(sent) == 1
+    assert sent[0][0] == "https://hooks.example.test/in"
+    assert any("Signature" in k for k in sent[0][1])  # 與正式送出同一套簽章
+    assert client.get("/admin/webhooks/list").get_json()["webhooks"] == []  # 沒有存進清單
+
+
+def test_try_reports_why_it_was_not_delivered(client, monkeypatch):
+    from server.services import webhook as wh
+
+    monkeypatch.setattr(wh, "_post", lambda url, body, headers, timeout: 404)
+    token = _login(client)
+    resp = client.post(
+        "/admin/webhooks/try",
+        json={"url": "https://hooks.example.test/typo", "events": ["on_danmu"]},
+        headers={"X-CSRF-Token": token},
+    )
+    body = resp.get_json()
+    assert body["ok"] is False and body["status"] == 404
+    assert "404" in body["error"]
+
+
+def test_try_refuses_what_register_refuses(client):
+    token = _login(client)
+    for payload in (
+        {"url": "ftp://hooks.example.test/in", "events": ["on_danmu"]},
+        {"url": "http://169.254.169.254/latest", "events": ["on_danmu"]},
+    ):
+        resp = client.post("/admin/webhooks/try", json=payload, headers={"X-CSRF-Token": token})
+        assert resp.status_code == 400

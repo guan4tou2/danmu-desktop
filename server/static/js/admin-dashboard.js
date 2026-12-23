@@ -362,6 +362,11 @@
     const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     const status = card.querySelector("[data-cockpit-status]");
     if (status) setText(status, ctl.statusText(st.live, st.count));
+    const lost = card.querySelector("[data-cockpit-lost]");
+    if (lost) {
+      lost.hidden = !st.lost;
+      if (st.lost) setText(lost.querySelector("[data-cockpit-lost-text]"), ServerI18n.t("stageLost", { n: st.lost }));
+    }
     // data-i18n 一起換，切換語言時才不會跳回舊字。
     const toggle = card.querySelector('[data-cockpit-action="toggle"]');
     if (toggle) {
@@ -414,6 +419,7 @@
     _cockpitState = {
       live: known ? mode === "live" : _cockpitState?.live ?? null,
       count: known ? count : count ?? _cockpitState?.count ?? null,
+      lost: _cockpitState?.lost ?? 0,
     };
     renderCockpitOverlay();
   }
@@ -430,6 +436,7 @@
     _cockpitState = {
       live: d.live ?? null,
       count: d.count === undefined ? _cockpitState?.count ?? null : d.count,
+      lost: d.lost === undefined || d.lost === null ? _cockpitState?.lost ?? 0 : d.lost,
     };
     renderCockpitOverlay();
   });

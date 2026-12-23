@@ -209,6 +209,10 @@
                                             <span class="admin-cockpit-dot" data-cockpit-dot></span>
                                             <span data-cockpit-status>—</span>
                                         </div>
+                                        <p class="admin-bc-v5__lost" data-cockpit-lost role="status" hidden>
+                                            <span data-cockpit-lost-text></span>
+                                            <a class="admin-bc-v5__session-link" href="#/moderation/ratelimit" data-i18n="stageLostAdjust">調整同時顯示上限</a>
+                                        </p>
                                     </div>
                                     <!-- 與顯示層頁同名、同確認行為（admin-broadcast.js 的
                                          AdminOverlayControl）。清空不可復原，與主動作拉開距離。 -->

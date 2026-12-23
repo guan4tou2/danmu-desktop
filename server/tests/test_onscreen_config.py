@@ -19,7 +19,7 @@ def _isolate_state(tmp_path, monkeypatch):
 
 def test_defaults_when_file_missing():
     state = onscreen_config.get_state()
-    assert state == {"max_onscreen_danmu": 20, "overflow_mode": "drop"}
+    assert state == {"max_onscreen_danmu": 20, "overflow_mode": "queue"}
 
 
 def test_get_state_returns_copy():
@@ -74,7 +74,7 @@ def test_malformed_file_falls_back_to_defaults(tmp_path, monkeypatch):
     bad.write_text("not json{{")
     monkeypatch.setattr(onscreen_config, "_STATE_FILE", bad)
     onscreen_config._reset_for_tests()
-    assert onscreen_config.get_state() == {"max_onscreen_danmu": 20, "overflow_mode": "drop"}
+    assert onscreen_config.get_state() == {"max_onscreen_danmu": 20, "overflow_mode": "queue"}
 
 
 def test_concurrent_set_state_is_serialized():

@@ -37,6 +37,11 @@ _changed = threading.Condition()
 _sequence = itertools.count()
 _deadlines: list[tuple[float, int]] = []
 _queue: deque[tuple[float, dict, Callable]] = deque()
+# When a message missed the screen because the screen was full: dropped in
+# drop mode, refused by a full queue, or expired while waiting. The live page
+# shows how many in the last minute, so the host notices before viewers say so.
+LOST_WINDOW_SECONDS = 60
+_lost: deque[float] = deque()
 _sweep_thread: Optional[threading.Thread] = None
 
 
@@ -98,6 +103,7 @@ def _sweep_expired() -> None:
             item = _queue.popleft()
             if item[0] <= now:
                 broadcast.mark_pending_expired(item[1])
+                _note_lost(now)
             else:
                 _queue.append(item)
 
@@ -171,10 +177,12 @@ def try_send(data: dict, send_fn: Callable[[dict], bool]) -> dict:
         max_cap = _capacity(len(_queue), cfg)
         full = max_cap and len(_deadlines) >= max_cap
         if full and mode == "drop":
+            _note_lost(_now())
             return {"status": "dropped", "reason": "full"}
         # Preserve FIFO when the operator raises the cap during a drain.
         if full or (mode == "queue" and _queue):
             if len(_queue) >= QUEUE_MAX_SIZE:
+                _note_lost(_now())
                 return {"status": "rejected", "reason": "queue_full"}
             delivery_tracking.queue_status(data.get("message_id"), "queued")
             _queue.append(
@@ -208,6 +216,7 @@ def reset() -> None:
         shutdown()
         _deadlines.clear()
         _queue.clear()
+        _lost.clear()
 
 
 def clear_active():
@@ -265,7 +274,29 @@ def pressure():
             expiring=expiring,
             cap=cap,
             active=len(_deadlines),
+            lost=_lost_recently(now),
+            mode=cfg["overflow_mode"],
         )
+
+
+def _note_lost(now: float) -> None:
+    """Caller holds _changed."""
+    _lost.append(now)
+    while _lost and _lost[0] <= now - LOST_WINDOW_SECONDS:
+        _lost.popleft()
+
+
+def has_lost() -> bool:
+    """Whether any message missed the screen in the last minute (SSE change key)."""
+    with _changed:
+        return _lost_recently(_now()) > 0
+
+
+def _lost_recently(now: float) -> int:
+    """Caller holds _changed."""
+    while _lost and _lost[0] <= now - LOST_WINDOW_SECONDS:
+        _lost.popleft()
+    return len(_lost)
 
 
 def _capacity(waiting, cfg):

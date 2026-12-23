@@ -57,6 +57,9 @@ class FilterEngine(RuleStorageMixin):
         self._rules: list[FilterRule] = []
         self._regex_cache: dict[str, re.Pattern] = {}
         self._slow_logged: dict[str, float] = {}  # 規則 id → 上次記「比對逾時」的時刻
+        # 規則 id → (逾時次數, 最近一次的 Unix 時刻)。後台清單據此標出「這條規則
+        # 曾經比不完」；改了 pattern 或刪掉就清掉，重啟也歸零（只看這次開機）。
+        self._timeouts: dict[str, tuple[int, float]] = {}
         self._rate_tracker: dict[str, list[float]] = {}
         self._check_count = 0
         if path is None:
@@ -181,6 +184,7 @@ class FilterEngine(RuleStorageMixin):
             self._commit([updated if r.id == rule_id else r for r in self._rules])
             if rule.pattern != updated.pattern:
                 self._regex_cache.pop(rule.pattern, None)
+                self._timeouts.pop(rule_id, None)
             return True
 
     def remove_rule(self, rule_id: str) -> bool:
@@ -191,6 +195,7 @@ class FilterEngine(RuleStorageMixin):
                 return False
             self._commit([r for r in self._rules if r.id != rule_id])
             self._regex_cache.pop(removed.pattern, None)
+            self._timeouts.pop(rule_id, None)
             return True
 
     def get_rule(self, rule_id: str) -> Optional[dict[str, Any]]:
@@ -205,7 +210,13 @@ class FilterEngine(RuleStorageMixin):
         with self._lock:
             self._prune_expired()
             words = [r for r in self._rules if r.type == "word"]
-            return [r.to_dict() for r in self._sorted_rules() + words]
+            out = []
+            for rule in self._sorted_rules() + words:
+                item = rule.to_dict()
+                if rule.id in self._timeouts:
+                    item["timeouts"], item["last_timeout_at"] = self._timeouts[rule.id]
+                out.append(item)
+            return out
 
     def clear_session_rules(self, must_save: bool = True) -> int:
         """移除所有「到本場次結束」的規則，回傳移除幾條。
@@ -276,6 +287,46 @@ class FilterEngine(RuleStorageMixin):
             ) from exc
         result = _regex_result(rule, sample_text, count, new_text)
         return result or FilterResult(action="pass", text=sample_text)
+
+    # 預檢（F9）一次最多跑多久：比對真實訊息時每則各有時間上限，這裡合計再設一道。
+    PREVIEW_BUDGET_SEC = 0.5
+
+    def preview_rule(self, rule_data: dict[str, Any], texts: list[str]) -> dict[str, Any]:
+        """還沒存的規則套在 *texts*（最近的訊息）上，回傳會命中幾則（F9 預檢）。
+
+        先走跟新增一樣的驗證（不合法就丟 RuleValidationError），再逐則比對，
+        跟正式比對同一個 _evaluate 與時間上限。只看文字的規則才有意義：指紋與頻率
+        規則回 ``supported: False``。不寫命中紀錄、不留逾時紀錄。
+        """
+        data = {
+            k: v
+            for k, v in _client_fields(rule_data).items()
+            if k not in ("lifetime", "duration_sec")
+        }
+        rule = self._validate(data)
+        result: dict[str, Any] = {"checked": 0, "matched": 0, "samples": [], "timed_out": False}
+        if rule.type in ("fingerprint", "rate_limit"):
+            return {**result, "supported": False}
+        started = time.monotonic()
+        try:
+            for text in texts:
+                if time.monotonic() - started > self.PREVIEW_BUDGET_SEC:
+                    break
+                result["checked"] += 1
+                deadline = time.monotonic() + rule_regex.MATCH_BUDGET_SEC
+                hit = self._evaluate(rule, text, None, deadline=deadline)
+                if hit is not None and (hit.reason or "").startswith("Regex timed out"):
+                    result["timed_out"] = True
+                    break
+                if hit is not None and hit.action != "pass":
+                    result["matched"] += 1
+                    if len(result["samples"]) < 3:
+                        result["samples"].append(text[:80])
+        finally:
+            # 預檢規則的 id 是臨時的，不能留在「哪條規則逾時過」的紀錄裡。
+            self._timeouts.pop(rule.id, None)
+            self._slow_logged.pop(rule.id, None)
+        return {**result, "supported": True}
 
     # ── 封鎖字（/admin/blacklist/* 與 /admin/live/block 的薄轉接） ──
 
@@ -497,6 +548,8 @@ class FilterEngine(RuleStorageMixin):
         規則沒辦法完成替換，改成封鎖。放行規則當作沒命中，繼續往下比——比不完不能
         變成一張通行證。
         """
+        count, _ = self._timeouts.get(rule.id, (0, 0.0))
+        self._timeouts[rule.id] = (count + 1, time.time())
         now = time.monotonic()
         if now - self._slow_logged.get(rule.id, -_SLOW_LOG_EVERY_SEC) >= _SLOW_LOG_EVERY_SEC:
             self._slow_logged[rule.id] = now
