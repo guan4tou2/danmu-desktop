@@ -38,6 +38,10 @@ def session_current():
     state, count = session_service.get_state_and_count()
     if count is not None:
         state["message_count"] = count
+    if state.get("status") == "live":
+        viewers = session_service.retained_viewer_count(state.get("started_at"))
+        if viewers is not None:
+            state["viewer_count"] = viewers
     return _json_response(state)
 
 

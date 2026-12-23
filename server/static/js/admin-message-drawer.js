@@ -310,21 +310,15 @@
     return ServerI18n.t("msgDrawerDayAgo", { n: Math.floor(diffSec / 86400) });
   }
 
-  // ── ban（2026-10-29：API 呼叫改走共用 AdminModeration）──────────────
-  // 確認 UI 留在這裡——封禁時長對話框（4 顆時長 chip＋原因）是這個入口
-  // 專有的，共用層不該知道它。但**打哪支 API** 不該由入口決定：
-  // 有時限走 /admin/mod/bans/add、永久走 /admin/live/block 的分流在共用層。
+  // ── ban ──────────────────────────────────────────────────────────
+  // 確認框與「打哪支 API」都在共用層 AdminModeration：有時限走
+  // /admin/mod/bans/add、永久走 /admin/live/block。觀眾面板用同一套。
 
   async function _banFingerprint(reason, durationS, durationLabel) {
     const fp = _state.entry && _state.entry.data && _state.entry.data.fingerprint;
     if (!fp) return;
     const seconds = parseInt(durationS || 0, 10) || 0;
-    // 永久封禁沿用 /admin/live/block（黑名單，訊息會被遮罩）；有時限的走
-    // /admin/mod/bans/add，那裡才有 duration_s 與到期判定。兩者都會讓 /fire 擋下
-    // 後續訊息，差別在於前者不會自己失效。對話框已經確認過，skipConfirm。
-    const result = seconds > 0
-      ? await window.AdminModeration.banFingerprint(fp, seconds, reason)
-      : await window.AdminModeration.callBlock("fingerprint", fp, reason);
+    const result = await window.AdminModeration.applyFingerprintBan(fp, { seconds, reason });
     if (!result.ok) {
       window.showToast && window.showToast(ServerI18n.t("msgDrawerBanFailed", { msg: result.error || "" }), false);
       return;
@@ -335,82 +329,19 @@
     _close();
   }
 
-  // 2026-05-18 design v4-r2: BanConfirm migrated to the shared HudConfirm
-  // helper. Keeps the same 4-chip duration UI + reason input (built as a
-  // detached DOM node and passed as `body`). Backend still only supports
-  // permanent — the timed chips remain disabled.
+  // 確認框（期限＋原因）在共用層 AdminModeration.chooseFingerprintBan，
+  // 觀眾面板的「封鎖」用同一個（2026-12-23）。
   async function _openBanConfirm() {
     const d = (_state.entry && _state.entry.data) || {};
     const fp = d.fingerprint || "—";
     if (fp === "—") return;
-    const fpFull = fp.slice(0, 12);
-    const nick = d.nickname || ServerI18n.t("msgDrawerAnonymous");
-    let hue = 0;
-    for (let i = 0; i < fp.length; i++) hue = (hue * 31 + fp.charCodeAt(i)) & 0xffff;
-    hue = hue % 360;
-
-    const body = document.createElement("div");
-    body.innerHTML = `
-      <div class="admin-bancfm-target">
-        <span class="admin-bancfm-avatar" style="background: oklch(0.65 0.18 ${hue})">${escapeHtml((nick || "?").slice(0, 2).toUpperCase())}</span>
-        <div class="admin-bancfm-meta">
-          <div class="nick">@${escapeHtml(nick)}</div>
-          <div class="fp">fp:${escapeHtml(fpFull)}</div>
-          <div class="ip">IP · ${escapeHtml(d.ip || "—")} · ${escapeHtml(d.user_agent || d.ua || "—")}</div>
-        </div>
-      </div>
-      <div class="admin-bancfm-section">
-        <div class="admin-bancfm-sec-label">${ServerI18n.t("msgDrawerBanDurationLabel")}</div>
-        <div class="admin-bancfm-duration">
-          <span class="admin-bancfm-dchip" role="button" tabindex="0" data-ban-duration="3600">${ServerI18n.t("msgDrawerDurationHour1")}</span>
-          <span class="admin-bancfm-dchip" role="button" tabindex="0" data-ban-duration="86400">${ServerI18n.t("msgDrawerDurationHour24")}</span>
-          <span class="admin-bancfm-dchip" role="button" tabindex="0" data-ban-duration="604800">${ServerI18n.t("msgDrawerDurationDay7")}</span>
-          <span class="admin-bancfm-dchip is-active" role="button" tabindex="0" data-ban-duration="0">${ServerI18n.t("msgDrawerPermanent")}</span>
-        </div>
-      </div>
-      <div class="admin-bancfm-section">
-        <div class="admin-bancfm-sec-label">${ServerI18n.t("msgDrawerReasonLabel")}</div>
-        <input type="text" class="admin-bancfm-reason" data-ban-reason placeholder="${ServerI18n.t("msgDrawerReasonPlaceholder")}" maxlength="200" />
-      </div>
-      <div class="admin-bancfm-warn">${ServerI18n.t("msgDrawerBanWarn")}</div>`;
-
-    // 時長為單選：點一下就把 is-active 移到那顆。鍵盤也要能操作 —— chip 不是
-    // <button>，所以 Enter / Space 要自己接。
-    const _pickDuration = (el) => {
-      body.querySelectorAll(".admin-bancfm-dchip").forEach((c) => c.classList.remove("is-active"));
-      el.classList.add("is-active");
-    };
-    body.addEventListener("click", (e) => {
-      const chip = e.target.closest("[data-ban-duration]");
-      if (chip) _pickDuration(chip);
+    const choice = await window.AdminModeration.chooseFingerprintBan({
+      fp,
+      nick: d.nickname || ServerI18n.t("msgDrawerAnonymous"),
+      meta: "IP · " + (d.ip || "—") + " · " + (d.user_agent || d.ua || "—"),
     });
-    body.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const chip = e.target.closest("[data-ban-duration]");
-      if (!chip) return;
-      e.preventDefault();
-      _pickDuration(chip);
-    });
-
-    if (!window.HudConfirm) return;
-    const ok = await window.HudConfirm.open({
-      icon: "⊘",
-      title: ServerI18n.t("msgDrawerBanConfirmTitle"),
-      subtitle: ServerI18n.t("cfmSubBanConfirm"),
-      severity: "danger",
-      body,
-      confirmLabel: ServerI18n.t("msgDrawerConfirmBan"),
-      cancelLabel: ServerI18n.t("cancel"),
-      width: 480,
-    });
-    if (!ok) return;
-    const reason = (body.querySelector("[data-ban-reason]") || {}).value || "";
-    const active = body.querySelector(".admin-bancfm-dchip.is-active");
-    const durationS = active ? parseInt(active.dataset.banDuration || "0", 10) || 0 : 0;
-    // 標籤直接用 chip 上的文字，不另外從秒數推算 —— 推算過一次，7 天被算成
-    // 「1 天」（除數誤用 604800），跟 24 小時的提示變得一模一樣。
-    const durationLabel = active ? active.textContent.trim() : ServerI18n.t("msgDrawerPermanent");
-    return _banFingerprint(reason.trim(), durationS, durationLabel);
+    if (!choice) return;
+    return _banFingerprint(choice.reason, choice.seconds, choice.label);
   }
   // Stub kept for any straggler call sites that referenced the old close
   // function; HudConfirm now manages its own close lifecycle.

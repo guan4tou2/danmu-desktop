@@ -9,7 +9,7 @@
  *
  * 這層的契約：
  *   · 低階 `call*` — 只負責呼叫正確的 API、回傳 {ok, error}，不確認、不提示。
- *     給已經有自己的確認 UI 的呼叫端（抽屜的封禁時長對話框）。
+ *     給已經確認過的呼叫端（chooseFingerprintBan 的期限對話框）。
  *   · 高階 `block*` — 確認（HudConfirm）＋呼叫＋toast，一個操作一份文案。
  *     給「按下去就該走完」的入口（訊息流 hover／鍵盤／手機滑動）。
  *   · 所有成功提示走本層的 i18n 文案——後端 /admin/live/block 回傳的
@@ -173,7 +173,111 @@
     return result.ok;
   }
 
+  function _esc(s) {
+    var esc = window.AdminUtils && window.AdminUtils.escapeHtml;
+    if (esc) return esc(s);
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  /**
+   * 封鎖一位觀眾（指紋）前的確認框：選期限（1 小時／24 小時／7 天／永久）與原因。
+   * 訊息抽屜與觀眾面板共用——同一個動作只有一種長相（2026-12-23 owner 決定把
+   * 觀眾面板的「遮罩」與「封鎖」併成一顆）。只負責問，不呼叫 API。
+   * permanentOnly：只給「永久」一個選項。被踢出的觀眾已經有一筆永久封鎖，
+   * 有期限的封鎖會覆寫它（moderation_bans 一個指紋一筆），等於把踢出縮短。
+   * @param {{fp: string, nick?: string, meta?: string, permanentOnly?: boolean}} target
+   * @returns {Promise<null|{seconds: number, label: string, reason: string}>}
+   */
+  async function chooseFingerprintBan(target) {
+    target = target || {};
+    var fp = target.fp;
+    if (!fp || fp === "\u2014") return null;
+    if (!window.HudConfirm) {
+      if (window.showToast) window.showToast(t("blockFailed"), false);
+      return null;
+    }
+    var nick = target.nick || t("msgDrawerAnonymous");
+    var hue = 0;
+    for (var i = 0; i < fp.length; i++) hue = (hue * 31 + fp.charCodeAt(i)) & 0xffff;
+    hue = hue % 360;
+    var body = document.createElement("div");
+    body.innerHTML =
+      '<div class="admin-bancfm-target">' +
+        '<span class="admin-bancfm-avatar" style="background: oklch(0.65 0.18 ' + hue + ')">' + _esc(nick.slice(0, 2).toUpperCase()) + "</span>" +
+        '<div class="admin-bancfm-meta">' +
+          '<div class="nick">@' + _esc(nick) + "</div>" +
+          '<div class="fp">fp:' + _esc(fp.slice(0, 12)) + "</div>" +
+          (target.meta ? '<div class="ip">' + _esc(target.meta) + "</div>" : "") +
+        "</div>" +
+      "</div>" +
+      '<div class="admin-bancfm-section">' +
+        '<div class="admin-bancfm-sec-label">' + _esc(t("msgDrawerBanDurationLabel")) + "</div>" +
+        '<div class="admin-bancfm-duration" role="radiogroup" aria-label="' + _esc(t("msgDrawerBanDurationLabel")) + '">' +
+          [["3600", "msgDrawerDurationHour1"], ["86400", "msgDrawerDurationHour24"], ["604800", "msgDrawerDurationDay7"], ["0", "msgDrawerPermanent"]]
+            .filter(function (d) { return !target.permanentOnly || d[0] === "0"; })
+            .map(function (d) {
+              var on = d[0] === "0";
+              return '<span class="admin-bancfm-dchip' + (on ? " is-active" : "") + '" role="radio" aria-checked="' + on + '" tabindex="0" data-ban-duration="' + d[0] + '">' + _esc(t(d[1])) + "</span>";
+            }).join("") +
+        "</div>" +
+      "</div>" +
+      '<div class="admin-bancfm-section">' +
+        '<div class="admin-bancfm-sec-label">' + _esc(t("msgDrawerReasonLabel")) + "</div>" +
+        '<input type="text" class="admin-bancfm-reason" data-ban-reason placeholder="' + _esc(t("msgDrawerReasonPlaceholder")) + '" maxlength="200" />' +
+      "</div>" +
+      '<div class="admin-bancfm-warn">' + _esc(t("msgDrawerBanWarn")) + "</div>";
+    // 時長為單選。chip 不是 <button>，Enter／Space 要自己接。
+    function pick(el) {
+      body.querySelectorAll(".admin-bancfm-dchip").forEach(function (c) {
+        c.classList.remove("is-active");
+        c.setAttribute("aria-checked", "false");
+      });
+      el.classList.add("is-active");
+      el.setAttribute("aria-checked", "true");
+    }
+    body.addEventListener("click", function (e) {
+      var chip = e.target.closest("[data-ban-duration]");
+      if (chip) pick(chip);
+    });
+    body.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var chip = e.target.closest("[data-ban-duration]");
+      if (!chip) return;
+      e.preventDefault();
+      pick(chip);
+    });
+    var ok = await window.HudConfirm.open({
+      icon: "\u2298",
+      title: t("msgDrawerBanConfirmTitle"),
+      subtitle: t("cfmSubBanConfirm"),
+      severity: "danger",
+      body: body,
+      confirmLabel: t("msgDrawerConfirmBan"),
+      cancelLabel: t("cancel"),
+      width: 480,
+    });
+    if (!ok) return null;
+    var active = body.querySelector(".admin-bancfm-dchip.is-active");
+    return {
+      seconds: active ? parseInt(active.dataset.banDuration || "0", 10) || 0 : 0,
+      // 標籤直接用 chip 上的字：從秒數推算過一次，7 天被算成「1 天」。
+      label: active ? active.textContent.trim() : t("msgDrawerPermanent"),
+      reason: ((body.querySelector("[data-ban-reason]") || {}).value || "").trim(),
+    };
+  }
+
+  /** 有期限走 /admin/mod/bans/add，永久走 /admin/live/block。 */
+  function applyFingerprintBan(fp, choice) {
+    return choice.seconds > 0
+      ? banFingerprint(fp, choice.seconds, choice.reason)
+      : callBlock("fingerprint", fp, choice.reason);
+  }
+
   window.AdminModeration = {
+    chooseFingerprintBan: chooseFingerprintBan,
+    applyFingerprintBan: applyFingerprintBan,
     callBlock: callBlock,
     banFingerprint: banFingerprint,
     recall: recall,

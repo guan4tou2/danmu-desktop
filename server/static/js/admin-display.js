@@ -1588,17 +1588,13 @@
         1,
         (body.server_time || 0) - (body.server_started_at || 0)
       );
-      // Content limits — text max from validation.py is 100. Surface
-      // as "—" until exposed via a config endpoint to avoid drift.
-      set("[data-vc-msg-len]", 100);
-      set("[data-vc-nick-len]", "—");
-      set("[data-vc-dedup]", "—");
+      // 字數與暱稱上限是固定值（validation.py 的 text max=100；觀眾頁暱稱輸入框
+      // maxlength=12），直接寫在卡片上，由 test_admin_viewer_limits 鎖住。
       // Current session strip — live counter data, fine to compute
       const avgRate = (fire.hits || 0) / uptime;
       set("[data-vc-avg-rate]", avgRate.toFixed(2) + "/s");
       set("[data-vc-throttled]", fire.violations || 0);
       set("[data-vc-blocked]", totals.locked_sources || 0);
-      set("[data-vc-deduped]", 0);  // dedup counter not yet emitted
     } catch (_) {
       // network error — keep "—" placeholders, no toast spam
     } finally {
@@ -1702,41 +1698,30 @@
       // 審核 › 發送上限。
       // ── Content Limits card ────────────────────────────────────
       // 卡片自己的標題列拿掉了——摺疊區的標題已經是「內容限制」，再寫一次是重複。
+      // 2026-12-23：每一列都要是觀眾頁實際的行為。原本暱稱上限與重複偵測永遠顯示
+      // 「—」、敏感字寫死「遮罩」、重複偵測的說明（同指紋、靜默丟棄）與實作不符，
+      // 另有兩列「即將支援」。
       '<div class="admin-vc-limit-card">' +
-        _vcLimitRow(escapeHtml(t("displayMsgLenLabel")), "MAX LENGTH", '<span data-vc-msg-len>—</span>', escapeHtml(t("displayMsgLenUnit")), escapeHtml(t("displayMsgLenHint"))) +
-        _vcLimitRow(escapeHtml(t("displayNickLenLabel")), "NICK MAX", '<span data-vc-nick-len>—</span>', escapeHtml(t("displayNickLenUnit")), escapeHtml(t("displayNickLenHint"))) +
-        _vcLimitRow(escapeHtml(t("displayDedupLabel")), "DEDUP WINDOW", '<span data-vc-dedup>—</span>', "s", escapeHtml(t("displayDedupHint"))) +
-        _vcLimitRow(escapeHtml(t("displayProfanityLabel")), "PROFANITY ACTION", '<span data-vc-profanity>' + escapeHtml(t("displayProfanityDefaultValue")) + '</span>', "", escapeHtml(t("displayProfanityHint"))) +
-        '<div class="admin-vc-limit-card__deferred">' +
-          '<div class="admin-vc-limit-card__deferred-row">' +
-            '<span>' + escapeHtml(t("displayAttachmentLimitLabel")) + '</span>' +
-            '<span class="admin-vc-limit-card__deferred-tag">' + escapeHtml(t("displayComingSoonTag")) + '</span>' +
-          '</div>' +
-          '<div class="admin-vc-limit-card__deferred-row">' +
-            '<span>' + escapeHtml(t("displayLinkDetectionLabel")) + '</span>' +
-            '<span class="admin-vc-limit-card__deferred-tag">' + escapeHtml(t("displayComingSoonTag")) + '</span>' +
-          '</div>' +
-        '</div>' +
+        _vcLimitRow(escapeHtml(t("displayMsgLenLabel")), "", '<span data-vc-msg-len>100</span>', escapeHtml(t("displayMsgLenUnit")), escapeHtml(t("displayMsgLenHint"))) +
+        _vcLimitRow(escapeHtml(t("displayNickLenLabel")), "", '<span data-vc-nick-len>12</span>', escapeHtml(t("displayNickLenUnit")), escapeHtml(t("displayNickLenHint"))) +
+        _vcLimitRow(escapeHtml(t("displayDedupLabel")), "", escapeHtml(t("displayDedupValue")), "", escapeHtml(t("displayDedupHint"))) +
+        _vcLimitRow(escapeHtml(t("displayProfanityLabel")), "", escapeHtml(t("displayProfanityDefaultValue")), "", escapeHtml(t("displayProfanityHint"))) +
       '</div>' +
 
-      // ── Current session strip (span 2 columns) ────────────────
+      // ── 自伺服器啟動以來的發送統計 ─────────────────────────────
       '<div class="admin-vc-limit-status">' +
-        '<span class="admin-vc-limit-status__label">' + ServerI18n.t("lbCurrentSession") + '</span>' +
+        '<span class="admin-vc-limit-status__label">' + escapeHtml(t("displayStatSinceStart")) + '</span>' +
         '<div class="admin-vc-limit-status__metric">' +
-          '' +
+          '<span class="admin-vc-limit-status__metric-label">' + escapeHtml(t("displayStatAvgRate")) + '</span>' +
           '<span class="admin-vc-limit-status__metric-val" data-vc-avg-rate>—</span>' +
         '</div>' +
         '<div class="admin-vc-limit-status__metric">' +
-          '' +
+          '<span class="admin-vc-limit-status__metric-label">' + escapeHtml(t("displayStatThrottled")) + '</span>' +
           '<span class="admin-vc-limit-status__metric-val is-amber" data-vc-throttled>—</span>' +
         '</div>' +
         '<div class="admin-vc-limit-status__metric">' +
-          '' +
+          '<span class="admin-vc-limit-status__metric-label">' + escapeHtml(t("displayStatLockedNow")) + '</span>' +
           '<span class="admin-vc-limit-status__metric-val is-crimson" data-vc-blocked>—</span>' +
-        '</div>' +
-        '<div class="admin-vc-limit-status__metric">' +
-          '' +
-          '<span class="admin-vc-limit-status__metric-val is-mute" data-vc-deduped>—</span>' +
         '</div>' +
         '<span class="admin-vc-limit-status__spacer"></span>' +
         '<a href="#/history/audit" class="admin-vc-limit-status__detail">' + escapeHtml(t("displayAuditLogLink")) + '</a>' +

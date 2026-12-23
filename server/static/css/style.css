@@ -7253,22 +7253,6 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
   font-size: var(--text-caption); letter-spacing: 0.3px;
   color: var(--color-text-muted);
 }
-.admin-vc-limit-card__deferred {
-  padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--color-border, var(--hud-line));
-  display: flex; flex-direction: column; gap: var(--space-1);
-}
-.admin-vc-limit-card__deferred-row {
-  display: flex; align-items: center; gap: var(--space-2);
-  opacity: 0.45;
-  font-size: var(--text-caption); color: var(--color-text-muted);
-}
-.admin-vc-limit-card__deferred-tag {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 0.5px;
-  color: var(--color-ink-warning);
-}
 
 .admin-vc-limit-status {
   grid-column: span 2;
@@ -7287,6 +7271,10 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 }
 .admin-vc-limit-status__metric {
   display: flex; align-items: baseline; gap: var(--space-1);
+}
+.admin-vc-limit-status__metric-label {
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
 }
 .admin-vc-limit-status__metric-val {
   font-family: var(--font-mono);

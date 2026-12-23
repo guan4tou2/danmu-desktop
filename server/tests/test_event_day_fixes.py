@@ -33,34 +33,28 @@ def _function_body(source: str, name: str) -> str:
     return source[start : start + 1 + following.start()] if following else source[start:]
 
 
-def test_audience_mask_sends_an_action_the_server_accepts(client, overlay_connected):
-    """Audience › device detail › mask. The button posted action "mask", which
-    is not a rule action, so the server answered 400 every time."""
+def test_audience_block_sends_a_request_the_server_accepts(client, overlay_connected):
+    """Audience › device detail. The old "mask" button posted action "mask",
+    which is not a rule action, so the server answered 400 every time. It was
+    merged into the one block button (2026-12-23), which goes through the
+    shared AdminModeration layer; a permanent block posts /admin/live/block."""
     source = (JS / "admin-audience.js").read_text(encoding="utf-8")
-    sent = re.search(r'action:\s*"(\w+)"', _function_body(source, "_maskFingerprint")).group(1)
+    assert "_maskFingerprint" not in source
+    assert "AdminModeration.applyFingerprintBan" in _function_body(source, "_ban")
 
     token = _csrf(client)
-    payload = {
-        "type": "fingerprint",
-        "pattern": "fp-noisy",
-        "action": sent,
-        "priority": 0,
-        "enabled": True,
-    }
-    added = client.post("/admin/filters/add", json=payload, headers={"X-CSRF-Token": token})
+    added = client.post(
+        "/admin/live/block",
+        json={"type": "fingerprint", "value": "fp-noisy"},
+        headers={"X-CSRF-Token": token},
+    )
     assert added.status_code == 200, added.data
 
-    # …and the rule does what the button says: that device's messages stop.
+    # …and the block does what the button says: that device's messages stop.
     blocked = client.post("/fire", json={"text": "hello", "fingerprint": "fp-noisy"})
     other = client.post("/fire", json={"text": "hello", "fingerprint": "fp-quiet"})
     assert blocked.status_code == 400
     assert other.status_code == 200
-
-    # The value it used to send is still not accepted — the fix is on the page.
-    rejected = client.post(
-        "/admin/filters/add", json={**payload, "action": "mask"}, headers={"X-CSRF-Token": token}
-    )
-    assert rejected.status_code == 400
 
 
 def test_viewer_only_says_too_fast_when_it_was_throttled():
