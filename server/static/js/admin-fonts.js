@@ -160,7 +160,7 @@
     if (loggedIn) {
       if (status !== "default") {
         actionBtns.push(
-          `<button class="admin-font-default-btn hud-effect-chip" data-name="${escapeHtml(font.name)}">${ServerI18n.t("fontsSetDefaultBtn")}</button>`
+          `<button class="admin-font-default-btn admin-ui-action" data-name="${escapeHtml(font.name)}">${ServerI18n.t("fontsSetDefaultBtn")}</button>`
         );
       }
       // Toggle ON/OFF for non-default catalog/system fonts
@@ -168,7 +168,7 @@
         const isOn = status === "enabled" || status === "system";
         const toggleLabel = isOn ? ServerI18n.t("fontsToggleOff") : ServerI18n.t("fontsToggleOn");
         actionBtns.push(
-          `<button class="admin-font-toggle-btn hud-effect-chip" data-name="${escapeHtml(font.name)}" data-enabled="${isOn ? "true" : "false"}">${toggleLabel}</button>`
+          `<button class="admin-font-toggle-btn admin-ui-action" data-name="${escapeHtml(font.name)}" data-enabled="${isOn ? "true" : "false"}">${toggleLabel}</button>`
         );
       }
       if (font.type === "uploaded") {
@@ -176,7 +176,7 @@
         // Built-in / Google fonts already optimized; subsetting them would
         // confuse cache + delivery.
         actionBtns.push(
-          `<button class="admin-font-subset-btn hud-effect-chip" data-name="${escapeHtml(font.name)}" title="${escapeHtml(ServerI18n.t("fontsSubsetBtnTitle"))}">${ServerI18n.t("fontsSubsetBtn")}</button>`
+          `<button class="admin-font-subset-btn admin-ui-action" data-name="${escapeHtml(font.name)}" title="${escapeHtml(ServerI18n.t("fontsSubsetBtnTitle"))}">${ServerI18n.t("fontsSubsetBtn")}</button>`
         );
         actionBtns.push(
           `<button class="admin-font-delete-btn admin-ui-action is-danger" data-name="${escapeHtml(font.name)}">${escapeHtml(ServerI18n.t("deleteBtn"))}</button>`

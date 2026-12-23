@@ -25,7 +25,7 @@
         <input type="number" min="12" max="200" placeholder="Size"
           class="scheduler-msg-size admin-ui-input"
           value="${size || 48}" />
-        <button type="button" class="admin-ui-chip is-danger scheduler-remove-msg" title="Remove" aria-label="Remove message">${window.AdminUtils.closeIcon}</button>
+        <button type="button" class="admin-ui-action is-danger scheduler-remove-msg" title="${escapeAttr(ServerI18n.t("remove"))}" aria-label="${escapeAttr(ServerI18n.t("remove"))}">${window.AdminUtils.closeIcon}</button>
       </div>`;
   }
 
@@ -62,12 +62,13 @@
         <span class="admin-scheduler-job-val">${escapeHTML(sent)}</span>
         <span class="admin-scheduler-job-val">${escapeHTML(repeat)}</span>
         <div class="admin-scheduler-job-actions">
-          <button type="button" class="admin-ui-chip scheduler-job-toggle ${isPaused ? "is-active" : "is-warn"}"
+          <button type="button" class="admin-ui-action scheduler-job-toggle ${isPaused ? "is-primary" : "is-warn"}"
             data-job-id="${escapeAttr(job.id)}" data-action="${isPaused ? "resume" : "pause"}">
             ${escapeHTML(ServerI18n.t(isPaused ? "resumeJobBtn" : "pauseJobBtn"))}
           </button>
-          <button type="button" class="admin-ui-chip is-danger scheduler-job-cancel"
-            data-job-id="${escapeAttr(job.id)}">${window.AdminUtils.closeIcon}</button>
+          <button type="button" class="admin-ui-action is-danger scheduler-job-cancel"
+            data-job-id="${escapeAttr(job.id)}"
+            title="${escapeAttr(ServerI18n.t("cancelJobBtn"))}" aria-label="${escapeAttr(ServerI18n.t("cancelJobBtn"))}">${window.AdminUtils.closeIcon}</button>
         </div>
       </div>`;
   }
