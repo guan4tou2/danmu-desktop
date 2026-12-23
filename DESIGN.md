@@ -20,10 +20,12 @@ Danmu Fire 讓觀眾用手機把一句話送到活動大螢幕。設計優先順
 - 送達用語依證據決定。伺服器接受、轉送到顯示端、至少一端回報呈現是不同階段。「已送出」與呈現回報的驗收方式見[流程分析](docs/product/user-flows.md)。
 - 後台登入過期時就地重新登入、保留路由並更新 CSRF token。連線錯誤說明受影響的範圍，只對有回報的顯示端宣告狀態。
 - 清空畫面、封鎖或還原資料等操作明示作用對象與範圍。需要再確認的危險設定放在群組末端。
+- 局部操作載入時只鎖住該區塊，保留其餘畫面。空狀態說明這代表什麼、是否正常，以及下一步可做的事。
+- 欄位一律有可見標籤，placeholder 只當範例。後台表單驗證失敗時保留已輸入的內容。錯誤寫在出錯的欄位旁。
 
 ## 版型與元件
 
-後台採 HTML 與 CSS class 組合。每頁保留一個主要動作，頁首說明只提供完成任務需要的資訊。`.admin-ui-page-actions` 放在 `.admin-ui-page-head` 內。路由切換可能把動作移到頂欄，按鈕須在搬移後仍能接收事件。[後台外框](server/static/js/admin.js)
+後台採 HTML 與 CSS class 組合。每頁保留一個主要動作。每個按鈕群組也只放一個主要按鈕。頁首說明只提供完成任務需要的資訊。`.admin-ui-page-actions` 放在 `.admin-ui-page-head` 內。路由切換可能把動作移到頂欄，按鈕須在搬移後仍能接收事件。[後台外框](server/static/js/admin.js)
 
 | 元件 | 使用時機 |
 |---|---|
@@ -32,11 +34,18 @@ Danmu Fire 讓觀眾用手機把一句話送到活動大螢幕。設計優先順
 | `.admin-ui-danger-btn` | 危險操作，標籤點明動作與後果。 |
 | 行內提示、狀態列、對話框 | 與單次送出相關的結果留在輸入附近。持續斷線要有持續提示，需要使用者選擇時才中斷操作。 |
 
+元件依用途挑選，不依外觀挑選：
+
+- 單一開關按下即生效，不另配「儲存」鈕。多個欄位合成一筆設定時，才用明確的儲存鈕。
+- `.admin-ui-chip` 只用於篩選或標示，不當一般按鈕，也不當主要導覽。分頁只切換同一主題的內容。
+- 同類項目用列表列呈現，不把每一列各包成卡片，卡片也不再套卡片。
+
 ## 視覺與可及性
 
 - 共用值由 [shared/tokens.css](shared/tokens.css) 定義。正文採 `--font-ui` 系統字族，數字與技術資訊用 `--font-mono`，品牌字標用 `--font-brand`，展示字體保留給指定展示場景。字級使用 caption、footnote、subhead、body、title、large 等語意 token，讓窄視口覆寫生效。
 - 間距採 4px 格與 `--space-*`，圓角使用 `--radius-*`。語意文字選 `--color-ink-*`，訊號底色與邊框選對應表面色。後台面板使用 `--admin-*`。深淺主題都需檢查文字及鍵盤焦點對比。
 - 一般文字對比以 4.5:1 為設計目標，手機主要觸控目標以 44 × 44 CSS px 為目標。行動鍵盤、放大字級、長翻譯與鍵盤導覽都應能完成主要動作。
+- 只有圖示的按鈕要有可讀名稱。狀態不只靠顏色區分，要搭配文字或圖形。後台的文字容器用 `min-height`，不用固定的 `height`。
 - 對話框開啟時移入焦點，關閉後回到觸發控制項。狀態變動可由輔助技術讀取；保留可見焦點與 reduced-motion 模式。動效優先使用 transform、opacity，明列轉場屬性。
 - 網頁後台元件在 [style.css](server/static/css/style.css)，觀眾頁載入抽出的基礎樣式與 [viewer-v2.css](server/static/css/viewer-v2.css)，OBS 使用 [overlay.css](server/static/css/overlay.css)。Electron 控制與投影視窗分別使用 [styles.css](danmu-desktop/styles.css) 與 [child.css](danmu-desktop/child.css)。生成檔隨來源重建，指令見[架構文件](docs/ARCHITECTURE.md)。
 
