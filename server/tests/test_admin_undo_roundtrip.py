@@ -21,8 +21,18 @@ def _send(client, token, method, url, body):
 def test_style_settings_roundtrip(client):
     token = _login(client)
     before = client.get("/get_settings").get_json()
-    assert _send(client, token, "POST", "/admin/Set", {"key": "FontSize", "enabled": False}).status_code == 200
-    assert _send(client, token, "POST", "/admin/update", {"type": "Speed", "index": 3, "value": 2}).status_code == 200
+    assert (
+        _send(
+            client, token, "POST", "/admin/Set", {"key": "FontSize", "enabled": False}
+        ).status_code
+        == 200
+    )
+    assert (
+        _send(
+            client, token, "POST", "/admin/update", {"type": "Speed", "index": 3, "value": 2}
+        ).status_code
+        == 200
+    )
     assert client.get("/get_settings").get_json() != before
 
     assert _send(client, token, "POST", "/admin/settings/restore", before).status_code == 200
@@ -45,7 +55,10 @@ def test_display_layer_roundtrip(client):
     token = _login(client)
     before = client.get("/admin/display-layer").get_json()
     key = next(k for k, v in before.items() if isinstance(v, bool))
-    assert _send(client, token, "PATCH", "/admin/display-layer", {key: not before[key]}).status_code == 200
+    assert (
+        _send(client, token, "PATCH", "/admin/display-layer", {key: not before[key]}).status_code
+        == 200
+    )
     assert client.get("/admin/display-layer").get_json() != before
 
     assert _send(client, token, "PATCH", "/admin/display-layer", before).status_code == 200
