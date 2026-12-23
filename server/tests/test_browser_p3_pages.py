@@ -330,7 +330,10 @@ def test_session_detail_falls_back_to_archive_endpoint(admin_page):
 
     assert seen.get("derived") == 404
     assert seen.get("archive") == 200
-    assert session_id in (admin_page.locator("[data-sd-session-id]").text_content() or "")
+    # 頁首寫主持人取的場次名稱（2026-12-24 起），id 留在頁面標題。
+    header = admin_page.locator("[data-sd-session-id]").text_content() or ""
+    assert header == "browser-regression-archive-fallback"
+    assert session_id[-8:] in (admin_page.locator("[data-sd-title]").text_content() or "")
 
 
 def test_message_drawer_opens_from_live_feed(admin_page):

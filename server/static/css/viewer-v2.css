@@ -522,6 +522,17 @@ body.viewer-body-v2.is-dark{
   transform: translateY(-1px);
 }
 
+/* 倒數已過，伺服器不再收票（2026-12-24）。 */
+.viewer-poll-option[data-closed]{
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+.viewer-poll-option[data-closed]:hover{
+  border-color: var(--hud-line);
+  background: var(--color-bg-elevated);
+}
+
 .viewer-poll-option-row{
   display: flex;
   align-items: baseline;

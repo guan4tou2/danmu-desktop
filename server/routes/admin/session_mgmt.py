@@ -128,6 +128,10 @@ def session_archive():
     """Return archived (closed) sessions newest-first."""
     limit = max(1, min(request.args.get("limit", 50, type=int), 200))
     records = session_service.get_archive(limit=limit)
+    # 列表只要數量；完整的投票結果與提問在單一場次的端點。
+    for rec in records:
+        rec["poll_count"] = len(rec.pop("polls", None) or [])
+        rec["question_count"] = len(rec.pop("questions", None) or [])
     return _json_response({"sessions": records, "total": len(records)})
 
 

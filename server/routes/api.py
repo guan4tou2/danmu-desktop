@@ -648,6 +648,7 @@ def _sanitize_poll_for_viewer(status):
         "started_at": status.get("started_at"),
         "question_started_at": status.get("question_started_at"),
         "ended_at": status.get("ended_at"),
+        "voting_closed": bool(status.get("voting_closed")),
         "question_count": status.get("question_count"),
         "questions": [_question(q) for q in questions],
         # Legacy single-question compat fields the normalizer still reads.
@@ -701,6 +702,9 @@ def poll_vote():
     if key not in poll_service.get_option_keys():
         return _json_response({"error": "Unknown option", "accepted": False}, 400)
 
+    if poll_service.time_is_up():
+        return _json_response({"error": "Voting closed", "accepted": False, "closed": True}, 409)
+
     fingerprint = str(data.get("fingerprint") or "").strip()
     if fingerprint and moderation_bans.is_banned("fingerprint", fingerprint):
         return _json_response({"error": "Fingerprint blocked", "accepted": False}, 403)
@@ -710,6 +714,9 @@ def poll_vote():
     accepted = poll_service.vote(
         key, voter_id, ip=_extract_client_ip(), ip_cap=poll_voter.votes_per_ip_cap()
     )
+    # 上面檢查完到真的投下去之間剛好過了截止：照樣回「時間到」，不是「投過了」。
+    if not accepted and poll_service.time_is_up():
+        return _json_response({"error": "Voting closed", "accepted": False, "closed": True}, 409)
     # 重複投票回 200。key 只是本次請求的選項，前端只能在 accepted 時更新標記。
     return poll_voter.attach_cookie(
         _json_response({"accepted": bool(accepted), "key": key}, 200), new_token

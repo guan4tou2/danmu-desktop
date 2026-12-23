@@ -302,3 +302,26 @@ def test_poll_controls_cannot_act_on_replacement_poll(client, host):
         == 200
     )
     poll_service.reset()
+
+
+def test_a_full_question_board_counts_what_it_could_not_take(monkeypatch):
+    """提問板滿了又沒有已回答的可以讓位時，新提問收不進來。原本默默丟掉；
+    現在記下數量，後台會提醒主持人標記已回答來騰位置。"""
+    from server.services import stage
+
+    monkeypatch.setattr(stage, "QUESTIONS_MAX", 3)
+    monkeypatch.setattr(stage, "questions_enabled", True)
+    monkeypatch.setattr(stage, "questions_dropped", 0)
+    stage.questions.clear()
+    for i in range(5):
+        stage.record_question({"text": f"問題 {i}？", "message_id": f"m{i}"})
+    assert len(stage.questions) == 3
+    assert stage.status()["questions_dropped"] == 2
+
+    # 標記已回答之後，下一則就收得進來（最舊的已回答讓位）
+    first = next(iter(stage.questions))
+    stage.questions[first]["state"] = "answered"
+    stage.record_question({"text": "新的問題？", "message_id": "m9"})
+    assert any(q["text"] == "新的問題？" for q in stage.questions.values())
+    assert stage.status()["questions_dropped"] == 2
+    stage.questions.clear()

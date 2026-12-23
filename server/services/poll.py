@@ -46,6 +46,11 @@ def _make_question(
     }
 
 
+# 倒數結束後再寬限這麼久才拒收：觀眾頁的倒數從收到題目那一刻起算，比伺服器
+# 晚一個網路來回，最後一秒按下的票不該被當成逾時。
+DEADLINE_GRACE_SECONDS = 1.5
+
+
 class PollService:
     """Multi-question poll session manager.
 
@@ -61,9 +66,47 @@ class PollService:
         }
     """
 
+    # 一場活動裡最多留幾份投票結果給場次封存。
+    MAX_FINISHED = 50
+
     def __init__(self):
         self._lock = threading.Lock()
         self._poll: Optional[Dict[str, Any]] = None
+        # 被換掉或重設的投票結果，等場次結束時封存（2026-12-24）。原本結果只存在
+        # 後台分頁的記憶體裡，重新整理或結束場次就沒了。
+        self._finished: List[Dict[str, Any]] = []
+
+    def _shelve_locked(self) -> None:
+        """Keep the results of the poll about to be replaced, if it ever ran."""
+        poll = self._poll
+        if not poll or not poll.get("started_at"):
+            return
+        self._finished.append(
+            {
+                "poll_id": poll["poll_id"],
+                "title": poll.get("title"),
+                "started_at": poll.get("started_at"),
+                "ended_at": poll.get("ended_at") or time.time(),
+                "questions": [
+                    {
+                        "text": q["text"],
+                        "total_votes": sum(o["count"] for o in q["options"]),
+                        "options": [
+                            {"key": o["key"], "text": o["text"], "count": o["count"]}
+                            for o in q["options"]
+                        ],
+                    }
+                    for q in poll["questions"]
+                ],
+            }
+        )
+        del self._finished[: -self.MAX_FINISHED]
+
+    def take_finished(self) -> List[Dict[str, Any]]:
+        """Results of every poll that ran since the last call, oldest first."""
+        with self._lock:
+            done, self._finished = self._finished, []
+            return done
 
     # ─── Convenience accessors ──────────────────────────────────────────────
 
@@ -100,6 +143,7 @@ class PollService:
         with self._lock:
             if self._poll and self._poll["active"]:
                 raise ValueError("A poll is already active")
+            self._shelve_locked()
             self._poll = self._build_session_locked([{"text": question, "options": list(options)}])
             self._poll["current_index"] = 0
             self._poll["active"] = True
@@ -140,6 +184,7 @@ class PollService:
         with self._lock:
             if self._poll and self._poll["active"]:
                 raise ValueError("A poll is already active")
+            self._shelve_locked()
             self._poll = self._build_session_locked(questions)
             # Stamp session-level metadata after build (build_session_locked
             # only fills per-question fields).
@@ -236,6 +281,7 @@ class PollService:
 
     def reset(self):
         with self._lock:
+            self._shelve_locked()
             self._poll = None
             self._broadcast_clear_locked()
 
@@ -256,6 +302,8 @@ class PollService:
         with self._lock:
             current = self._current_question_locked()
             if not self._poll or not self._poll["active"] or current is None:
+                return False
+            if self._time_is_up_locked():
                 return False
             voters = self._poll["voters_per_question"].setdefault(current["id"], set())
             per_ip = self._poll.setdefault("votes_per_ip", {}).setdefault(current["id"], {})
@@ -281,6 +329,34 @@ class PollService:
                     self._broadcast_locked()
                     return True
             return False
+
+    def _deadline_locked(self) -> Optional[float]:
+        """When the current question stops taking votes; None if it has no limit."""
+        current = self._current_question_locked()
+        started = self._poll.get("question_started_at") if self._poll else None
+        if current is None or not started:
+            return None
+        # 只認題目自己的倒數。後台與觀眾頁都只照這個欄位顯示倒數；沒設的題目
+        # 兩邊都寫「不限時」，伺服器也就不能替它截止。
+        limit = current.get("time_limit_seconds")
+        if not limit or limit <= 0:
+            return None
+        return started + float(limit)
+
+    def _time_is_up_locked(self, now: Optional[float] = None) -> bool:
+        deadline = self._deadline_locked()
+        if deadline is None:
+            return False
+        return (now if now is not None else time.time()) > deadline + DEADLINE_GRACE_SECONDS
+
+    def time_is_up(self) -> bool:
+        """True when the current question has a time limit and it has passed.
+
+        倒數原本只在後台分頁裡跑：主持人切走分頁或關掉後台，題目就一直收票，
+        觀眾頁卻早就顯示時間到（2026-12-24）。現在由伺服器判定。
+        """
+        with self._lock:
+            return bool(self._poll) and self._poll["active"] and self._time_is_up_locked()
 
     def get_option_keys(self) -> List[str]:
         """Valid letter keys for the current question (used by /fire intercept)."""
@@ -328,6 +404,8 @@ class PollService:
             "started_at": self._poll["started_at"],
             "question_started_at": self._poll.get("question_started_at"),
             "ended_at": self._poll.get("ended_at"),
+            # 這一題的倒數已過（含寬限），伺服器不再收票。
+            "voting_closed": bool(self._poll["active"] and self._time_is_up_locked()),
             "questions": questions_view,
             "question_count": len(questions_view),
             # Design v4 brief P1 #1 (2026-05-18) — session-level metadata.

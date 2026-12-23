@@ -197,6 +197,18 @@ def _retained_message_count(started_at: Any) -> int:
         return 0
 
 
+def _archived_questions() -> List[Dict[str, Any]]:
+    """The Q&A board as kept in the session archive: what was asked, how many
+    asked it, the upvotes and whether it was answered. No viewer identity."""
+    try:
+        rows = stage.board()
+    except Exception as exc:
+        logger.warning("Could not archive the question board: %s", exc)
+        return []
+    keep = ("text", "state", "pinned", "copies", "votes", "source", "created")
+    return [{k: row.get(k) for k in keep} for row in rows]
+
+
 def retained_viewer_count(started_at: Any) -> Optional[int]:
     """Distinct viewers history still holds for a session started at
     ``started_at``; None when history is unavailable. History holds a day at
@@ -291,6 +303,14 @@ def open_session(name: str) -> Dict[str, Any]:
             raise ValueError("A session is already live. Close it first.")
         _message_count = 0
 
+        # 開場前跑過的投票不算這一場。
+        try:
+            from .poll import poll_service
+
+            poll_service.take_finished()
+        except Exception as exc:
+            logger.warning("Could not clear earlier poll results: %s", exc)
+
         now = time.time()
         # Deterministic ID from start timestamp
         sid = "sess_" + hashlib.md5(str(now).encode()).hexdigest()[:8]
@@ -367,9 +387,23 @@ def close_session(*, expected_id=None, viewer_end_behavior=None) -> Dict[str, An
             # 每個結束的場次都顯示 0 則、0 人。
             "msg_count": _known_count(),
         }
+        # 提問板在 finish_session() 裡會被清空，先留一份。
+        archived["questions"] = _archived_questions()
+        archived["questions_dropped"] = stage.questions_dropped
 
         # Do not publish idle or permit the next session until cleanup succeeds.
         stage.finish_session()
+        # finish_session() 重設投票，被重設的結果會進 take_finished()。
+        try:
+            from .poll import poll_service
+
+            # 開場前就開始、開場後才被換掉的投票，也不算這一場。
+            archived["polls"] = [
+                p for p in poll_service.take_finished() if (p.get("started_at") or 0) >= started
+            ]
+        except Exception as exc:
+            logger.warning("Could not archive poll results: %s", exc)
+            archived["polls"] = []
         # Reset to idle, preserving the viewer_end_behavior preference
         _state.update(
             {  # type: ignore[union-attr]
@@ -403,7 +437,16 @@ def close_session(*, expected_id=None, viewer_end_behavior=None) -> Dict[str, An
     try:
         from . import webhook as webhook_svc
 
-        webhook_svc.webhook_service.emit("on_session_end", dict(archived))
+        # 投票結果與觀眾寫的提問只留在本機封存，不送給外部 webhook；
+        # 原本這個事件只有場次的基本欄位，維持原樣。
+        webhook_svc.webhook_service.emit(
+            "on_session_end",
+            {
+                k: v
+                for k, v in archived.items()
+                if k not in ("polls", "questions", "questions_dropped")
+            },
+        )
     except Exception as exc:
         logger.warning("on_session_end webhook emit failed: %s", exc)
 

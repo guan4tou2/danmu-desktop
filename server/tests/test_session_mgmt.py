@@ -497,3 +497,96 @@ def test_archive_detail_no_id_after_close(client):
     res = client.get(f"/admin/session/archive/{sid}")
     assert res.status_code == 200
     assert json.loads(res.data)["session"]["ended_at"] is not None
+
+
+# ─── 場次封存帶投票結果與提問（2026-12-24）────────────────────────────────
+
+
+def test_closing_a_session_archives_its_polls_and_questions(client, monkeypatch):
+    """結束場次會把這一場跑過的每一份投票結果、提問板一起封存。
+
+    原本投票結果只在後台分頁的記憶體裡，提問板在結束時直接清空。"""
+    from server.services import stage
+    from server.services.poll import poll_service
+
+    monkeypatch.setattr("server.services.poll.ws_queue.enqueue_message", lambda _: None)
+    poll_service.reset()
+    # 開場前跑的投票不算這一場
+    poll_service.create("before?", ["x", "y"])
+    poll_service.vote("A", "early")
+    poll_service.end()
+
+    _open(client, "With polls")
+    poll_service.create_session([{"text": "Q1", "options": ["yes", "no"]}])
+    poll_service.start()
+    poll_service.vote("A", "v1")
+    poll_service.vote("A", "v2")
+    poll_service.vote("B", "v3")
+    poll_service.end()
+    poll_service.create_session([{"text": "Q2", "options": ["a", "b", "c"]}])
+    poll_service.start()
+    poll_service.vote("C", "v1")
+    # 建好但沒開始的投票不封存
+    stage.questions_enabled = True
+    stage.record_question({"text": "下一場幾點？", "message_id": "m1", "fingerprint": "fp-x"})
+    stage.record_question({"text": "下一場幾點？", "message_id": "m2"})
+
+    token = _login_csrf(client)
+    closed = client.post("/admin/session/close", headers={"X-CSRF-Token": token})
+    assert closed.status_code == 200
+    archived = json.loads(closed.data)["archived"]
+
+    assert [p["questions"][0]["text"] for p in archived["polls"]] == ["Q1", "Q2"]
+    q1 = archived["polls"][0]["questions"][0]
+    assert q1["total_votes"] == 3
+    assert [(o["key"], o["count"]) for o in q1["options"]] == [("A", 2), ("B", 1)]
+    assert archived["polls"][1]["questions"][0]["total_votes"] == 1
+
+    assert len(archived["questions"]) == 1
+    question = archived["questions"][0]
+    assert question["text"] == "下一場幾點？"
+    assert question["copies"] == 2
+    # 封存裡不留觀眾身分
+    assert "fingerprint" not in question and "origin" not in question
+
+    detail = json.loads(client.get(f"/admin/session/archive/{archived['id']}").data)
+    assert len(detail["session"]["polls"]) == 2
+    listed = json.loads(client.get("/admin/session/archive").data)["sessions"][0]
+    assert (listed["poll_count"], listed["question_count"]) == (2, 1)
+    assert "polls" not in listed and "questions" not in listed
+
+
+def test_a_poll_created_but_never_started_is_not_archived(client, monkeypatch):
+    from server.services.poll import poll_service
+
+    monkeypatch.setattr("server.services.poll.ws_queue.enqueue_message", lambda _: None)
+    poll_service.reset()
+    _open(client, "Unstarted")
+    poll_service.create_session([{"text": "draft", "options": ["a", "b"]}])
+    token = _login_csrf(client)
+    archived = json.loads(
+        client.post("/admin/session/close", headers={"X-CSRF-Token": token}).data
+    )["archived"]
+    assert archived["polls"] == []
+
+
+def test_session_end_webhook_does_not_carry_poll_results_or_questions(client, monkeypatch):
+    """投票結果與觀眾寫的提問只留在本機封存，不送給外部 webhook。"""
+    from server.services import stage
+    from server.services import webhook as webhook_svc
+    from server.services.poll import poll_service
+
+    sent = []
+    monkeypatch.setattr(
+        webhook_svc.webhook_service, "emit", lambda event, payload: sent.append((event, payload))
+    )
+    monkeypatch.setattr("server.services.poll.ws_queue.enqueue_message", lambda _: None)
+    _open(client, "Hooked")
+    poll_service.create("Q?", ["a", "b"])
+    stage.questions_enabled = True
+    stage.record_question({"text": "私下的問題？", "message_id": "m1"})
+    token = _login_csrf(client)
+    client.post("/admin/session/close", headers={"X-CSRF-Token": token})
+    payload = next(p for e, p in sent if e == "on_session_end")
+    assert payload["name"] == "Hooked"
+    assert "polls" not in payload and "questions" not in payload

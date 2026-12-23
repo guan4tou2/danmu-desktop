@@ -35,6 +35,7 @@
             <select data-sort aria-label="${t("stageSort")}"><option value="votes">${t("stageLikes")}</option><option value="recent">${t("stageLatest")}</option></select>
             <label><input type="checkbox" data-unanswered> ${t("stageUnanswered")}</label>
           </div>
+          <p class="stage-board-full" data-board-full role="status" hidden></p>
           <div class="stage-list"></div>
         </div>`)}
       ${section("Density", `<label><input type="checkbox" data-auto> ${t("stageAdaptive")}</label>
@@ -165,6 +166,14 @@
       el('[data-summary="Density"]').textContent = s.adaptive ? s.max_age + " s" : ServerI18n.t("notifStateDisabled");
       el('[data-stage="questions"]').checked = s.questions_enabled;
       el("[data-questions]").hidden = !s.questions_enabled;
+      const full = el("[data-board-full]");
+      if (full) {
+        const dropped = Number(s.questions_dropped) || 0;
+        // 只在現在還是滿的時候提醒：標記已回答騰出位置後就收起來。
+        const isFull = (s.questions || []).length >= (s.questions_max || 200);
+        full.hidden = !(s.questions_enabled && dropped > 0 && isFull);
+        if (!full.hidden) full.textContent = ServerI18n.t("stageBoardFull", { max: s.questions_max || 200, n: dropped });
+      }
       if (density !== String(s.adaptive)+s.max_age) {
         el("[data-auto]").checked = s.adaptive;
         el("[data-age]").value = s.max_age;

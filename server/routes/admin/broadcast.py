@@ -208,6 +208,7 @@ def broadcast_events():
                 stage.adaptive,
                 stage.spotlight,
                 len(stage.questions),
+                stage.questions_dropped,
                 session_service.get_state().get("id"),
                 get_ws_client_count(),
                 stage.sample_count(),
