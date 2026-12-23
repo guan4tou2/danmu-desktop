@@ -3060,5 +3060,14 @@
   "extLinkColor": "색상 지정",
   "extLinkCopy": "링크 복사",
   "extLinkCopied": "링크를 복사했습니다",
-  "extTokenCardDesc": "Slido, OBS, Discord 모두 이 토큰으로 메시지를 보냅니다. 다시 만들거나 취소하면 세 가지 모두 다시 설정해야 합니다."
+  "extTokenCardDesc": "Slido, OBS, Discord 모두 이 토큰으로 메시지를 보냅니다. 다시 만들거나 취소하면 세 가지 모두 다시 설정해야 합니다.",
+  "undoAreaStyle": "탄막 스타일",
+  "undoAreaViewerImages": "관객 이미지",
+  "undoAreaDisplayLayer": "표시 레이어",
+  "undoAreaTheme": "테마",
+  "undoChanged": "{area}을(를) 변경했습니다",
+  "undoAction": "되돌리기",
+  "undoDone": "{area}을(를) 되돌렸습니다",
+  "undoFailed": "{area}을(를) 되돌리지 못했습니다. 다시 시도하세요.",
+  "undoNothing": "되돌릴 변경이 없습니다"
 }

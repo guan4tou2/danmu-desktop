@@ -36,6 +36,7 @@
     "admin-display.js",
     "admin-shell.js",
     "admin.js",
+    "admin-undo.js",
     "admin-poll.js",
     "admin-history-v2.js",
     "admin-replay-bar.js",

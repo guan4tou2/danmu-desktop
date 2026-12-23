@@ -774,6 +774,10 @@
     loadIpRules();
     loadConfig();
     loadPace();
+    // 全域復原寫回樣式設定（含觀眾冷卻秒數）後重讀。
+    document.addEventListener("admin-undo-applied", ({ detail }) => {
+      if (detail && detail.area === "style" && document.body.contains(section)) loadPace();
+    });
     loadStats();
     loadTiles();
   }

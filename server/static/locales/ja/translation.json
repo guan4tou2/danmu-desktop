@@ -3060,5 +3060,14 @@
   "extLinkColor": "色を指定",
   "extLinkCopy": "リンクをコピー",
   "extLinkCopied": "リンクをコピーしました",
-  "extTokenCardDesc": "Slido・OBS・Discord はすべてこのトークンでメッセージを送ります。再生成や取り消しをしたら、3 つとも設定し直してください。"
+  "extTokenCardDesc": "Slido・OBS・Discord はすべてこのトークンでメッセージを送ります。再生成や取り消しをしたら、3 つとも設定し直してください。",
+  "undoAreaStyle": "弾幕スタイル",
+  "undoAreaViewerImages": "視聴者の画像",
+  "undoAreaDisplayLayer": "表示レイヤー",
+  "undoAreaTheme": "テーマ",
+  "undoChanged": "{area}を変更しました",
+  "undoAction": "元に戻す",
+  "undoDone": "{area}を元に戻しました",
+  "undoFailed": "{area}を元に戻せませんでした。もう一度試してください。",
+  "undoNothing": "元に戻せる変更はありません"
 }

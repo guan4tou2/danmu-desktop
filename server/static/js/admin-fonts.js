@@ -698,4 +698,16 @@
   document.addEventListener("admin-route-mount", ({ detail }) => {
     if (detail.route === "assets") init();
   });
+
+  // 全域復原寫回樣式設定（含預設字型）後，重讀預設字型再重畫清單。
+  document.addEventListener("admin-undo-applied", ({ detail }) => {
+    if (!detail || detail.area !== "style" || !document.getElementById("sec-fonts")) return;
+    fetch("/get_settings", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((s) => {
+        if (s && Array.isArray(s.FontFamily)) currentDefaultFont = s.FontFamily[3] || null;
+      })
+      .catch(() => {})
+      .finally(fetchAndRenderFonts);
+  });
 })();

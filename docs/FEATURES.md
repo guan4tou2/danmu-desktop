@@ -361,7 +361,7 @@ These do not exist and are out of scope. If a mockup implies one of these, flag 
 - ❌ Multi-language danmu translation
 - ❌ Push notifications to external devices
 - ❌ Role-based permissions — there is exactly one admin password
-- ❌ Version history / undo for settings or filter rules
+- ❌ Version history for settings or filter rules (a one-step-at-a-time undo for style, viewer images, display layer and active theme exists since 2026-12-24; see `admin-undo.js`)
 - ❌ Cloud sync between desktop installs
 
 If a designer wants one of these, it is a **new product scope** and needs explicit approval, not a stealth addition to a mockup.
