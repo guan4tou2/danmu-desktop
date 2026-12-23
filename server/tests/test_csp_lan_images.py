@@ -10,6 +10,8 @@ def test_server_csp_allows_http_images(client):
 
 
 def test_desktop_overlay_csp_allows_http_images():
-    html = (Path(__file__).resolve().parents[2] / "danmu-desktop" / "child.html").read_text(encoding="utf-8")
-    line = next(l for l in html.splitlines() if l.strip().startswith("img-src"))
+    html = (Path(__file__).resolve().parents[2] / "danmu-desktop" / "child.html").read_text(
+        encoding="utf-8"
+    )
+    line = next(row for row in html.splitlines() if row.strip().startswith("img-src"))
     assert " http:" in line

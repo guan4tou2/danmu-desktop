@@ -274,7 +274,9 @@ _LAN_SUFFIXES = (".local", ".home.arpa")
 # 明列 RFC 1918 三段，不用 ip.is_private：後者還涵蓋 0.0.0.0（會連回顯示電腦
 # 自己）、198.18/15、文件用網段等，而且範圍隨 Python 版本變動；觀眾頁的
 # _isLanHost 也只認這三段，兩邊要一致。
-_LAN_NETS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+_LAN_NETS = tuple(
+    ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
 
 
 def is_lan_host(host: str) -> bool:
