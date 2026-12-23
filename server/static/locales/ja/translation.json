@@ -2123,7 +2123,7 @@
   "historyV2PrivacyTitle": "⚠ プライバシー",
   "historyV2PrivacyBody": "ダウンロードしたファイルはご自身で管理してください。IP アドレスと端末識別子は初期設定で除外されます。保存中の記録のみ出力できます。",
   "dashKpiMsgTotal": "メッセージ",
-  "dashKpiPeakPerMin": "毎分ピーク",
+  "dashKpiPeakPerHour": "1時間の最多",
   "dashKpiUniqueFp": "参加者",
   "dashKpiSessionDuration": "経過",
   "dashKpiLoading": "読み込み中…",

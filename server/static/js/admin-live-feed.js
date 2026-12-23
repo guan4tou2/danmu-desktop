@@ -596,10 +596,28 @@
   // 同時最多一個請求在飛：慢網路下第二個 tick 會用同一個游標再要一次，
   // 兩份回應都帶同一批訊息，列表就會重複插入。
   let _pollInFlight = false;
+  // 推送通知（2026-12-23）：控制台開著時連一條 SSE，伺服器有新訊息才說一聲，
+  // 這裡再用游標去抓。連線正常時輪詢只剩 30 秒一次的保底；連不上（例如代理
+  // 不支援 SSE）就照舊每 1.5 秒輪詢。忙的時候通知可能一秒好幾次，飛行中的
+  // 請求結束後只補抓一次。
+  const _SSE_FALLBACK_MS = 30000;
+  let _events = null;
+  let _pollAgain = false;
+  let _lastPollAt = 0;
+
+  function _sseOpen() {
+    return !!(_events && window.EventSource && _events.readyState === window.EventSource.OPEN);
+  }
+
+  function _pollTick() {
+    if (_sseOpen() && Date.now() - _lastPollAt < _SSE_FALLBACK_MS) return;
+    _pollOnce();
+  }
 
   async function _pollOnce() {
-    if (_pollInFlight) return;
+    if (_pollInFlight) { _pollAgain = true; return; }
     _pollInFlight = true;
+    _lastPollAt = Date.now();
     try {
       const r = await fetch(
         "/admin/live-feed/recent?since=" + encodeURIComponent(_pollerSince),
@@ -626,6 +644,21 @@
       // network blip — next tick will retry from same cursor
     } finally {
       _pollInFlight = false;
+      if (_pollAgain) { _pollAgain = false; _pollOnce(); }
+    }
+  }
+
+  function _syncEvents() {
+    const want = _onScreen && !document.hidden && window.EventSource;
+    if (want && !_events) {
+      _events = new EventSource("/admin/live-feed/events");
+      _events.onmessage = (ev) => {
+        const head = Number(ev.data);
+        if (!Number.isFinite(head) || head > _pollerSince) _pollOnce();
+      };
+    } else if (!want && _events) {
+      _events.close();
+      _events = null;
     }
   }
 
@@ -678,6 +711,7 @@
     function stop() {
       clearInterval(_pollerTimer);
       clearInterval(_pendingTimer);
+      _syncEvents();
     }
     function syncPending() {
       clearInterval(_pendingTimer);
@@ -689,7 +723,8 @@
       stop();
       if (document.hidden) return;
       if (_onScreen || initial) _pollOnce();
-      _pollerTimer = setInterval(_pollOnce, _onScreen ? _POLL_INTERVAL_MS : _OFFSCREEN_POLL_INTERVAL_MS);
+      _syncEvents();
+      _pollerTimer = setInterval(_pollTick, _onScreen ? _POLL_INTERVAL_MS : _OFFSCREEN_POLL_INTERVAL_MS);
       syncPending();
     }
     function setOnScreen(visible) {

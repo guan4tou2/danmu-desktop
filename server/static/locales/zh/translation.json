@@ -2123,7 +2123,7 @@
   "historyV2PrivacyTitle": "⚠ 隱私",
   "historyV2PrivacyBody": "下載檔由你保管。預設排除 IP 與裝置指紋；需要這些資料時再勾選。僅可匯出仍保存的紀錄。",
   "dashKpiMsgTotal": "訊息",
-  "dashKpiPeakPerMin": "每分鐘高峰",
+  "dashKpiPeakPerHour": "單小時高峰",
   "dashKpiUniqueFp": "觀眾裝置",
   "dashKpiSessionDuration": "已進行",
   "dashKpiLoading": "載入中…",

@@ -227,7 +227,7 @@
                                         <div class="admin-cockpit-stat-value" data-kpi-value>—</div>
                                     </div>
                                     <div class="admin-cockpit-stat" data-kpi="peak">
-                                        <div class="admin-cockpit-stat-label">${ServerI18n.t("dashKpiPeakPerMin")}</div>
+                                        <div class="admin-cockpit-stat-label">${ServerI18n.t("dashKpiPeakPerHour")}</div>
                                         <div class="admin-cockpit-stat-value" data-kpi-value>—</div>
                                     </div>
                                     <div class="admin-cockpit-stat" data-kpi="unique-fp">

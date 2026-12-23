@@ -2123,7 +2123,7 @@
   "historyV2PrivacyTitle": "⚠ 개인정보",
   "historyV2PrivacyBody": "다운로드한 파일은 직접 관리하세요. IP와 기기 식별자는 기본적으로 제외됩니다. 보관 중인 기록만 내보낼 수 있습니다.",
   "dashKpiMsgTotal": "메시지",
-  "dashKpiPeakPerMin": "분당 최고",
+  "dashKpiPeakPerHour": "시간당 최고",
   "dashKpiUniqueFp": "참여자",
   "dashKpiSessionDuration": "경과",
   "dashKpiLoading": "불러오는 중…",

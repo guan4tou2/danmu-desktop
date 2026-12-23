@@ -84,6 +84,12 @@ def recent(since: int = 0, limit: int = 100) -> Dict[str, Any]:
     return {"entries": out, "next_since": next_since}
 
 
+def head_seq() -> int:
+    """Seq of the newest entry (0 when nothing was appended yet)."""
+    with _lock:
+        return _next_seq - 1
+
+
 def reset() -> None:
     """Test hook — drop the buffer + reset the sequence counter."""
     global _next_seq
