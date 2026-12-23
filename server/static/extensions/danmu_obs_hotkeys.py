@@ -12,6 +12,7 @@ message. The script needs only the Python standard library.
 """
 
 import json
+import queue
 import ssl
 import threading
 import urllib.error
@@ -91,11 +92,22 @@ except ImportError:  # pragma: no cover - exercised by OBS only
 
 _settings = {"server": "", "token": "", "cafile": "", "nickname": "", "presets": []}
 _hotkeys = {}
+# Worker threads must not call obs.script_log (it only knows which script is
+# logging inside an OBS callback); they queue lines and script_tick logs them.
+_log_lines = queue.Queue()
 
 
 def _log(message):
-    if obs is not None:
-        obs.script_log(obs.LOG_INFO, "[danmu] " + message)
+    _log_lines.put("[danmu] " + message)
+
+
+def script_tick(seconds):
+    while True:
+        try:
+            line = _log_lines.get_nowait()
+        except queue.Empty:
+            return
+        obs.script_log(obs.LOG_INFO, line)
 
 
 def _send_async(text, color):
@@ -103,7 +115,9 @@ def _send_async(text, color):
 
     def run():
         try:
-            req = build_request(snapshot["server"], snapshot["token"], text, color, snapshot["nickname"])
+            req = build_request(
+                snapshot["server"], snapshot["token"], text, color, snapshot["nickname"]
+            )
         except ValueError as exc:
             _log("not sent: %s" % exc)
             return
@@ -137,12 +151,23 @@ def script_properties():
     obs.obs_properties_add_text(props, "server", "Server address", obs.OBS_TEXT_DEFAULT)
     obs.obs_properties_add_text(props, "token", "Fire Token", obs.OBS_TEXT_PASSWORD)
     obs.obs_properties_add_path(
-        props, "cafile", "Server certificate (self-signed only)", obs.OBS_PATH_FILE, "*.pem *.crt", None
+        props,
+        "cafile",
+        "Server certificate (self-signed only)",
+        obs.OBS_PATH_FILE,
+        "*.pem *.crt",
+        None,
     )
-    obs.obs_properties_add_text(props, "nickname", "Name shown with the message", obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_text(
+        props, "nickname", "Name shown with the message", obs.OBS_TEXT_DEFAULT
+    )
     for i in range(PRESET_COUNT):
-        obs.obs_properties_add_text(props, "text%d" % i, "Preset %d text" % (i + 1), obs.OBS_TEXT_DEFAULT)
-        obs.obs_properties_add_text(props, "color%d" % i, "Preset %d color (hex)" % (i + 1), obs.OBS_TEXT_DEFAULT)
+        obs.obs_properties_add_text(
+            props, "text%d" % i, "Preset %d text" % (i + 1), obs.OBS_TEXT_DEFAULT
+        )
+        obs.obs_properties_add_text(
+            props, "color%d" % i, "Preset %d color (hex)" % (i + 1), obs.OBS_TEXT_DEFAULT
+        )
     obs.obs_properties_add_button(props, "test", "Send preset 1 now", _on_test)
     return props
 
@@ -163,14 +188,18 @@ def script_update(settings):
         token=get(settings, "token"),
         cafile=get(settings, "cafile"),
         nickname=get(settings, "nickname"),
-        presets=[(get(settings, "text%d" % i), get(settings, "color%d" % i)) for i in range(PRESET_COUNT)],
+        presets=[
+            (get(settings, "text%d" % i), get(settings, "color%d" % i)) for i in range(PRESET_COUNT)
+        ],
     )
 
 
 def script_load(settings):
     for i in range(PRESET_COUNT):
         name = "danmu_preset_%d" % i
-        hotkey = obs.obs_hotkey_register_frontend(name, "Danmu preset %d" % (i + 1), _make_callback(i))
+        hotkey = obs.obs_hotkey_register_frontend(
+            name, "Danmu preset %d" % (i + 1), _make_callback(i)
+        )
         _hotkeys[name] = hotkey
         saved = obs.obs_data_get_array(settings, name)
         obs.obs_hotkey_load(hotkey, saved)

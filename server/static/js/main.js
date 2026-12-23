@@ -2887,7 +2887,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (/^[0-9a-fA-F]{6}$/.test(color) && elements.colorInput) {
           elements.colorInput.value = "#" + color.toLowerCase();
-          elements.colorInput.dispatchEvent(new Event("input", { bubbles: true }));
+          // 再套一次後台的顏色規則：關掉顏色、或只准用色盤時，連結的顏色要被
+          // 換掉，預覽才會跟大螢幕一致（伺服器 danmu_style 也是這樣收斂）。
+          applyColorSettings(settings);
         }
       })();
 

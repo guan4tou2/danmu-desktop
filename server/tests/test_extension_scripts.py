@@ -8,6 +8,7 @@ discord.py 的部分：組出來的請求、狀態碼說明，以及那個請求
 import http.server
 import importlib.util
 import json
+import sys
 import threading
 from pathlib import Path
 
@@ -20,6 +21,8 @@ EXT_DIR = Path(__file__).resolve().parents[1] / "static" / "extensions"
 
 
 def _load(name):
+    # 不在 static/ 底下留 __pycache__（Flask 會把它當靜態檔提供）
+    sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location(name, EXT_DIR / (name + ".py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -56,7 +59,9 @@ def test_script_request_is_accepted_by_fire_as_that_integration(
     app, client, overlay_connected, mod, source, kwargs
 ):
     app.config["FIRE_ADMIN_TOKEN"] = "tok-123"
-    req = mod.build_request("https://danmu.example.com/", "tok-123", "  hello   from script ", **kwargs)
+    req = mod.build_request(
+        "https://danmu.example.com/", "tok-123", "  hello   from script ", **kwargs
+    )
     assert req.full_url == "https://danmu.example.com/fire"
 
     resp = _replay(client, req)
@@ -108,6 +113,11 @@ def test_discord_text_is_flattened_and_capped():
 )
 def test_discord_reaction_gate(emoji, can_manage, already, expected):
     assert discord_bridge.should_forward_reaction(emoji, "✅", can_manage, already) is expected
+
+
+def test_discord_retries_a_message_that_did_not_reach_the_screen():
+    src = (EXT_DIR / "danmu_discord_bridge.py").read_text(encoding="utf-8")
+    assert "sent_ids.discard(message.id)" in src
 
 
 def test_discord_defaults_to_reaction_mode():
