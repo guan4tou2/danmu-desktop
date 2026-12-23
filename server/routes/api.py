@@ -8,7 +8,7 @@ from werkzeug.exceptions import HTTPException
 from .. import state
 from ..services import danmu_style, fingerprint_tracker
 from ..services import history as history_service
-from ..services import messaging, moderation_bans, stage
+from ..services import messaging, moderation_bans, poll_voter, stage
 from ..services import themes as theme_svc
 from ..services import viewer_images
 from ..services.blacklist import contains_keyword, matched_keyword
@@ -244,6 +244,19 @@ def _record_history_if_enabled(
 # the admin lane (also rate-limited, but more generously). Do NOT add
 # @require_csrf or @rate_limit decorators — all checks run inline so the admin
 # token can bypass them before limits are charged.
+def _viewer_block_error(reason: str) -> str:
+    """What /fire tells the viewer when a filter rule blocks the message.
+
+    ``reason`` quotes the rule ("Regex match: '...'", or the viewer's own
+    fingerprint), which told the viewer exactly what to rephrase around. Only
+    a frequency rule's reason is passed on: it says to slow down and reveals
+    no pattern. The rule itself stays in the history record for the host.
+    """
+    if reason.startswith("Rate limit exceeded:"):
+        return reason
+    return "Content contains blocked keywords"
+
+
 @api_bp.route("/fire", methods=["POST"])
 def fire():
     """發送彈幕"""
@@ -383,7 +396,7 @@ def _dispatch(data, fingerprint, client_ip, nickname, text_content, integration,
                 blocked_by=filter_result.rule_id or filter_result.reason or "filter",
             )
             return _json_response(
-                {"error": filter_result.reason or "Content blocked by filter rule"},
+                {"error": _viewer_block_error(filter_result.reason)},
                 400,
             )
         if filter_result.action == "replace" and not is_poll_vote:
@@ -466,14 +479,21 @@ def _dispatch(data, fingerprint, client_ip, nickname, text_content, integration,
             text_content = data.get("text", text_content)
 
         poll_vote_meta = None
+        new_voter_token = None
 
         # Check if text is a poll vote (viewers only — see is_poll_vote above)
         if integration is None and poll_service.state == "active":
             text_upper = text_content.strip().upper()
             option_keys = poll_service.get_option_keys()
             if text_upper in option_keys:
-                voter_id = fingerprint or request.remote_addr or "unknown"
-                accepted = poll_service.vote(text_upper, voter_id)
+                # 去重認伺服器發的 cookie，不認觀眾端自報的指紋（審查 B4）。
+                voter_id, new_voter_token = poll_voter.voter_identity()
+                accepted = poll_service.vote(
+                    text_upper,
+                    voter_id,
+                    ip=client_ip,
+                    ip_cap=poll_voter.votes_per_ip_cap(),
+                )
                 question_text = ""
                 try:
                     question_text = poll_service.get_status().get("question", "")
@@ -529,7 +549,8 @@ def _dispatch(data, fingerprint, client_ip, nickname, text_content, integration,
                         "text": text_content,
                         "color": data.get("color", ""),
                         "nickname": data.get("nickname", ""),
-                        "ip": client_ip,
+                        # No viewer IP: this goes to an outside service, and
+                        # the host's own records already keep it.
                     },
                 )
             except Exception:
@@ -542,7 +563,7 @@ def _dispatch(data, fingerprint, client_ip, nickname, text_content, integration,
                 )
             if poll_vote_meta is not None:
                 response_payload["poll_vote"] = poll_vote_meta
-            return _json_response(response_payload, 200)
+            return poll_voter.attach_cookie(_json_response(response_payload, 200), new_voter_token)
         if status == "rejected":
             return _json_response(forward_result, 429)
         if status == "dropped" and forward_result.get("reason") == "full":
@@ -681,14 +702,18 @@ def poll_vote():
         return _json_response({"error": "Unknown option", "accepted": False}, 400)
 
     fingerprint = str(data.get("fingerprint") or "").strip()
-    voter_id = fingerprint or _extract_client_ip() or "unknown"
-
     if fingerprint and moderation_bans.is_banned("fingerprint", fingerprint):
         return _json_response({"error": "Fingerprint blocked", "accepted": False}, 403)
 
-    accepted = poll_service.vote(key, voter_id)
+    # 去重認伺服器發的 cookie：觀眾端自報的指紋換一個字串就是新的投票者（審查 B4）。
+    voter_id, new_token = poll_voter.voter_identity()
+    accepted = poll_service.vote(
+        key, voter_id, ip=_extract_client_ip(), ip_cap=poll_voter.votes_per_ip_cap()
+    )
     # 重複投票回 200。key 只是本次請求的選項，前端只能在 accepted 時更新標記。
-    return _json_response({"accepted": bool(accepted), "key": key}, 200)
+    return poll_voter.attach_cookie(
+        _json_response({"accepted": bool(accepted), "key": key}, 200), new_token
+    )
 
 
 @api_bp.route("/session/public-state", methods=["GET"])

@@ -9,6 +9,7 @@ import uuid
 from typing import Any, Optional
 
 from .. import rule_regex
+from ..text_normalize import fold_for_match
 from . import sessions
 from .models import (
     _MISSING,
@@ -116,9 +117,11 @@ class FilterEngine(RuleStorageMixin):
         with self._lock:
             self._prune_expired()
             words = [r.pattern for r in self._rules if r.type == "word" and r.enabled]
-        text_lower = text.lower()
+        # 全形、相容字形與零寬字元都先摺疊：「ｂａｄ」「b\u200dad」仍算命中。
+        text_key = fold_for_match(text)
         for word in words:
-            if word.lower() in text_lower:
+            word_key = fold_for_match(word)
+            if word_key and word_key in text_key:
                 return word
         return ""
 
@@ -540,7 +543,8 @@ class FilterEngine(RuleStorageMixin):
 
         if rule.type == "word":
             # 只有「測試」會走到這裡；實際比對是 match_word()（第 2 段）。
-            if rule.pattern.lower() in text.lower():
+            word_key = fold_for_match(rule.pattern)
+            if word_key and word_key in fold_for_match(text):
                 return FilterResult(
                     action="block",
                     text=text,

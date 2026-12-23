@@ -387,7 +387,9 @@ def test_fire_answers_promptly_when_a_stored_rule_would_have_hung(client, overla
     blocked = client.post("/fire", json={"text": SLOW_TEXT, "color": "ffffff"})
     assert time.monotonic() - started < PROMPT
     assert blocked.status_code == 400
-    assert "timed out" in blocked.get_json()["error"]
+    # 觀眾只拿到通用提示（2026-12-23）；逾時的規則仍由上面那條日誌與命中紀錄指出。
+    assert blocked.get_json()["error"] == "Content contains blocked keywords"
+    assert SLOW not in blocked.get_data(as_text=True)
 
     fine = client.post("/fire", json={"text": "大家好", "color": "ffffff"})
     assert fine.status_code == 200  # 伺服器還活著，一般訊息照常送出

@@ -131,6 +131,9 @@ class Config:
     # workload without losing the abuse cap.
     API_RATE_LIMIT = int(os.getenv("API_RATE_LIMIT", "120"))
     API_RATE_WINDOW = int(os.getenv("API_RATE_WINDOW", "60"))
+    # Accepted poll votes per IP per question. High on purpose: venue Wi-Fi
+    # puts many phones behind one address. Bounds cookie-clearing re-votes.
+    POLL_VOTES_PER_IP = int(os.getenv("POLL_VOTES_PER_IP", "300"))
     RATE_LIMIT_BACKEND = os.getenv("RATE_LIMIT_BACKEND", "memory")
     REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
