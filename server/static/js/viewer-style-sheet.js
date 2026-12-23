@@ -401,6 +401,8 @@
     paintSizeSeg();
     refreshSummary();
     renderNickEverywhere();
+    // 切換語言時「我送過的」的相對時間（剛剛／N 分鐘前）也要換語言。
+    renderSent();
   }
   boot();
   DESKTOP.addEventListener("change", syncSheetMode);

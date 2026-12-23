@@ -115,3 +115,11 @@ def test_html_lang_matches_served_language_on_first_paint(client, cookie, expect
     html = client.get("/").get_data(as_text=True)
     assert f'<html lang="{expected}">' in html
     assert f"i18n.{cookie}.js" in html
+
+
+def test_sent_list_redraws_on_language_change():
+    """「我送過的」的相對時間由 JS 寫入，切換語言時要跟著重畫（2026-12-24 正式站實測發現）。"""
+    sheet = _read("static/js/viewer-style-sheet.js")
+    boot = sheet[sheet.index("function boot()") :]
+    boot = boot[: boot.index("\n  }\n")]
+    assert "renderSent()" in boot
