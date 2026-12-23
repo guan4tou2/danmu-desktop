@@ -4,9 +4,6 @@
 
 ## Open
 
-- **三處藥丸元件被當成一般按鈕**（2026-12-23，與 `DESIGN.md`「元件依用途挑選」衝突）：
-  `admin-effects-mgmt.js` 的「播到現場」、編輯、刪除，`admin-scheduler.js` 的暫停、恢復、取消，
-  `admin-fonts.js` 的啟用與停用。改成按鈕前要在瀏覽器逐狀態截圖比對。
 > 2026-11-14 盤點：對照程式碼逐項查證後仍然開放的項目。`docs/plans/`、
 > `docs/design-v2-backlog.md`、`.design-sync/specs/README.md` 裡其餘未勾選項
 > 多數已實作，只是文件沒更新（見最後一節）。

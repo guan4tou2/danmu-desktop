@@ -716,9 +716,9 @@
         </div>
         <div class="hud-effect-card-actions">
           <span class="hud-effect-chip is-on" data-role="on">ON</span>
-          <button type="button" class="hud-effect-chip" data-role="fire">${ServerI18n.t("effectBroadcastNow")}</button>
-          <button type="button" class="hud-effect-chip" data-role="edit">${ServerI18n.t("lbEdit")}</button>
-          <button type="button" class="hud-effect-chip is-danger" data-role="delete" style="margin-left:auto">${ServerI18n.t("lbDelete")}</button>
+          <button type="button" class="admin-ui-action" data-role="fire">${ServerI18n.t("effectBroadcastNow")}</button>
+          <button type="button" class="admin-ui-action" data-role="edit">${ServerI18n.t("lbEdit")}</button>
+          <button type="button" class="admin-ui-action is-danger" data-role="delete" style="margin-left:auto">${ServerI18n.t("lbDelete")}</button>
         </div>
       `;
       container.appendChild(card);
