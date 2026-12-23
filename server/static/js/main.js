@@ -472,6 +472,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // 判斷的最後裁決仍在伺服器，這裡只是讓預覽不要秀一張送不出去的圖。
   // 政策來自 /session/public-state 的 viewer_images；第一輪輪詢前一律當文字。
   const _IMG_EXT = { png: [".png"], jpg: [".jpg", ".jpeg"], gif: [".gif"], webp: [".webp"] };
+  const _isLanHost = (host) => {
+    if (host === "home.arpa" || host.endsWith(".local") || host.endsWith(".home.arpa")) return true;
+    const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+    if (!m) return false;
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  };
   const parseSafeImageUrl = (raw) => {
     // 送出前會 trim，預覽也照 trim 後的字判斷。
     const url = String(raw || "").trim();
@@ -485,13 +492,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (authority.indexOf("@") !== -1) return null;
     try {
       const parsed = new URL(url);
-      if (parsed.protocol !== "https:") return null;
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
       const rawHost = authority.replace(/:\d*$/, "").replace(/\.$/, "").toLowerCase();
       const host = parsed.hostname.replace(/\.$/, "").toLowerCase();
       // IPv6、全形字、0x7f 這類會被瀏覽器改寫成別的主機的寫法，伺服器判為格式錯誤。
       if (host.startsWith("[") || host !== rawHost) return null;
       const hosts = Array.isArray(policy.hosts) ? policy.hosts : [];
-      if (hosts.length && !hosts.some((h) => host === h || host.endsWith("." + h))) return null;
+      const listed = hosts.some((h) => host === h || (!/^\d+(\.\d+){3}$/.test(h) && host.endsWith("." + h)));
+      if (hosts.length && !listed) return null;
+      // http 只收明確列出的區網圖床（伺服器 viewer_images._http_allowed）。
+      if (parsed.protocol === "http:" && !(hosts.length && listed && _isLanHost(host))) return null;
       const path = parsed.pathname.toLowerCase();
       const exts = (policy.extensions || []).flatMap((e) => _IMG_EXT[e] || []);
       if (!exts.some((suffix) => path.endsWith(suffix))) return null;

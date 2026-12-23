@@ -14,6 +14,7 @@
  *     confirmLabel: "確認刪除",
  *     cancelLabel: "取消",
  *     width: 480,
+ *     defaultFocus: "cancel",      // optional; default follows severity
  *   });   // → Promise<boolean>
  *
  * Resolves true if user clicks confirm, false on cancel / backdrop / Esc.
@@ -101,6 +102,9 @@
         confirmLabel = ServerI18n.t("hudConfirmLabel"),
         cancelLabel = ServerI18n.t("cancel"),
         width = 480,
+        // 會讓現有連線失效或刪資料、但外觀不必用 danger 紅色的動作，傳
+        // "cancel" 讓預設焦點落在取消（D23，2026-12-24）。
+        defaultFocus,
       } = opts || {};
 
       const root = document.createElement("div");
@@ -162,7 +166,9 @@
       // focusVisible: the dialog is usually opened by a mouse click, which
       // would otherwise leave the default button without the shared focus
       // ring (tokens.css :focus-visible) — the user must see where Enter goes.
-      const initial = severity === "danger" ? "cancel" : "confirm";
+      const initial = defaultFocus === "cancel" || defaultFocus === "confirm"
+        ? defaultFocus
+        : (severity === "danger" ? "cancel" : "confirm");
       requestAnimationFrame(() => {
         root.querySelector(`.admin-hud-modal__btn--${initial}`)?.focus({ focusVisible: true });
       });

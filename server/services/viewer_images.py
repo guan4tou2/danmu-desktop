@@ -270,6 +270,30 @@ def _is_image_candidate(text: str, flagged: bool) -> bool:
     return path.endswith(_LEGACY_IMAGE_SUFFIXES)
 
 
+_LAN_SUFFIXES = (".local", ".home.arpa")
+
+
+def is_lan_host(host: str) -> bool:
+    """區網裡的主機：私有 IPv4（10/8、172.16/12、192.168/16）、mDNS 的 `.local`、
+    RFC 8375 的 `.home.arpa`。不含 127.0.0.1——那是顯示電腦自己，不是圖床。"""
+    if host == "home.arpa" or host.endswith(_LAN_SUFFIXES):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.version == 4 and ip.is_private and not ip.is_loopback and not ip.is_link_local
+
+
+def _http_allowed(host: str, hosts: List[str]) -> bool:
+    """http 只放行區網圖床，而且這台主機要明確列在「允許的網站」裡。
+
+    2026-12-24 owner 決定放行區網 http（D22）。「允許的網站」留空（＝不限網站）時
+    仍只收 https：否則任何觀眾都能讓每台顯示電腦去連區網裡的任意位址。
+    """
+    return bool(hosts) and is_lan_host(host) and host_allowed(host, hosts)
+
+
 def evaluate_url(url: str, state: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
     """外部圖片網址能不能放行。回傳 (ok, reason)。
 
@@ -285,14 +309,17 @@ def evaluate_url(url: str, state: Optional[Dict[str, Any]] = None) -> Tuple[bool
         parts.port  # noqa: B018 — 非法埠號在這裡丟 ValueError
     except ValueError:
         return False, "malformed"
-    if parts.scheme != "https":
+    if parts.scheme not in ("https", "http"):
         return False, "scheme"
     if "@" in parts.netloc:
         return False, "credentials"
     host = canonical_host(parts.hostname)
     if host is None:
         return False, "malformed"
-    if not host_allowed(host, st.get("hosts") or []):
+    hosts = st.get("hosts") or []
+    if parts.scheme == "http" and not _http_allowed(host, hosts):
+        return False, "scheme"
+    if not host_allowed(host, hosts):
         return False, "host"
     path = parts.path.lower()
     suffixes = tuple(s for e in st.get("extensions") or [] for s in _EXT_SUFFIXES.get(e, ()))

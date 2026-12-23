@@ -4,7 +4,9 @@
     "enabled": true,
     "hosts": [
       "i.example.com",
-      "127.0.0.1"
+      "127.0.0.1",
+      "192.168.1.20",
+      "nas.local"
     ],
     "extensions": [
       "png"
@@ -70,6 +72,34 @@
     {
       "url": "https://evil.com/a.png",
       "image": false
+    },
+    {
+      "url": "http://192.168.1.20/a.png",
+      "image": true
+    },
+    {
+      "url": "http://192.168.1.20:8080/pics/a.png",
+      "image": true
+    },
+    {
+      "url": "http://192.168.1.21/a.png",
+      "image": false
+    },
+    {
+      "url": "http://nas.local/a.png",
+      "image": true
+    },
+    {
+      "url": "http://cam.nas.local/a.png",
+      "image": true
+    },
+    {
+      "url": "http://127.0.0.1/a.png",
+      "image": false
+    },
+    {
+      "url": "https://192.168.1.20/a.png",
+      "image": true
     }
   ]
 }

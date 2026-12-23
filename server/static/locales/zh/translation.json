@@ -2868,7 +2868,7 @@
   "viGroupLabel": "觀眾圖片",
   "viAllowExternal": "允許觀眾送外部圖片",
   "viHosts": "允許的網站",
-  "viHostsPlaceholder": "留空＝不限網站。一行一個，例如 cdn.example.com",
+  "viHostsPlaceholder": "留空＝不限網站（只收 https）。一行一個，例如 cdn.example.com。區網的圖床（例如 192.168.1.20 或 nas.local）填進來後也收 http。",
   "viExtensions": "允許的格式",
   "viErrInvalidHost": "網站格式不正確：{host}",
   "viErrTooManyHosts": "最多只能填 {max} 個網站",

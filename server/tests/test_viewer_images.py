@@ -631,3 +631,17 @@ def test_toggle_takes_effect_on_the_next_fire(client):
     assert fire() == 200
     assert _patch(client, {"enabled": False}).status_code == 200
     assert fire() == 400
+
+
+def test_lan_http_needs_the_host_listed_explicitly():
+    """D22（2026-12-24）：區網 http 圖床只在明確列入「允許的網站」時放行。"""
+    from server.services.viewer_images import evaluate_url
+
+    url = "http://192.168.1.20/a.png"
+    open_state = {"enabled": True, "hosts": [], "extensions": ["png"]}
+    assert evaluate_url(url, open_state) == (False, "scheme")
+    listed = {"enabled": True, "hosts": ["192.168.1.20"], "extensions": ["png"]}
+    assert evaluate_url(url, listed) == (True, "ok")
+    # 公開網站即使列進清單也只收 https
+    public = {"enabled": True, "hosts": ["example.com"], "extensions": ["png"]}
+    assert evaluate_url("http://example.com/a.png", public) == (False, "scheme")

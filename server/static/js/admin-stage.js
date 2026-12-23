@@ -78,7 +78,7 @@
         select.className = "admin-ui-select";
         select.setAttribute("aria-label",t("stageMergeInto"));
         rows.filter(q=>q.id!==id).forEach(q=>select.add(new Option(q.text,q.id)));
-        if (!await window.HudConfirm.open({title:t("stageMergeInto"),body:select,confirmLabel:t("stageMerge")})) return;
+        if (!await window.HudConfirm.open({title:t("stageMergeInto"),body:select,confirmLabel:t("stageMerge"),defaultFocus:"cancel"})) return;
         target = select.value;
       }
       return send({action:"question",id,operation,target,expected_version});

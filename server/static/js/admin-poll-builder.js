@@ -781,6 +781,7 @@
                 title: ServerI18n.t("pollBuilderRemoveQConfirmTitle"),
                 subtitle: ServerI18n.t("cfmSubRemoveQuestion"),
                 severity: "warn",
+                defaultFocus: "cancel",
                 body: ServerI18n.t("pollBuilderRemoveQConfirmBody"),
                 confirmLabel: ServerI18n.t("pollBuilderRemoveQConfirmTitle"),
               });
