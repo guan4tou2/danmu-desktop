@@ -34,9 +34,8 @@
   data-viewer-lang-mode="{{ options.get('ViewerLangMode', [True, 'auto'])[1] }}"
 >
   <!-- Skip to main content -->
-  <a href="#danmuText"
-    class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-sky-600 focus:text-white focus:px-4 focus:py-2 focus:rounded-lg">Skip
-    to main content</a>
+  <a href="#danmuText" data-i18n="skipToMain"
+    class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:bg-sky-600 focus:text-white focus:px-4 focus:py-2 focus:rounded-lg">跳到留言框</a>
 
   <div class="viewer-page-shell">
 
@@ -102,6 +101,15 @@
                     role="radio" aria-checked="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" title="淺色">☼</button>
             <button type="button" class="viewer-theme-chip-seg" data-theme-choice="dark"
                     role="radio" aria-checked="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" title="深色">☾</button>
+          </div>
+          <!-- 桌面的語言切換（手機在 ☰ 裡）。跟 ☰ 的四顆共用 data-lang-choice，
+               main.js 一起同步高亮；後台強制語言時整組隱藏。 -->
+          <div id="viewerLangChip" class="viewer-theme-chip viewer-lang-chip" role="radiogroup"
+               aria-label="語言" data-i18n-aria="language" data-viewer-lang-control>
+            <button type="button" class="viewer-theme-chip-seg" data-lang-choice="zh" role="radio" aria-checked="false" lang="zh-Hant" aria-label="中文">中</button>
+            <button type="button" class="viewer-theme-chip-seg" data-lang-choice="en" role="radio" aria-checked="false" lang="en" aria-label="English">EN</button>
+            <button type="button" class="viewer-theme-chip-seg" data-lang-choice="ja" role="radio" aria-checked="false" lang="ja" aria-label="日本語">日</button>
+            <button type="button" class="viewer-theme-chip-seg" data-lang-choice="ko" role="radio" aria-checked="false" lang="ko" aria-label="한국어">한</button>
           </div>
           <button
             type="button"
@@ -407,7 +415,7 @@
             {% if options.FontSize[0] %}
             <div id="fontSizeControl" class="viewer-sheet-group">
               <div class="viewer-sheet-group-label" data-i18n="viewerSizeLabel">大小</div>
-              <div class="viewer-seg" role="radiogroup" data-size-seg aria-label="大小">
+              <div class="viewer-seg" role="radiogroup" data-size-seg aria-label="大小" data-i18n-aria="viewerSizeLabel">
                 <button type="button" class="viewer-seg-item" data-size-step="small"
                         role="radio" aria-checked="false" data-i18n="viewerSizeSmall">小</button>
                 <button type="button" class="viewer-seg-item is-active" data-size-step="medium"
@@ -458,7 +466,7 @@
             {% if options.get('Layout', [True])[0] %}
             <div id="layoutControl" class="viewer-sheet-group">
               <div class="viewer-sheet-group-label" data-i18n="viewerPosition">位置</div>
-              <div class="viewer-seg" id="layoutButtons" role="radiogroup" aria-label="位置">
+              <div class="viewer-seg" id="layoutButtons" role="radiogroup" aria-label="位置" data-i18n-aria="viewerPosition">
                 <button type="button" data-layout="scroll" role="radio" aria-checked="true"
                         aria-pressed="true" class="layout-btn viewer-seg-item active is-active"
                         data-i18n="viewerPosScroll">飄過</button>
@@ -484,7 +492,6 @@
             </div>
 
             <!-- 暱稱列 → 開第二層（設計稿 10 · V3） -->
-            {% if options.get('Nickname', [True])[0] %}
             <button type="button" class="viewer-sheet-row" id="nicknameControl" data-open-nickname>
               <span data-i18n="nickname">暱稱</span>
               <span class="viewer-sheet-row-value">
@@ -492,7 +499,6 @@
                 <span class="viewer-sheet-row-caret" aria-hidden="true">›</span>
               </span>
             </button>
-            {% endif %}
 
             <!-- 更多：透明度、速度 -->
             <details class="viewer-sheet-more">

@@ -158,14 +158,10 @@ def _resolve_danmu_style(data):
     if layout_css:
         data["layoutCss"] = layout_css
 
-    # Nickname
-    nickname_setting = options.get("Nickname", [True, "", "", ""])
-    nickname_enabled = nickname_setting[0] is not False
+    # Nickname：沒有後台開關（D26 決定不做），有填就帶上。
     nickname = data.pop("nickname", None)
-    if nickname and nickname_enabled:
+    if nickname:
         data["nickname"] = nickname
-    else:
-        data.pop("nickname", None)
 
     # effects：解析 .dme 特效，產生可注入 overlay 的 CSS（若 Effects 設定關閉則略過）
     effects_setting = options.get("Effects", [True, "", "", ""])
