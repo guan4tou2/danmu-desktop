@@ -490,6 +490,8 @@ def test_poll_results_at_phone_width(browser_session, live_url):
         assert page.locator("#pollStatusDisplay").is_hidden()
 
         def vote(key):
+            # 每一票模擬不同的觀眾：去重認伺服器發的 cookie，所以先清掉上一位的。
+            page.context.clear_cookies(name="danmu_voter")
             response = page.request.post(
                 f"{live_url}/poll/vote", data={"key": key, "fingerprint": f"qa-{key}"}
             )

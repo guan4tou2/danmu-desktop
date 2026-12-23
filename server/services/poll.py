@@ -241,13 +241,26 @@ class PollService:
 
     # ─── Voting ─────────────────────────────────────────────────────────────
 
-    def vote(self, option_key: str, voter_id: str) -> bool:
-        """Record a vote on the current question. Returns True if accepted."""
+    def vote(
+        self,
+        option_key: str,
+        voter_id: str,
+        ip: Optional[str] = None,
+        ip_cap: Optional[int] = None,
+    ) -> bool:
+        """Record a vote on the current question. Returns True if accepted.
+
+        *ip* and *ip_cap* bound how many accepted votes one address can cast
+        on one question, so clearing the voter cookie cannot stuff a poll.
+        """
         with self._lock:
             current = self._current_question_locked()
             if not self._poll or not self._poll["active"] or current is None:
                 return False
             voters = self._poll["voters_per_question"].setdefault(current["id"], set())
+            per_ip = self._poll.setdefault("votes_per_ip", {}).setdefault(current["id"], {})
+            if ip and ip_cap is not None and per_ip.get(ip, 0) >= ip_cap:
+                return False
             if voter_id in voters:
                 # Track duplicate attempts so the deep-dive KPI can surface
                 # them per prototype admin-batch8.jsx:478 「重複指紋」 tile.
@@ -259,6 +272,8 @@ class PollService:
                 if opt["key"] == key_upper:
                     opt["count"] += 1
                     voters.add(voter_id)
+                    if ip:
+                        per_ip[ip] = per_ip.get(ip, 0) + 1
                     # 設計稿 08 · P1 的「投票時序 · 每 10 秒」折線圖需要知道
                     # 每一票是什麼時候進來的。只留時間，不留是誰投的——那條線
                     # 要回答的是「大家什麼時候在投」，不是「誰投了什麼」。

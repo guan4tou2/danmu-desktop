@@ -15,6 +15,7 @@ from marshmallow import (
 
 from ..config import Config
 from .effects import MAX_EFFECTS_PER_DANMU
+from .text_normalize import strip_invisible
 from .webhook import EVENT_CATALOG as _WEBHOOK_EVENT_CATALOG
 
 _WEBHOOK_EVENT_SLUGS = [e["slug"] for e in _WEBHOOK_EVENT_CATALOG]
@@ -70,6 +71,11 @@ class FireRequestSchema(Schema):
         # 在逐筆反序列化之前先擋長度：List 的 validate 要等每一筆都轉換完才會跑。
         if not isinstance(data, dict):
             return data
+        # 方向控制字元（RLO 等）會讓暱稱倒著讀、冒充主持人；零寬空格可拿來
+        # 拆開封鎖字。顯示的文字與暱稱先拿掉（ZWJ 保留給組合表情）。
+        for key in ("text", "nickname"):
+            if isinstance(data.get(key), str):
+                data = {**data, key: strip_invisible(data[key])}
         effects = data.get("effects")
         if isinstance(effects, list) and len(effects) > MAX_EFFECTS_PER_DANMU:
             raise ValidationError(

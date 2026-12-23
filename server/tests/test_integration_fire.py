@@ -536,3 +536,62 @@ def test_fire_enforces_viewer_palette_policy_in_overlay_payload(client, picker, 
     messages = ws_queue.dequeue_all()
     assert len(messages) == 1
     assert messages[0]["color"] == expected
+
+
+def test_poll_vote_dedupes_on_the_server_cookie_not_the_fingerprint(client, monkeypatch):
+    """安全審查 B4：換一個指紋字串不再等於換一個投票者。"""
+    from flask import current_app
+
+    monkeypatch.setitem(current_app.config, "FIRE_RATE_LIMIT", 100)
+    svc = _start_poll()
+    try:
+        first = client.post("/poll/vote", json={"key": "A", "fingerprint": "fp-1"})
+        assert first.get_json()["accepted"] is True
+        cookie = first.headers.get("Set-Cookie", "")
+        assert "danmu_voter=" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
+        again = client.post("/poll/vote", json={"key": "B", "fingerprint": "fp-2"})
+        assert again.get_json()["accepted"] is False
+        # A different browser (no cookie yet) is a different voter.
+        client.delete_cookie("danmu_voter")
+        third = client.post("/poll/vote", json={"key": "B"})
+        assert third.get_json().get("accepted") is True, (third.status_code, third.get_json())
+    finally:
+        svc.reset()
+
+
+def test_typed_vote_through_fire_uses_the_same_voter_cookie(client):
+    from server.services.ws_state import update_ws_client_count
+
+    svc = _start_poll()
+    update_ws_client_count(1)
+    try:
+        assert client.post("/poll/vote", json={"key": "A"}).get_json()["accepted"] is True
+        res = client.post("/fire", json={"text": "B", "fingerprint": "fp-other"})
+        assert res.get_json()["poll_vote"]["accepted"] is False
+    finally:
+        update_ws_client_count(0)
+        svc.reset()
+
+
+def test_poll_votes_per_ip_are_capped_per_question(client, monkeypatch):
+    from flask import current_app
+
+    monkeypatch.setitem(current_app.config, "POLL_VOTES_PER_IP", 2)
+    monkeypatch.setitem(current_app.config, "FIRE_RATE_LIMIT", 100)
+    svc = _start_poll()
+    try:
+        results = []
+        for _ in range(3):
+            client.delete_cookie("danmu_voter")  # cookie-clearing re-voter
+            res = client.post(
+                "/poll/vote", json={"key": "A"}, environ_base={"REMOTE_ADDR": "9.9.9.9"}
+            )
+            results.append(res.get_json()["accepted"])
+        assert results == [True, True, False]
+        client.delete_cookie("danmu_voter")
+        other = client.post(
+            "/poll/vote", json={"key": "A"}, environ_base={"REMOTE_ADDR": "9.9.9.8"}
+        )
+        assert other.get_json()["accepted"] is True
+    finally:
+        svc.reset()

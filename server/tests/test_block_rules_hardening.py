@@ -752,7 +752,10 @@ def test_difference_10_other_block_rules_now_match_first(client, overlay, other,
     # blocked_by 是 "kb1"、命中紀錄記在 kb1。現在封鎖字排在第 1 段之後，
     # priority 50 的那條先擋：訊息、blocked_by、命中紀錄都是那一條的。
     assert res.status_code == 400
-    assert res.get_json()["error"] == error
+    # 2026-12-23：觀眾只拿到通用提示，`error` 這段規則原文只留在後台（下面兩項）。
+    assert res.get_json()["error"] == "Content contains blocked keywords"
+    assert error not in res.get_data(as_text=True)
+    assert other["pattern"] not in res.get_data(as_text=True)
     blocked = [
         r["blockedBy"]
         for r in history.danmu_history.get_recent(hours=1, limit=10)
