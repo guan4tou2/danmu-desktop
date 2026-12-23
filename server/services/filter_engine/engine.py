@@ -111,6 +111,29 @@ class FilterEngine(RuleStorageMixin):
                     return result
         return FilterResult(action="pass", text=text)
 
+    def fingerprint_blocked(self, fingerprint: Optional[str]) -> bool:
+        return self.fingerprint_block_rule(fingerprint) is not None
+
+    def fingerprint_block_rule(self, fingerprint: Optional[str]) -> Optional[str]:
+        """擋下這個指紋的生效中指紋規則 id（後台「封鎖」選永久時建立的就是這種）。
+
+        投票與提問按讚不走內容過濾，但被封鎖的人也不該能投；這裡只看指紋規則，
+        不看內容規則，也不寫命中紀錄。比對方式跟 _evaluate 的指紋分支相同。
+        """
+        if not fingerprint:
+            return None
+        with self._lock:
+            now = time.time()
+            for r in self._rules:
+                if (
+                    r.enabled
+                    and r.type == "fingerprint"
+                    and r.pattern == fingerprint
+                    and not r.is_expired(now)
+                ):
+                    return r.id
+        return None
+
     def match_word(self, text: str) -> str:
         """第 2 段：第一個出現在 *text* 裡的封鎖字（不分大小寫），沒有就回 ""。
 

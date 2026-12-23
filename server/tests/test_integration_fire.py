@@ -595,3 +595,62 @@ def test_poll_votes_per_ip_are_capped_per_question(client, monkeypatch):
         assert other.get_json()["accepted"] is True
     finally:
         svc.reset()
+
+
+# ─── 永久封鎖也擋票（2026-12-24 拍板）────────────────────────────────────────
+# 後台「封鎖這位觀眾」選永久時建立的是指紋規則，不是 moderation_bans。
+# 原本只擋 /fire 的一般訊息，投票跳過內容過濾，被永久封鎖的人還能投。
+
+
+def _permanent_block(fp):
+    from server.services.filter_engine import filter_engine
+
+    return filter_engine.add_rule(
+        {"type": "fingerprint", "pattern": fp, "action": "block", "enabled": True}
+    )
+
+
+def test_permanent_block_stops_tap_votes(client):
+    from server.services.filter_engine import filter_engine
+
+    svc = _start_poll()
+    rule_id = _permanent_block("fp-perm-tap")
+    try:
+        resp = client.post("/poll/vote", json={"key": "A", "fingerprint": "fp-perm-tap"})
+        assert resp.status_code == 403
+        assert client.post("/poll/vote", json={"key": "A", "fingerprint": "fp-ok"}).json["accepted"]
+        assert svc.get_status()["questions"][0]["options"][0]["count"] == 1
+    finally:
+        filter_engine.remove_rule(rule_id)
+        svc.reset()
+
+
+def test_permanent_block_stops_typed_votes(client):
+    from server.services.filter_engine import filter_engine
+
+    svc = _start_poll()
+    rule_id = _permanent_block("fp-perm-typed")
+    try:
+        resp = client.post("/fire", json={"text": "A", "fingerprint": "fp-perm-typed"})
+        # 跟這個人的一般訊息被擋時同一個回應，不跳出「你被封鎖了」。
+        assert resp.status_code == 400
+        assert resp.get_json()["error"] == "Content contains blocked keywords"
+        assert svc.get_status()["questions"][0]["options"][0]["count"] == 0
+    finally:
+        filter_engine.remove_rule(rule_id)
+        svc.reset()
+
+
+def test_disabled_or_removed_permanent_block_lets_the_vote_through(client):
+    from server.services.filter_engine import filter_engine
+
+    svc = _start_poll()
+    rule_id = _permanent_block("fp-perm-off")
+    try:
+        filter_engine.update_rule(rule_id, {"enabled": False})
+        assert client.post("/poll/vote", json={"key": "A", "fingerprint": "fp-perm-off"}).json[
+            "accepted"
+        ]
+    finally:
+        filter_engine.remove_rule(rule_id)
+        svc.reset()
