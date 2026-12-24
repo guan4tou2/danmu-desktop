@@ -958,12 +958,6 @@ button:disabled,
   letter-spacing: 0.05em;
 }
 
-.admin-vt-preview-stage .hero .subtitle {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-footnote);
-  opacity: 0.75;
-}
-
 .admin-vt-preview-stage .hero .admin-vt-preview-status {
   margin-top: var(--space-2);
   display: inline-flex;

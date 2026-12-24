@@ -148,9 +148,6 @@
               <div class="admin-vt-preview-stage" data-vt-stage>
                 <div class="hero">
                   <div class="logo" data-vt-preview-logo>Danmu Fire</div>
-                  <!-- D-4 REUSED：這是 /fire 頁面的 live 標語逐字重現於預覽卡片，
-                       語意完全相同——直接複用既有 mainSubtitle key，不另開新 key。 -->
-                  <p class="subtitle">${ServerI18n.t("mainSubtitle")}</p>
                   <span class="admin-ui-chip admin-vt-preview-status"><span class="dot"></span>${ServerI18n.t("viewerThemePreviewConnected")}</span>
                 </div>
                 <div class="stream">

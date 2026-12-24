@@ -14,7 +14,6 @@
   "viewerRetrySeconds": "Try again in {n} seconds.",
   "viewerRetryLater": "Please try again later.",
   "mainTitle": "Danmu Fire",
-  "mainSubtitle": "Put your words on the big screen",
   "connecting": "Server · Connecting…",
   "connected": "Server · Connected",
   "disconnected": "Server · Disconnected",

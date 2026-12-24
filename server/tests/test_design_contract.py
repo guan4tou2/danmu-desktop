@@ -85,6 +85,18 @@ def test_viewer_speaks_big_screen_not_internal_names(zh):
         assert not re.search(r"Desktop|overlay|彈幕牆", zh[key], re.I), key
 
 
+def test_viewer_screen_chip_label_survives_translation_pass():
+    """大螢幕狀態 chip：綠點配「大螢幕未開」的回歸（2026-12-24）。
+
+    翻譯載入完會依 data-i18n 重寫畫面上的字。main.js 只改 textContent 時，
+    模板寫死的 data-i18n="overlayNone" 會把「顯示中」蓋回「未開」。
+    """
+    main_js = _read("server/static/js/main.js")
+    html = _read("server/templates/index.html")
+    assert 'elements.overlayLabel.setAttribute("data-i18n", key)' in main_js
+    assert "'overlayNone' if screen_off else 'overlayConnected'" in html
+
+
 def test_viewer_first_screen_is_two_steps():
     """設計稿 05：首屏只有預覽、一列「樣式」摘要、輸入框。
 

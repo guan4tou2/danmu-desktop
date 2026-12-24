@@ -2402,12 +2402,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const pausedKey = _displayState?.stopped ? "stageStopped"
         : _displayState?.rehearsal ? "stageRehearsal"
           : _displayState?.session_status === "live" ? "viewerDisplayPaused" : "viewerDisplayNotStarted";
-      elements.overlayLabel.textContent = paused ? ServerI18n.t(pausedKey)
-        : ServerI18n.t("overlayConnected").replace("{n}", count);
+      _setOverlayLabel(paused ? pausedKey : "overlayConnected");
     } else {
       dot.classList.add("connection-dot--disconnected");
-      elements.overlayLabel.textContent = ServerI18n.t("overlayNone");
+      _setOverlayLabel("overlayNone");
     }
+  }
+
+  // 標籤同時帶 data-i18n：翻譯載入完會依 data-i18n 重寫一次畫面上的字，
+  // 只改 textContent 的話會被蓋回模板上的「大螢幕未開」（綠點配未開）。
+  function _setOverlayLabel(key) {
+    elements.overlayLabel.setAttribute("data-i18n", key);
+    elements.overlayLabel.textContent = ServerI18n.t(key);
   }
 
   function pollOverlayStatus() {

@@ -1564,9 +1564,6 @@
               <div class="admin-vt-preview-stage" data-vt-stage>
                 <div class="hero">
                   <div class="logo" data-vt-preview-logo>Danmu Fire</div>
-                  <!-- D-4 REUSED\uFF1A\u9019\u662F /fire \u9801\u9762\u7684 live \u6A19\u8A9E\u9010\u5B57\u91CD\u73FE\u65BC\u9810\u89BD\u5361\u7247\uFF0C
-                       \u8A9E\u610F\u5B8C\u5168\u76F8\u540C\u2014\u2014\u76F4\u63A5\u8907\u7528\u65E2\u6709 mainSubtitle key\uFF0C\u4E0D\u53E6\u958B\u65B0 key\u3002 -->
-                  <p class="subtitle">${ServerI18n.t("mainSubtitle")}</p>
                   <span class="admin-ui-chip admin-vt-preview-status"><span class="dot"></span>${ServerI18n.t("viewerThemePreviewConnected")}</span>
                 </div>
                 <div class="stream">
