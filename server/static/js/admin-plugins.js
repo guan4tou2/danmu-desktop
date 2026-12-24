@@ -294,7 +294,17 @@
     }
 
     function renderPlugin(plugin) {
-      const { name, version, description, priority, enabled, is_user: isUser, file: filename } = plugin;
+      const { name, version, description, priority, enabled, is_user: isUser, file: filename, has_settings: hasSettings } = plugin;
+      // 插件宣告了 settings_schema 才有「設定」按鈕；面板在列的下方展開
+      // （admin-plugin-settings.js）。
+      const panelId = "plugin-settings-" + String(name).replace(/[^A-Za-z0-9_-]/g, "_");
+      const settingsBtn = hasSettings
+        ? `<button type="button" class="admin-ui-action admin-plugins-settings-btn"
+            data-plugin-name="${escapeHtml(name)}" aria-expanded="false" aria-controls="${escapeHtml(panelId)}">${ServerI18n.t("pluginsSettingsBtn")}</button>`
+        : "";
+      const settingsPanel = hasSettings
+        ? `<div class="admin-plugins-settings" id="${escapeHtml(panelId)}" data-plugin-name="${escapeHtml(name)}" hidden></div>`
+        : "";
       const toggleId = `plugin-toggle-${name}`;
       const priorityCls = priorityPillClass(priority);
       const priorityLabel = priorityLabelFor(priority);
@@ -318,6 +328,7 @@
           <div class="admin-plugins-cell-name">
             <div class="name">${escapeHtml(name)}</div>
             ${description ? `<div class="desc">${escapeHtml(description)}</div>` : ""}
+            ${settingsBtn}
           </div>
           <span class="admin-plugins-ver">${version ? "v" + escapeHtml(version) : "—"}</span>
           <span class="admin-ui-pill admin-plugins-pill ${priorityCls}">${priority != null ? priority : "—"}${priorityLabel ? " · " + priorityLabel : ""}</span>
@@ -336,6 +347,7 @@
             </label>
           </div>
         </div>
+        ${settingsPanel}
       `;
     }
 
@@ -402,6 +414,11 @@
           const pluginName = this.dataset.pluginName;
           const enable = this.checked;
           await togglePlugin(pluginName, enable, this);
+        });
+      });
+      container.querySelectorAll(".admin-plugins-settings-btn").forEach((btn) => {
+        btn.addEventListener("click", function () {
+          window.AdminPluginSettings.toggle(this);
         });
       });
       // v5 Batch 11 follow-up — uninstall button on user-uploaded rows.

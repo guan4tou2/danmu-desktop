@@ -158,7 +158,7 @@ Theme bundle flags (`palette / font / layout / bg / effects`) drive the admin ba
 |---|---|---|
 | Webhooks (outbound) | `/admin/webhooks/{list,register,unregister,test}` | Forward fired danmu to Discord / Slack / custom JSON; signature-verified |
 | Webhook (inbound) | `POST /admin/webhook/incoming/<hook_id>` | External service can fire danmu via signed webhook |
-| Plugins | `server/plugins/` (bundled examples) + `server/user_plugins/` + `/admin/plugins/{list,enable,disable,reload,uninstall,upload,console}` | Python plugins (`.py` only) with hooks `on_fire`, `on_connect`, `on_disconnect`, `on_poll_vote`, `on_startup`, `on_shutdown`; upload is controlled by `ALLOW_PLUGIN_UPLOAD` (enabled by default). See [server/PLUGIN_GUIDE.md](../server/PLUGIN_GUIDE.md) |
+| Plugins | `server/plugins/` (bundled examples) + `server/user_plugins/` + `/admin/plugins/{list,enable,disable,reload,uninstall,upload,console}` + `/admin/plugins/<name>/settings` | Python plugins (`.py` only) with hooks `on_fire`, `on_connect`, `on_disconnect`, `on_poll_vote`, `on_startup`, `on_shutdown`; a plugin may declare `settings_schema`, edited as a form on the Plugins page (`on_settings_changed`); upload is controlled by `ALLOW_PLUGIN_UPLOAD` (enabled by default). See [server/PLUGIN_GUIDE.md](../server/PLUGIN_GUIDE.md) |
 | API tokens | `/admin/api-tokens[/<token_id>]` | Machine-caller tokens for the API (System › Extensions) |
 | Fire token | `/admin/integrations/fire-token[/regenerate,/revoke,/usage,/audit]` | A token that lets an integration call `/fire` without captcha or public rate limits; filtering, review, bans and the on-screen cap still apply |
 | Slido bridge | [slido-extension/](../slido-extension/README.md), `/admin/integrations/slido/status`, `/admin/integrations/sources/recent` | Chrome MV3 extension (v0.3.1, unofficial) reads from the host's open Slido event page; new questions are sent to `/fire` with `X-Fire-Source: slido`. Anonymous questions show as "Slido" with no participant id (can be taken down or keyword-blocked, not person-blocked); named ones carry `slido:<id>`. The admin status card shows waiting / receiving / error states. The extension zip is built by `server/scripts/build_slido_extension_zip.py` |
@@ -327,6 +327,7 @@ Where state lives. Useful when designing sections that imply "save" / "restore" 
 | Display layer / theme overrides / viewer images / security settings | `server/runtime/display_layer.json`, `theme_overrides.json`, `viewer_images.json`, `security_settings.json` | Persistent |
 | On-screen limits / IP rate-limit rules / viewer bans | `server/runtime/onscreen_limits.json`, `ratelimit_ip_rules.json`, `moderation_bans.json` | Persistent |
 | Plugin enable state | `server/runtime/plugins_state.json` (migrates legacy `server/plugins/plugins_state.json`) | Persistent |
+| Plugin settings | `server/runtime/plugin_settings.json` | Persistent |
 | Danmu history | `server/runtime/danmu_history.jsonl` (rotates to `.1`; client IP not written by default) plus an in-memory deque (10K cap) that serves reads | Persistent file + in-memory view |
 | Sessions | `server/runtime/active_session.json`, `sessions_archive.jsonl` | Persistent |
 | Broadcast / queue state | `server/runtime/broadcast.json`, `broadcast_queue.json` | Persistent |

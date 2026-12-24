@@ -6,7 +6,7 @@
  * （detail.area = 下面 DOMAINS 的 id），畫這一區的模組聽到就重抓。
  *
  *   涵蓋：彈幕樣式（/admin/Set、/admin/update、選項允許清單）、觀眾圖片、
- *         顯示層、使用中的主題。
+ *         顯示層、使用中的主題、插件設定。
  *   不涵蓋：已經發生的事（播出的彈幕、投出的票、送出的訊息）、刪檔、
  *         token 重新產生、場次開關——這些不是「設定」，寫回舊值也回不去。
  *
@@ -71,9 +71,22 @@
       // 主題模組自己記著使用中的主題，要它重抓；重抓完它會發 admin-themes-changed。
       after: () => window.AdminThemes?.refresh?.(),
     },
+    {
+      // 每個插件一份；網址裡帶插件名稱，snapshot 拿網址去讀改前的值。
+      id: "plugin-settings",
+      labelKey: "undoAreaPluginSettings",
+      match: (method, path) => method === "POST" && /^\/admin\/plugins\/[^/]+\/settings$/.test(path),
+      snapshot: (url) => get(url).then((s) => ({ url, values: s.values })),
+      // 不同插件的修改不要併成一筆。
+      scope: (snap) => snap.url,
+      // 存了但值沒變就不記。寫回時整份送回（伺服器只收表單裡有的鍵）。
+      changedKeys: (before, after) => Object.keys(before.values || {}).filter(
+        (k) => JSON.stringify(before.values[k]) !== JSON.stringify((after.values || {})[k])),
+      restore: (snap, send) => send(snap.url, "POST", { values: snap.values }),
+    },
   ];
 
-  const _stack = [];   // [{ domain, snapshot, keys, at }]
+  const _stack = [];   // [{ domain, snapshot, keys, scope, at }]
   let _busy = false;   // 一次只跑一個復原：連按兩次不能並行寫回
   // 被記錄的修改依序送出。多讀一次現況會讓請求晚出門；不排隊的話，連按
   // 方向鍵的兩次修改可能後發先至，伺服器留下較舊的值。
@@ -93,19 +106,22 @@
   }
 
   // 純函式，jest 直接測：要不要併進最上面那筆。
-  function shouldCoalesce(top, domainId, now) {
-    return !!top && top.domain.id === domainId && now - top.at < COALESCE_MS;
+  // scope：同一區裡再分開記的單位（例如哪個插件），不同的不併。
+  function shouldCoalesce(top, domainId, now, scope) {
+    return !!top && top.domain.id === domainId && (top.scope || "") === (scope || "") &&
+      now - top.at < COALESCE_MS;
   }
 
   function _record(domain, snapshot, keys) {
     const now = Date.now();
     const top = _stack[_stack.length - 1];
-    if (shouldCoalesce(top, domain.id, now)) {
+    const scope = domain.scope ? domain.scope(snapshot) : "";
+    if (shouldCoalesce(top, domain.id, now, scope)) {
       top.at = now; // 保留較早的那份現況：復原要回到這一串修改之前
       if (top.keys && keys) keys.forEach((k) => { if (!top.keys.includes(k)) top.keys.push(k); });
       else top.keys = null;
     } else {
-      _stack.push({ domain, snapshot, keys, at: now });
+      _stack.push({ domain, snapshot, keys, scope, at: now });
       if (_stack.length > MAX_ENTRIES) _stack.shift();
     }
     _showBar(ServerI18n.t("undoChanged", { area: ServerI18n.t(domain.labelKey) }));
@@ -236,12 +252,12 @@
       const args = arguments;
       const run = _chain.then(async () => {
         let snapshot = null;
-        try { snapshot = await domain.snapshot(); } catch (_) { /* 讀不到就不記，修改照送 */ }
+        try { snapshot = await domain.snapshot(url); } catch (_) { /* 讀不到就不記，修改照送 */ }
         const res = await _inner.apply(self, args);
         if (res && res.ok && snapshot) {
           let keys = null;
           if (domain.changedKeys) {
-            try { keys = domain.changedKeys(snapshot, await domain.snapshot()); } catch (_) { keys = null; }
+            try { keys = domain.changedKeys(snapshot, await domain.snapshot(url)); } catch (_) { keys = null; }
           }
           // 寫了但值沒變（例如設成原本的值）：沒有東西可以復原。
           if (!keys || keys.length) _record(domain, snapshot, keys);

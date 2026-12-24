@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from . import plugin_console
+from . import plugin_console, plugin_settings
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,30 @@ class DanmuPlugin:
     version: str = "1.0.0"
     description: str = ""
     priority: int = 100  # lower = executes first
+    # Optional settings form shown on the admin Plugins page. See
+    # services/plugin_settings.py for the field format.
+    settings_schema: list = []
+
+    @property
+    def settings(self) -> dict:
+        """Current settings: the schema's defaults overlaid with saved values."""
+        override = self.__dict__.get("_settings_override")
+        if override is not None:
+            return override
+        fields = self.__dict__.get("_settings_fields")
+        if fields is None:
+            fields = plugin_settings.normalize_schema(self.settings_schema, self.name)
+            self.__dict__["_settings_fields"] = fields
+        return plugin_settings.effective(self.name, fields)
+
+    @settings.setter
+    def settings(self, value) -> None:
+        # Plugins written before settings_schema existed may keep their own
+        # `self.settings`; let that keep working.
+        self.__dict__["_settings_override"] = value
+
+    def on_settings_changed(self, settings: dict) -> None:
+        """Called after the admin saves or resets this plugin's settings."""
 
     def on_fire(self, context: dict) -> Optional[dict]:
         """Called when a danmu is fired. Return modified context or None."""
@@ -480,6 +504,7 @@ class PluginManager:
                         "priority": inst.priority,
                         "file": Path(fp).name if fp else None,
                         "is_user": is_user,
+                        "has_settings": bool(self._fields(inst)),
                     }
                 )
         return sorted(result, key=lambda p: (p["priority"], p["name"]))
@@ -499,6 +524,82 @@ class PluginManager:
                 "enabled": entry.enabled,
                 "priority": inst.priority,
             }
+
+    # ---- settings ----------------------------------------------------------
+
+    @staticmethod
+    def _fields(inst: DanmuPlugin) -> list:
+        fields = inst.__dict__.get("_settings_fields")
+        if fields is None:
+            fields = plugin_settings.normalize_schema(
+                getattr(inst, "settings_schema", None), getattr(inst, "name", "?")
+            )
+            inst.__dict__["_settings_fields"] = fields
+        return fields
+
+    def get_settings(self, name: str) -> Optional[Dict[str, Any]]:
+        """Schema, current values and defaults of one plugin; None if unknown."""
+        self._maybe_scan()
+        with self._lock:
+            entry = self._plugins.get(name)
+        if entry is None:
+            return None
+        fields = self._fields(entry.instance)
+        return {
+            "schema": fields,
+            "values": plugin_settings.effective(name, fields),
+            "defaults": plugin_settings.defaults(fields),
+        }
+
+    def save_settings(self, name: str, values: Optional[dict]) -> Optional[Dict[str, Any]]:
+        """Store new values (None = back to defaults) and tell the plugin.
+
+        Returns the new values, or None if the plugin is unknown. Raises
+        plugin_settings.SettingError for a value that does not fit.
+        """
+        with self._lock:
+            entry = self._plugins.get(name)
+        if entry is None:
+            return None
+        fields = self._fields(entry.instance)
+        if values is None:
+            plugin_settings.reset(name)
+            new = plugin_settings.effective(name, fields)
+        else:
+            new = plugin_settings.save(name, fields, values)
+        self._notify_settings(entry, dict(new))
+        return new
+
+    def _notify_settings(self, entry: "_PluginEntry", values: dict) -> None:
+        """Run on_settings_changed like a hook: own thread, time limit, output
+        to the plugin console. A failure there does not undo the save."""
+        inst = entry.instance
+        method = getattr(inst, "on_settings_changed", None)
+        if method is None:
+            return
+
+        def _run():
+            out_stream = plugin_console._PluginStream(inst.name, "INFO")
+            err_stream = plugin_console._PluginStream(inst.name, "ERROR")
+            try:
+                with contextlib.redirect_stdout(out_stream), contextlib.redirect_stderr(err_stream):
+                    try:
+                        method(values)
+                    except Exception as exc:
+                        plugin_console.record(inst.name, "ERROR", f"{type(exc).__name__}: {exc}")
+            finally:
+                out_stream.flush()
+                err_stream.flush()
+
+        t = threading.Thread(target=_run, daemon=True)
+        t.start()
+        t.join(timeout=_HOOK_TIMEOUT)
+        if t.is_alive():
+            logger.error(
+                "[PluginManager] Plugin %s timed out on on_settings_changed (%.1fs)",
+                inst.name,
+                _HOOK_TIMEOUT,
+            )
 
     # ---- event emission ----------------------------------------------------
 

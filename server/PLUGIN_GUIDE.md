@@ -105,6 +105,60 @@ def on_shutdown(self):
     print(f"{self.name} shutting down, processed {self._counter} messages")
 ```
 
+## Settings Form
+
+A plugin can declare settings that the admin edits on the Plugins page
+(System › Extensions › Plugins, **Settings** on the plugin's row), so
+nobody has to edit the `.py` file to change a reply text or a threshold.
+
+```python
+class AutoReply(DanmuPlugin):
+    name = "auto_reply"
+    settings_schema = [
+        {"key": "reply", "type": "text", "default": "Welcome!", "max_length": 100,
+         "label": {"zh": "回覆內容", "en": "Reply text"}},
+        {"key": "delay", "type": "number", "default": 1, "min": 0, "max": 10, "step": 0.5,
+         "label": "Delay (seconds)"},
+    ]
+
+    def on_fire(self, context):
+        if context["text"].lower() == "hello":
+            print(self.settings["reply"], self.settings["delay"])
+        return context
+
+    def on_settings_changed(self, settings):
+        # Optional: called after the admin saves or restores defaults.
+        print("new settings:", settings)
+```
+
+`self.settings` is a plain dict: every key of the schema, with the saved
+value or the default. Read it inside the hook (it is cheap); do not copy
+it in `on_startup`, or later changes will not reach the plugin.
+
+| `type` | Value in `self.settings` | Extra keys |
+|--------|--------------------------|------------|
+| `text` | `str`, one line | `max_length` (default 500, at most 5000) |
+| `textarea` | `str`, may contain `\n` | `max_length` |
+| `number` | `int` if `integer: True`, else `float`/`int` | `min`, `max`, `step`, `integer` |
+| `bool` | `bool` | — |
+| `select` | `str`, one of the option values | `options`: list of strings or `{"value", "label"}` |
+| `color` | `str`, six hex digits without `#` (e.g. `"FFD700"`), the same format as a danmu's `color` | — |
+
+- `key`: letters, digits and `_`, starting with a letter or `_`, at most 40 characters.
+- `label` and `help`: a string, or a dict with any of `zh`, `en`, `ja`, `ko`. The
+  admin shows the interface language, else `en`, else the first one given.
+- A field that does not fit these rules is left out of the form and logged;
+  a `default` that does not fit falls back to empty / 0 / `False` / the first
+  option / `FFFFFF`. At most 30 fields.
+- Values are saved in `server/runtime/plugin_settings.json` (included in backups).
+  If you change the schema later, a saved value that no longer fits is ignored
+  and the default used.
+- The admin's save is checked against the schema first; a value that does not
+  fit is refused with the field named, and nothing is saved.
+- `on_settings_changed` runs like a hook: 3-second limit, output goes to the
+  plugin console, an exception is logged and does not undo the save.
+- Saves are written to the audit log with the keys that changed, not the values.
+
 ## Sending Danmu from Plugins
 
 Use `messaging.forward_to_ws_server()` to inject danmu:
@@ -189,6 +243,6 @@ See `server/plugins/` for working examples:
 | File | Description |
 |------|-------------|
 | `example_logger.py` | Logs all danmu to console |
-| `example_auto_reply.py` | Replies to greetings with a welcome message |
-| `example_word_counter.py` | Counts words and appends stats |
-| `example_color_by_mood.py` | Changes danmu color based on sentiment |
+| `example_auto_reply.py` | Replies to greetings with a welcome message (settings form: trigger words, reply, colour, delay) |
+| `example_word_counter.py` | Announces every Nth danmu (settings form: interval, text, colour) |
+| `example_color_by_mood.py` | Changes danmu color based on sentiment (settings form: the three colours) |

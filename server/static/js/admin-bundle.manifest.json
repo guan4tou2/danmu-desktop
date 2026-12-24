@@ -46,6 +46,7 @@
     "admin-system-overview.js",
     "admin-poll-builder.js",
     "admin-live-feed.js",
+    "admin-plugin-settings.js",
     "admin-plugins.js",
     "admin-plugins-upload.js",
     "admin-webhooks.js",
