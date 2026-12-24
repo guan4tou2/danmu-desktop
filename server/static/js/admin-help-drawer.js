@@ -221,8 +221,11 @@
   }
 
   function _routeKey() {
-    const slug = (location.hash || "").replace("#/", "").split("/")[0] || "";
-    if (ROUTE_TIPS[slug]) return slug;
+    // 分頁或區塊（#/history/sessions、#/system/webhooks）有自己的說明就用它，
+    // 沒有才退回整頁（#/system）。
+    const parts = (location.hash || "").replace("#/", "").split(/[/?]/);
+    if (parts[1] && ROUTE_TIPS[parts[1]]) return parts[1];
+    if (ROUTE_TIPS[parts[0]]) return parts[0];
     return "_default";
   }
 

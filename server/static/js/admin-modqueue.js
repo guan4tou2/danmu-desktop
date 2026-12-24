@@ -425,7 +425,7 @@
       // interval below is what keeps the queue fresh after the first load.
       if (!_state.timer) {
         _fetch();
-        _state.timer = setInterval(_fetch, REFRESH_MS);
+        _state.timer = setInterval(() => (document.hidden ? undefined : _fetch()), REFRESH_MS);  // 背景分頁跳過
       }
       if (!_state.countdownTimer) _state.countdownTimer = setInterval(tickCountdown, 1000);
     } else {

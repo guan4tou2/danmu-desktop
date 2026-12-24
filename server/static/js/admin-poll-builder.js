@@ -1072,7 +1072,8 @@
       function beginSessionPolling() {
         if (session.statusTimer) clearInterval(session.statusTimer);
         session.statusTimer = setInterval(async () => {
-          if (!session.pollId) return;
+          // 分頁在背景時跳過這一拍，回到前景後下一拍照常抓。
+          if (!session.pollId || document.hidden) return;
           try {
             const res = await fetch("/admin/poll/status", { credentials: "same-origin" });
             if (!res.ok) return;

@@ -7389,9 +7389,15 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
 }
 .admin-wh-card-foot {
   display: grid;
-  grid-template-columns: 1fr auto auto auto auto;
+  grid-template-columns: 1fr auto auto auto;
   gap: var(--space-3);
   align-items: center;
+}
+/* 卡片上的 ✓／✗ 是累計值，跟頁首「24 小時內」的統計不同：title 說明。 */
+.admin-wh-card-counters {
+  display: flex;
+  gap: var(--space-3);
+  cursor: help;
 }
 @media (max-width: 768px) {
   .admin-wh-card-foot { grid-template-columns: 1fr; gap: var(--space-1); }

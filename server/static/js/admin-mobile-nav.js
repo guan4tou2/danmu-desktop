@@ -21,14 +21,13 @@
 
   const NAV_ID = "admin-mobile-nav-root";
 
-  // D-4：TABS/MORE 是頂層常數——文案存 labelKey/descKey（含重用的
-  // adminRouteTitle_*），渲染時 t()。EN 專名（Widgets/Webhooks/API Tokens/
-  // Live）維持 label 字面。
+  // D-4：TABS/MORE 是頂層常數——文案存 labelKey/descKey，渲染時 t()。
+  // 2026-12-24：名稱一律用側欄的 adminNav* 鍵，手機和桌面同一個詞。
   const TABS = [
-    { id: "live",       route: "live",       icon: "▶", label: "Live" },
-    { id: "moderation", route: "moderation", icon: "⊘", labelKey: "adminRouteTitle_moderation", badgeKey: "pending" },
-    { id: "polls",      route: "polls",      icon: "⊷", labelKey: "adminRouteTitle_polls" },
-    { id: "assets",     route: "assets",     icon: "⊞", labelKey: "mnavTabAssets" },
+    { id: "live",       route: "live",       icon: "▶", labelKey: "adminNavLive" },
+    { id: "moderation", route: "moderation", icon: "⊘", labelKey: "adminNavModeration", badgeKey: "pending" },
+    { id: "polls",      route: "polls",      icon: "⊷", labelKey: "adminNavPolls" },
+    { id: "assets",     route: "assets",     icon: "⊞", labelKey: "adminNavAssets" },
     { id: "more",       route: null,         icon: "⋯", labelKey: "mnavMore" },
   ];
 
@@ -41,14 +40,14 @@
   // 移除 widgets / plugins / webhooks / api-tokens——它們已收進素材與擴充，
   // 手機這層再列一次等於兩個入口。
   const OVERFLOW = [
-    { route: "overlay",      icon: "▣", labelKey: "adminRouteTitle_overlay", descKey: "mnavDescOverlay" },
-    { route: "viewer",       icon: "◐", labelKey: "adminRouteTitle_viewer", descKey: "mnavDescViewer" },
-    { route: "effects",      icon: "✦", labelKey: "mnavEffects", descKey: "mnavDescEffects" },
+    { route: "overlay",      icon: "▣", labelKey: "adminNavOverlay", descKey: "mnavDescOverlay" },
+    { route: "viewer",       icon: "◐", labelKey: "adminNavViewer", descKey: "mnavDescViewer" },
+    { route: "effects",      icon: "✦", labelKey: "adminNavEffects", descKey: "mnavDescEffects" },
     // 2026-11-14：「主題」併進彈幕樣式（viewer），與側欄對齊。
     // 2026-10-29：小工具在側欄有自己一列，手機這層卻沒有——等於手機完全
     // 到不了（⌘K 在手機上不是可行入口）。補回來。
     { route: "widgets",      icon: "▥", labelKey: "adminNavWidgets" },
-    { route: "history",      icon: "◷", labelKey: "adminRouteTitle_history", descKey: "mnavDescHistory" },
+    { route: "history",      icon: "◷", labelKey: "adminNavHistory", descKey: "mnavDescHistory" },
     // 2026-10-29：security 換成 system。安全現在是系統頁的分頁（兩邊同一
     // 外殼），抽屜裡再放一列「安全」就是同一個東西開兩扇門。
     // 2026-11-14：備份與還原、擴充也一樣併進系統（與側欄對齊）。

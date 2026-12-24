@@ -96,6 +96,12 @@ describe("admin hash routes", () => {
     "#/appearance",
     "#/appearance/themes",
     "#/viewer-config/limits",
+    // 2026-12-24：分頁的重複獨立路由移除
+    "#/audience",
+    "#/sessions",
+    "#/search",
+    "#/wcag",
+    "#/about",
   ])("old bookmark %s lands on the console", (hash) => {
     expect(resolve(hash)).toEqual(["live", null, null]);
   });

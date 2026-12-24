@@ -68,6 +68,18 @@ describe("notification bell", () => {
     expect(bell.getAttribute("aria-expanded")).toBe("false");
   });
 
+  test("an open panel stops refreshing while the tab is in the background", async () => {
+    await refresh();
+    const hidden = jest.spyOn(document, "hidden", "get").mockReturnValue(true);
+    window.fetch.mockClear();
+    await jest.advanceTimersByTimeAsync(90000);
+    expect(window.fetch).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    await jest.advanceTimersByTimeAsync(30000);
+    expect(window.fetch).toHaveBeenCalled();
+    hidden.mockRestore();
+  });
+
   test("your own sign-ins are not notifications; a failed one is", async () => {
     audit = [
       event(300, "auth", "login"),

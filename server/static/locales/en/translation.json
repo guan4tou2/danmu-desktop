@@ -1853,9 +1853,7 @@
   "obSkip": "Skip tour",
   "obDone": "Done",
   "obNext": "Next",
-  "mnavTabAssets": "Assets",
   "mnavMore": "More",
-  "mnavEffects": "Effects",
   "mnavPlugins": "Plugins",
   "mnavDescViewer": "Themes, defaults, what viewers can change",
   "mnavDescEffects": ".dme hot reload",
@@ -3148,5 +3146,6 @@
   "sessionDetailAnnCount": "{n} notes",
   "webhooksLastDelivery": "Last sent {when}",
   "auditActor_auto": "Auto",
-  "uiNoteFormat": "{label} ({note})"
+  "uiNoteFormat": "{label} ({note})",
+  "webhooksCardCountersTitle": "All-time deliveries: {ok} succeeded, {fail} failed"
 }

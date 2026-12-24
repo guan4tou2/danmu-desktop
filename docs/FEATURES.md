@@ -230,9 +230,9 @@ the address bar is rewritten to `#/live`. Canonical equivalents: `#/live`,
 
 Deeplink-only routes (not in the sidebar) remain in `ADMIN_ROUTES`:
 `#/notifications` (opens the bell panel), `#/setup`, `#/poll-deepdive`,
-`#/session-detail`, `#/onboarding-tour`, `#/events`, and standalone entries for
-`#/sessions`, `#/search`, `#/audience`, `#/wcag`, `#/about`. Section IDs
-(`sec-...`) are stable identifiers.
+`#/session-detail`, `#/onboarding-tour`, `#/events`. Sessions, search and audience
+are only reachable as `#/history/<tab>`; accessibility and about as `#/system/<tab>`.
+Section IDs (`sec-...`) are stable identifiers.
 
 ---
 
