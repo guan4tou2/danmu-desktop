@@ -9,18 +9,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import (
-    Any,
-    Dict,
-    FrozenSet,
-    List,
-    Mapping,
-    NamedTuple,
-    Optional,
-    Pattern,
-    Tuple,
-    Union,
-)
+from typing import Any, Dict, FrozenSet, List, Mapping, NamedTuple, Optional, Tuple, Union
 
 from server import config as config_module
 from server.config import Config
@@ -69,7 +58,7 @@ class _Area(NamedTuple):
     depth: int = 0
     # The file name must match this in full (logo and records are single,
     # named files inside the runtime directory).
-    name_re: Optional[Pattern[str]] = None
+    name_re: Optional[re.Pattern[str]] = None
     # Content sniffed by libmagic must be one of these, per extension — the
     # same check the matching upload makes.
     mime: Optional[Mapping[str, FrozenSet[str]]] = None

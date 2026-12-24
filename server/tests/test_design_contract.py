@@ -1348,6 +1348,7 @@ def test_export_and_backup_is_one_form(zh):
     assert "#/system/backup?export=full" in palette
     assert "#/system/backup?export=records" in palette
 
+
 def test_blacklist_still_boots_after_the_replay_tab_removal():
     """刪掉「重播」分頁時差點連黑名單的 boot 一起刪掉（按鈕沒綁 listener，畫面正常但按了沒反應）。
 

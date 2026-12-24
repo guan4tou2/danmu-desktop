@@ -84,4 +84,3 @@ test("the sessions page no longer has its own time-range export (it lives on the
   document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "viewer" } }));
   expect(document.querySelector('form[action="/admin/history/export"]')).toBeNull();
 });
-

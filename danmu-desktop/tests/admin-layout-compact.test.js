@@ -1370,4 +1370,3 @@ test("record export offers the formats the backend actually implements", () => {
   expect(select).toContain('<option value="srt">SRT</option>');
   expect(select).not.toContain("disabled");
 });
-
