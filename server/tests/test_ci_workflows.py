@@ -237,7 +237,7 @@ def workflow_jobs(name):
 
 
 # 公開揭露的簽章例外只限這些版本；每個版本都要有自己的發行說明標明風險。
-DISCLOSED_UNSIGNED_VERSIONS = ("5.15.1", "5.15.2")
+DISCLOSED_UNSIGNED_VERSIONS = ("5.15.1", "5.15.2", "5.16.0")
 
 
 def test_only_disclosed_versions_use_the_signing_exception():

@@ -154,7 +154,7 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP + /ws both run from here
 For Mac updates, quit the app and replace it with the extracted copy. Settings
 stay in your user profile. Windows updater metadata is not published for the portable EXE.
 
-**v5.15.2, v5.15.1 and v5.15.0** ship an unsigned Windows EXE and an ad-hoc signed Mac app
+**v5.16.0, v5.15.2, v5.15.1 and v5.15.0** ship an unsigned Windows EXE and an ad-hoc signed Mac app
 without Apple notarization. Your OS may block launch. From v5.15.1 on, verify the
 GitHub build provenance of any download with
 `gh attestation verify FILENAME --repo guan4tou2/danmu-desktop`.
