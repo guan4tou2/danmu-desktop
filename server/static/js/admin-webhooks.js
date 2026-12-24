@@ -23,6 +23,16 @@
   "use strict";
 
   var _escHtml = window.AdminUtils.escapeHtml;
+
+  // 重試間隔跟 services/webhook.py 一致：第 n 次重試前等 2^(n-1) 秒；
+  // 單次請求逾時是 _REQUEST_TIMEOUT = 10 秒（詳情卡寫成 n: 10）。
+  function _backoffText(retries) {
+    var n = Math.max(0, Math.min(10, Number(retries) || 0));
+    if (n === 0) return ServerI18n.t("whBackoffNone");
+    var steps = [];
+    for (var i = 0; i < n; i++) steps.push(String(Math.pow(2, i)));
+    return ServerI18n.t("whBackoffValue", { list: steps.join(ServerI18n.t("whListSep")) });
+  }
   const SECTION_ID = "sec-webhooks";
   const POLL_INTERVAL_MS = 12000;
 
@@ -655,8 +665,8 @@
       '<div class="admin-ui-monolabel admin-wh-detail-label">' + ServerI18n.t("whRetryPolicy") + '</div>' +
       '<div class="admin-wh-detail-policy">' +
         '<div><span class="k">' + ServerI18n.t("whMaxRetries") + '</span><span class="v">' + (hook.retry_count != null ? hook.retry_count : 3) + '</span></div>' +
-        '<div><span class="k">' + ServerI18n.t("whBackoff") + '</span><span class="v">' + ServerI18n.t("whBackoffValue") + '</span></div>' +
-        '<div><span class="k">' + ServerI18n.t("whTimeout") + '</span><span class="v">5,000 ms</span></div>' +
+        '<div><span class="k">' + ServerI18n.t("whBackoff") + '</span><span class="v">' + _backoffText(hook.retry_count != null ? hook.retry_count : 3) + '</span></div>' +
+        '<div><span class="k">' + ServerI18n.t("whTimeout") + '</span><span class="v">' + ServerI18n.t("whTimeoutValue", { n: 10 }) + '</span></div>' +
         '<div><span class="k">' + ServerI18n.t("whHmacSign") + '</span><span class="v" style="color: var(--color-ink-success)">' + (hook.secret ? "SHA-256 · X-Webhook-Signature" : ServerI18n.t("webhooksSecretNotSet")) + '</span></div>' +
       '</div>' +
       '<div class="admin-ui-monolabel admin-wh-detail-label">' + ServerI18n.t("whPayloadSample") + '</div>' +

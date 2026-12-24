@@ -207,7 +207,7 @@
 
   // External resource links — opens in a new tab.
   const RESOURCES = [
-    { label: "GitHub Repo",    url: "https://github.com/guan4tou2/danmu-desktop" },
+    { labelKey: "helpDrawerResRepo", url: "https://github.com/guan4tou2/danmu-desktop" },
     { labelKey: "helpDrawerResIssues", url: "https://github.com/guan4tou2/danmu-desktop/issues" },
     { labelKey: "helpDrawerResChangelog", url: "https://github.com/guan4tou2/danmu-desktop/blob/main/CHANGELOG.md" },
     { labelKey: "helpDrawerResPluginSdk", url: "https://github.com/guan4tou2/danmu-desktop/tree/main/server/plugins" },

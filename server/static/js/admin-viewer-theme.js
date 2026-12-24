@@ -247,8 +247,8 @@
     function cGrade(ratio) {
       if (ratio >= 7) return { label: "AAA", cls: "is-good" };
       if (ratio >= 4.5) return { label: "AA",  cls: "is-ok" };
-      if (ratio >= 3)   return { label: "AA/LG", cls: "is-meh" };
-      return { label: "FAIL", cls: "is-fail" };
+      if (ratio >= 3)   return { label: ServerI18n.t("vtGradeAaLarge"), cls: "is-meh" };
+      return { label: ServerI18n.t("vtGradeFail"), cls: "is-fail" };
     }
 
     function renderPresets() {
@@ -348,7 +348,7 @@
       ];
       root.querySelector("[data-vt-contrast]").innerHTML = rows.map(r => {
         const g = cGrade(r.ratio);
-        return `<span class="vt-contrast-chip ${g.cls}">${r.lbl}：${g.label} ${r.ratio.toFixed(1)}</span>`;
+        return `<span class="vt-contrast-chip ${g.cls}">${ServerI18n.t("vtContrastChip", { pair: r.lbl, grade: `${g.label} ${r.ratio.toFixed(1)}` })}</span>`;
       }).join("");
     }
 
