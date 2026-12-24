@@ -74,6 +74,13 @@
   **Priority:** P3
 ### Server
 
+- **插件從 `threading.Timer` 送出的彈幕沒畫到顯示層** — 2026-12-24 實測（插件設定表單那次）：
+  `example_auto_reply` 的 `on_fire` 有跑、觸發詞比對成功，`messaging.forward_to_ws_server`
+  回 `{"status": "sent"}`，顯示層（`/overlay`，已連線，同時間觀眾的訊息有畫出來）卻沒有出現
+  回覆；延遲 0 秒與 2 秒都一樣。`example_word_counter` 用同一條路徑。範例預設已停用，正式站
+  不受影響。下一步：追 `ws_queue.enqueue_message` 之後到 overlay 這段（回覆沒有
+  `message_id`、gevent 下從 Timer greenlet 進佇列是否被消化），修好後補一個端到端測試。
+  **Priority:** P2
 - **彈幕樣式頁的後續項目**（5.11.0 複核時列為合併後處理）
   - 排程的每則訊息一定帶顏色選擇器的值，所以吃不到主題顏色（字型會）。要讓
     排程跟著主題走，顏色欄得能留空。

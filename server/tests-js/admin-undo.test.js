@@ -3,7 +3,7 @@ const loadScript = require("./helpers/load-script");
 // 全域復原（D24，2026-12-24）：包住 csrfFetch，改設定前讀一份現況，成功才記；
 // 復原把現況寫回去並讓目前的頁重畫。
 describe("AdminUndo", () => {
-  let inner, gets, toasts, mounts, onMount, server;
+  let inner, gets, toasts, mounts, onMount, server, plugins;
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -14,10 +14,13 @@ describe("AdminUndo", () => {
     gets = [];
     // 假伺服器：/admin/update、/admin/Set 會真的改值，讓「改前／改後」比得出差異。
     server = { FontSize: [true, 16, 64, 32], Speed: [true, 1, 3, 1] };
+    plugins = { a: { reply: "hi" }, b: { reply: "yo" } };
     const clone = (o) => JSON.parse(JSON.stringify(o));
     global.fetch = jest.fn(async (url) => {
       gets.push(url);
-      const body = url === "/get_settings" ? clone(server)
+      const pm = /^\/admin\/plugins\/([^/]+)\/settings$/.exec(url);
+      const body = pm ? { values: clone(plugins[decodeURIComponent(pm[1])] || {}) }
+        : url === "/get_settings" ? clone(server)
         : url === "/admin/themes" ? { active: "default", themes: [] }
         : { enabled: false, hosts: [], extensions: ["png"], supported_extensions: ["png"] };
       return { ok: true, json: async () => body };
@@ -25,6 +28,8 @@ describe("AdminUndo", () => {
     inner = jest.fn(async (url, opts) => {
       if (url === "/admin/update" || url === "/admin/Set") server.FontSize[3] += 1;
       if (url === "/admin/settings/restore") Object.assign(server, JSON.parse(opts.body));
+      const pm = /^\/admin\/plugins\/([^/]+)\/settings$/.exec(url);
+      if (pm) Object.assign(plugins[decodeURIComponent(pm[1])], JSON.parse(opts.body).values);
       return { ok: true, status: 200 };
     });
     window.csrfFetch = inner;
@@ -48,6 +53,9 @@ describe("AdminUndo", () => {
     expect(d("PATCH", "/admin/viewer-images").id).toBe("viewer-images");
     expect(d("PATCH", "/admin/display-layer").id).toBe("display-layer");
     expect(d("POST", "/admin/themes/active").id).toBe("theme");
+    expect(d("POST", "/admin/plugins/example_auto_reply/settings").id).toBe("plugin-settings");
+    expect(d("GET", "/admin/plugins/example_auto_reply/settings")).toBeNull();
+    expect(d("POST", "/admin/plugins/enable")).toBeNull();
     expect(d("GET", "/admin/viewer-images")).toBeNull();
     expect(d("POST", "/admin/history/clear")).toBeNull();
     expect(d("POST", "/admin/integrations/fire-token/regenerate")).toBeNull();
@@ -68,6 +76,23 @@ describe("AdminUndo", () => {
     expect(window.AdminUndo.size()).toBe(0);
     expect(mounts).toEqual([{ area: "style" }]);
     expect(toasts.pop()[0]).toContain("undoDone");
+  });
+
+  test("plugin settings: undo writes that plugin's old values back to its own address", async () => {
+    await window.csrfFetch("/admin/plugins/a/settings", { method: "POST", body: JSON.stringify({ values: { reply: "new" } }) });
+    expect(plugins.a.reply).toBe("new");
+    // 另一個插件兩秒內的修改不併進去
+    await window.csrfFetch("/admin/plugins/b/settings", { method: "POST", body: JSON.stringify({ values: { reply: "zz" } }) });
+    expect(window.AdminUndo.size()).toBe(2);
+    await window.AdminUndo.undo();
+    await window.AdminUndo.undo();
+    expect(plugins).toEqual({ a: { reply: "hi" }, b: { reply: "yo" } });
+    expect(mounts).toEqual([{ area: "plugin-settings" }, { area: "plugin-settings" }]);
+  });
+
+  test("plugin settings saved unchanged leave nothing to undo", async () => {
+    await window.csrfFetch("/admin/plugins/a/settings", { method: "POST", body: JSON.stringify({ values: { reply: "hi" } }) });
+    expect(window.AdminUndo.size()).toBe(0);
   });
 
   test("a failed change is not recorded", async () => {

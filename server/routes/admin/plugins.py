@@ -426,6 +426,60 @@ def disable_plugin():
     return _json_response({"error": "Plugin not found"}, 404)
 
 
+@admin_bp.route("/plugins/<name>/settings", methods=["GET"])
+@require_login
+def get_plugin_settings(name):
+    """The plugin's settings form: schema, current values, defaults."""
+    from ...services.plugin_manager import plugin_manager
+
+    data = plugin_manager.get_settings(name)
+    if data is None:
+        return _json_response({"error": "Plugin not found"}, 404)
+    return _json_response(data)
+
+
+@admin_bp.route("/plugins/<name>/settings", methods=["POST"])
+@rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
+@require_csrf
+@require_login
+def save_plugin_settings(name):
+    """Save the form. Body: {"values": {...}} or {"reset": true}."""
+    from ...services.plugin_manager import plugin_manager
+    from ...services.plugin_settings import SettingError
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _json_response({"error": "body must be an object", "code": "invalid_setting"}, 400)
+    reset = data.get("reset") is True
+    values = None if reset else data.get("values")
+    if not reset and not isinstance(values, dict):
+        return _json_response({"error": "values must be an object", "code": "invalid_setting"}, 400)
+    before = plugin_manager.get_settings(name)
+    if before is None:
+        return _json_response({"error": "Plugin not found"}, 404)
+    try:
+        new = plugin_manager.save_settings(name, values)
+    except SettingError as exc:
+        return _json_response(
+            {"error": str(exc), "code": "invalid_setting", "field": exc.key, "reason": exc.code},
+            400,
+        )
+    except OSError:
+        return _json_response(
+            {"error": "Could not write the settings file", "code": "write_failed"}, 500
+        )
+    if new is None:
+        return _json_response({"error": "Plugin not found"}, 404)
+    changed = sorted(k for k in new if before["values"].get(k) != new[k])
+    audit_log.append(
+        "plugins",
+        "settings_reset" if reset else "settings",
+        actor="admin",
+        meta={"name": name, "keys": changed},
+    )
+    return _json_response({"values": new})
+
+
 @admin_bp.route("/plugins/reload", methods=["POST"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_csrf

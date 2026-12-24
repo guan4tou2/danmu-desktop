@@ -104,6 +104,19 @@ def point_credential_stores(monkeypatch, runtime, webhooks_name="webhooks.json")
 
 
 @pytest.fixture(autouse=True)
+def _isolate_plugin_settings(tmp_path):
+    """Per-test plugin settings file; no test may write the checkout's
+    runtime/plugin_settings.json."""
+    from server.services import plugin_settings
+
+    plugin_settings._reset_for_tests(tmp_path / "plugin_settings.json")
+    try:
+        yield
+    finally:
+        plugin_settings._reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _isolate_fire_token(tmp_path, monkeypatch):
     """Per-test fire token store; a backup restore writes it through the
     service, so no test may reach the checkout's runtime/fire_token.json."""
