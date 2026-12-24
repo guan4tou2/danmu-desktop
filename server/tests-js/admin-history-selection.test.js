@@ -13,6 +13,13 @@ const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
 };
 
+// Wait for a condition instead of a fixed number of ticks: under a loaded
+// full run the export's awaits can take longer than four turns.
+async function until(cond, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
+}
+
 function mount() {
   document.body.innerHTML =
     '<div class="admin-dash-grid" data-active-leaf="backup"><div id="settings-grid"></div></div>';
@@ -111,7 +118,8 @@ test("record export downloads the server's file and reports its count", async ()
     pick("records");
     document.getElementById("bk2-rec-format").value = "srt";
     document.getElementById("bk2-download").click();
-    await settle();
+    const status = document.getElementById("bk2-export-status");
+    await until(() => status.textContent.startsWith("historyV2ToastExported"));
     expect(window.fetch.mock.calls.at(-1)[0]).toContain("format=srt");
     expect(URL.createObjectURL).toHaveBeenCalledWith(blob);
     expect(click).toHaveBeenCalledTimes(1);
@@ -163,5 +171,9 @@ test("a JSON file is a settings file; anything else is refused before it is sent
   const { detectKind } = window.AdminBackup;
   const asFile = (text, name) => new File([text], name);
   expect(await detectKind(asFile('  {"settings": {}}', "s.json"))).toBe("settings");
+  expect(await detectKind(asFile('{"Color": [true, [], 0, "#FFFFFF"]}', "bare.json"))).toBe("settings");
+  // A session export or the old display-settings export is JSON but not settings.
+  expect(await detectKind(asFile('{"session": {"id": "s"}, "records": []}', "sess.json"))).toBe(null);
+  expect(await detectKind(asFile('{"exported_at": 1, "options": {}}', "old.json"))).toBe(null);
   expect(await detectKind(asFile("<html>", "x.tar.gz"))).toBe(null);
 });

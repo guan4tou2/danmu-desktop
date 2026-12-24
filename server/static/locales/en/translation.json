@@ -3106,5 +3106,7 @@
   "backupSkipTooLarge": "Over the size limit for this kind of file",
   "backupSkipBadContent": "The content does not match the file type",
   "cmdkActionExportBackup": "Download a full backup",
-  "cmdkActionExportRecords": "Export danmu records"
+  "cmdkActionExportRecords": "Export danmu records",
+  "backupPackOverRestoreLimit": "If it is still over 64 MB compressed, it cannot be restored; remove large fonts you do not use first.",
+  "sessionsExportNotFound": "This session could not be found, so it cannot be exported."
 }

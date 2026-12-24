@@ -3106,5 +3106,7 @@
   "backupSkipTooLarge": "この種類のファイルのサイズ上限を超えています",
   "backupSkipBadContent": "内容がファイルの種類と一致しません",
   "cmdkActionExportBackup": "完全バックアップをダウンロード",
-  "cmdkActionExportRecords": "弾幕の記録をエクスポート"
+  "cmdkActionExportRecords": "弾幕の記録をエクスポート",
+  "backupPackOverRestoreLimit": "圧縮後も 64 MB を超えると復元できません。使わない大きなフォントを先に削除してください。",
+  "sessionsExportNotFound": "このセッションが見つからないため、エクスポートできません。"
 }

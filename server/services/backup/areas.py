@@ -104,13 +104,14 @@ _RULES: Dict[str, Tuple[Any, ...]] = {
     # between versions (see restore._content_refusal).
     "fonts": (".ttf", False, False, 0, None, None, 15 * _MB),
     # Danmu history, the session archive and the audit log. They carry viewer
-    # IPs and device fingerprints, so they travel only when asked for.
+    # IPs and device fingerprints, so they travel only when asked for. History
+    # and the audit log rotate once to ``.1``; that half of the log comes too.
     "records": (
-        (".jsonl", ".log"),
+        (".jsonl", ".log", ".jsonl.1", ".log.1"),
         False,
         False,
         0,
-        re.compile(r"danmu_history\.jsonl|sessions_archive\.jsonl|audit\.log"),
+        re.compile(r"(?:danmu_history\.jsonl|audit\.log)(?:\.1)?|sessions_archive\.jsonl"),
         None,
         64 * _MB,
         OPTION_RECORDS,

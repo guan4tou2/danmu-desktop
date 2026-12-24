@@ -3106,5 +3106,7 @@
   "backupSkipTooLarge": "이 종류의 파일 크기 한도를 넘습니다",
   "backupSkipBadContent": "내용이 파일 종류와 맞지 않습니다",
   "cmdkActionExportBackup": "전체 백업 내려받기",
-  "cmdkActionExportRecords": "탄막 기록 내보내기"
+  "cmdkActionExportRecords": "탄막 기록 내보내기",
+  "backupPackOverRestoreLimit": "압축 후에도 64 MB를 넘으면 복원할 수 없습니다. 쓰지 않는 큰 글꼴을 먼저 지우세요.",
+  "sessionsExportNotFound": "이 세션을 찾을 수 없어 내보낼 수 없습니다."
 }

@@ -255,12 +255,26 @@
         el.textContent = t("backupPreviewUnavailable");
         return;
       }
-      const j = await r.json();
-      el.textContent = t("backupPackSizeSummary", { count: j.file_count || 0, size: size(j.total_bytes) });
-      if (recEl) recEl.textContent = t("backupSizeOnly", { size: size((j.options || {}).records) });
+      packManifest = await r.json();
+      renderPackSummary();
+      if (recEl) recEl.textContent = t("backupSizeOnly", { size: size((packManifest.options || {}).records) });
     } catch (_) {
       el.textContent = t("backupPreviewFailedNetwork");
     }
+  }
+
+  // 還原上限 64 MB（壓縮後）。壓縮前就超過時先講：大型字型幾乎壓不小，
+  // 下載下來才發現還原不了就太晚了。
+  let packManifest = null;
+  function renderPackSummary() {
+    const el = document.getElementById("bk2-pack-summary");
+    if (!el || !packManifest) return;
+    const j = packManifest;
+    const withRecords = !!document.getElementById("bk2-pack-include-records")?.checked;
+    const total = (j.total_bytes || 0) + (withRecords ? (j.options || {}).records || 0 : 0);
+    let text = t("backupPackSizeSummary", { count: j.file_count || 0, size: size(total) });
+    if (total > MAX_PACK_BYTES) text += " " + t("backupPackOverRestoreLimit");
+    el.textContent = text;
   }
 
   async function fetchAssetPackSummary() {
@@ -391,6 +405,9 @@
   }
 
   async function exportRecords() {
+    // 下載的結果優先：還在路上的預覽回來時不要蓋掉「已匯出 N 筆」。
+    previewVersion++;
+    clearTimeout(previewTimer);
     try {
       const q = recordQuery();
       const res = await recordRequest(q);
@@ -514,8 +531,20 @@
       }
     }
     const text = utf8(await readBytes(file.slice(0, 64))).trimStart();
-    if (text.startsWith("{")) return "settings";
-    return null;
+    if (!text.startsWith("{")) return null;
+    // 設定快照是 {settings: {...}} 或直接是設定本身（鍵首字大寫，例如
+    // Color、Speed）。場次匯出等其他 JSON 不是設定檔。
+    try {
+      const parsed = JSON.parse(utf8(await readBytes(file)));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+      if (parsed.settings && typeof parsed.settings === "object" && !Array.isArray(parsed.settings)) {
+        return "settings";
+      }
+      const keys = Object.keys(parsed);
+      return keys.length && keys.every((k) => /^[A-Z]/.test(k)) ? "settings" : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   const restore = { file: null, kind: null, settings: null };
@@ -835,6 +864,7 @@
     document.getElementById("bk2-kind")?.addEventListener("change", (e) => showKind(e.target.value));
     document.getElementById("bk2-download")?.addEventListener("click", download);
     page?.querySelector('[data-bk2-kind="records"]')?.addEventListener("change", refreshRecordPreview);
+    document.getElementById("bk2-pack-include-records")?.addEventListener("change", renderPackSummary);
     document.getElementById("bk2-restore-file")?.addEventListener("change", () => {
       resetRestore();
       const el = document.getElementById("bk2-restore-out");

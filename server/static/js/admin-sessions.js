@@ -35,6 +35,7 @@
     total: 0,
     // 匯出面板：開著的場次 id、選的格式、個資開關（預設關）
     exportId: null,
+    exportExtra: null,
     exportFormat: "csv",
     exportPii: false,
     // Start true so first paint shows AdminSkeletons preview instead
@@ -156,7 +157,8 @@
       el.innerHTML = "";
       return;
     }
-    var sess = _state.sessions.find(function (s) { return s.id === _state.exportId; });
+    var sess = _state.sessions.find(function (s) { return s.id === _state.exportId; })
+      || (_state.exportExtra && _state.exportExtra.id === _state.exportId ? _state.exportExtra : null);
     if (!sess) { _state.exportId = null; el.hidden = true; el.innerHTML = ""; return; }
 
     var segs = _FORMATS.map(function (f) {
@@ -376,7 +378,22 @@
     var m = /[?&]export=([^&]+)/.exec(window.location.hash || "");
     if (!m) return;
     var id = decodeURIComponent(m[1]);
-    if (_state.sessions.some(function (s) { return s.id === id; })) _openExport(id);
+    if (_state.sessions.some(function (s) { return s.id === id; })) { _openExport(id); return; }
+    // 清單只列最近 100 場封存；場次詳情打得開更舊的那幾場，匯出也要打得開。
+    fetch("/admin/session/archive/" + encodeURIComponent(id), { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var sess = data && data.session;
+        if (!sess || sess.id !== id) {
+          if (window.showToast) window.showToast(ServerI18n.t("sessionsExportNotFound"), false);
+          return;
+        }
+        _state.exportExtra = sess;
+        _openExport(id);
+      })
+      .catch(function () {
+        if (window.showToast) window.showToast(ServerI18n.t("sessionsExportNotFound"), false);
+      });
   }
 
   function _bind() {

@@ -303,11 +303,12 @@
   // ── CSV export ───────────────────────────────────────────────────────────
 
   // 2026-12-24：由伺服器用同一個查詢產生，欄位與場次匯出、匯出與備份頁的
-  // 彈幕紀錄相同。帶上 IP 與裝置識別：這一頁本來就把它們列在結果裡。
+  // 彈幕紀錄相同。不帶 IP 與裝置識別：這一頁沒有「含個資」的選項；要個資
+  // 請從場次的匯出面板勾選。
   function _exportCsv() {
     if (!_state.results.length || !_state.url) return;
     var a = document.createElement("a");
-    a.href = _state.url + "&format=csv&include_pii=1";
+    a.href = _state.url + "&format=csv";
     a.rel = "noopener";
     document.body.appendChild(a);
     a.click();

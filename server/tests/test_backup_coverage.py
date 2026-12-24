@@ -81,8 +81,10 @@ def site(tmp_path, monkeypatch):
     (rt / "danmu_history.jsonl").write_text('{"text": "hi"}\n', encoding="utf-8")
     (rt / "sessions_archive.jsonl").write_text('{"id": "s"}\n', encoding="utf-8")
     (rt / "audit.log").write_text('{"kind": "login"}\n', encoding="utf-8")
-    # Rotated copies and other runtime files stay out.
+    # The rotated half of a log comes with it; other runtime files stay out.
     (rt / "audit.log.1").write_text("old\n", encoding="utf-8")
+    (rt / "danmu_history.jsonl.1").write_text('{"text": "older"}\n', encoding="utf-8")
+    (rt / "sessions_archive.jsonl.1").write_text("not a rotation\n", encoding="utf-8")
     (rt / "notes.txt").write_text("x", encoding="utf-8")
     return d
 
@@ -112,8 +114,11 @@ def test_export_with_records_option(site):
         "records/danmu_history.jsonl",
         "records/sessions_archive.jsonl",
         "records/audit.log",
+        "records/audit.log.1",
+        "records/danmu_history.jsonl.1",
     } <= names
-    assert "records/audit.log.1" not in names
+    # The session archive never rotates; a stray .1 next to it is not ours.
+    assert "records/sessions_archive.jsonl.1" not in names
     assert _manifest(raw)["options"] == ["records"]
 
 
@@ -145,6 +150,7 @@ def test_round_trip_to_an_empty_site(site, tmp_path, monkeypatch):
     assert (rt / "polls" / "abcdef12" / "q1.png").read_bytes() == PNG
     assert (b["user_fonts"] / "Party.ttf").read_bytes() == TTF
     assert (rt / "audit.log").read_text(encoding="utf-8") == '{"kind": "login"}\n'
+    assert (rt / "danmu_history.jsonl.1").read_text(encoding="utf-8") == '{"text": "older"}\n'
     # The history service read its file at startup.
     assert result["restart_required"] is True
 
@@ -181,7 +187,7 @@ def test_restored_logo_replaces_a_logo_of_another_type(site, tmp_path, monkeypat
         ("themes/x.yaml", b"- just\n- a list\n", "bad_content"),
         ("themes/x.yaml", b"\xff\xfe", "bad_content"),
         ("themes/x.json", b"{}", "not_part"),
-        ("records/danmu_history.jsonl.1", b"{}", "not_part"),
+        ("records/sessions_archive.jsonl.1", b"{}", "not_part"),
         ("records/other.log", b"x", "not_part"),
         ("records/audit.log", b"\xff\xfe\x00", "bad_content"),
     ],

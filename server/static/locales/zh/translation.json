@@ -3106,5 +3106,7 @@
   "backupSkipTooLarge": "檔案超過這一類的大小上限",
   "backupSkipBadContent": "內容和檔案類型不符",
   "cmdkActionExportBackup": "下載完整備份",
-  "cmdkActionExportRecords": "匯出彈幕紀錄"
+  "cmdkActionExportRecords": "匯出彈幕紀錄",
+  "backupPackOverRestoreLimit": "壓縮後若仍超過 64 MB，這份備份無法還原；可以先移除用不到的大型字型。",
+  "sessionsExportNotFound": "找不到這個場次，無法匯出。"
 }
