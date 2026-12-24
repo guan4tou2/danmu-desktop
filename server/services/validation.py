@@ -353,13 +353,16 @@ def _safe_compile_regex(pattern: str) -> None:
 def _check_replacement(pattern: str, replacement: str) -> None:
     """替換字串裡的反向參照（\\1、\\g<name>）要指得到正規式裡的群組。
 
-    不檢查的話規則照樣存得進去，之後每則命中的訊息在替換時都會出錯。替換字串在
-    sub() 一開始就解析，不必真的比對到東西；只在本行程編譯，不會卡住。
+    不檢查的話規則照樣存得進去，之後每則命中的訊息在替換時都會出錯。這裡只解析
+    替換字串（sub() 開始比對前做的同一步），不跑任何比對：使用者的正規式不能在本
+    行程沒有時限地跑，對空字串也一樣（有的寫法光比對空字串就要跑很久）。
     """
+    from re import _parser as _re_parser  # 3.11 起；sub() 自己用的就是它
+
     from . import rule_regex
 
     try:
-        rule_regex.compile_pattern(pattern).sub(replacement, "")
+        _re_parser.parse_template(replacement, rule_regex.compile_pattern(pattern))
     except (_re.error, IndexError) as exc:
         raise ValidationError(f"Invalid replacement: {exc}", "replacement")
 

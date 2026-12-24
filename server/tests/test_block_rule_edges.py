@@ -260,11 +260,55 @@ def test_when_the_retry_also_fails_the_write_goes_ahead_with_an_error(monkeypatc
     assert "downgrading to 5.8" not in caplog.text  # 只講一次
 
 
-# ── 命中紀錄的輪詢帶出場次狀態 ───────────────────────────────────────────
+def test_a_failed_retry_and_a_failed_write_keep_the_retry_pending(monkeypatch):
+    """複核：副本與寫檔一起失敗（磁碟滿）時原檔還在，下一次寫檔要再試副本。"""
+    state = {"broken": True}
+    _broken_copy(monkeypatch, state)
+    path = Path(filter_engine.path)
+    original = json.dumps(_LEGACY)
+    path.write_text(original, encoding="utf-8")
+    filter_engine.reload()
+
+    calls = {"n": 0}
+    original_write_bytes = type(filter_engine)._write_bytes
+
+    def failing_once(self, payload):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise engine_module.RuleSaveError("disk full")
+        return original_write_bytes(self, payload)
+
+    monkeypatch.setattr(type(filter_engine), "_write_bytes", failing_once)
+    with pytest.raises(engine_module.RuleSaveError):
+        filter_engine.add_rule({"type": "word", "pattern": "新字"})
+    assert path.read_text(encoding="utf-8") == original
+
+    state["broken"] = False  # 空間回來了
+    filter_engine.add_rule({"type": "word", "pattern": "新字"})
+    backup = Path(filter_engine.path + engine_module.LEGACY_BACKUP_SUFFIX)
+    assert backup.read_text(encoding="utf-8") == original
 
 
-def test_filter_events_report_whether_a_session_is_live(client):
-    _csrf(client)
-    assert client.get("/admin/filters/events").get_json()["session_live"] is False
-    session_service.open_session("測試場")
-    assert client.get("/admin/filters/events").get_json()["session_live"] is True
+# ── 複核：替換字串的檢查不跑比對 ─────────────────────────────────────────
+
+
+def test_checking_the_replacement_does_not_run_the_pattern():
+    """對空字串比對要跑很久的寫法：替換字串的檢查只解析，不能卡住伺服器。"""
+    import time
+
+    from server.services.validation import _check_replacement
+
+    started = time.monotonic()
+    _check_replacement(r"\A(?:|){40}\b", "x")
+    assert time.monotonic() - started < 1
+
+
+def test_editing_a_rule_into_an_invalid_replacement_is_refused(client):
+    rule_id = filter_engine.add_rule({"type": "replace", "pattern": "(貓)", "replacement": "狗"})
+    res = _post(
+        client,
+        "/admin/filters/update",
+        {"rule_id": rule_id, "updates": {"replacement": r"\2"}},
+    )
+    assert res.status_code == 400
+    assert filter_engine.get_rule(rule_id)["replacement"] == "狗"

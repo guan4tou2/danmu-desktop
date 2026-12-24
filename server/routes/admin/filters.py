@@ -182,7 +182,7 @@ def get_filter_events():
     to get only newer events; first call should pass 0 (or omit) to fetch
     the latest 50. Response also includes ``counts_24h`` (notifications use it).
     """
-    from ...services import filter_events, session_service
+    from ...services import filter_events
 
     try:
         since = int(request.args.get("since", "0") or 0)
@@ -199,8 +199,5 @@ def get_filter_events():
             "events": events,
             "latest_seq": latest_seq,
             "counts_24h": filter_events.counts_24h(),
-            # 封鎖規則頁開著時場次才開始或結束（別的分頁、別台裝置）：頁面靠這個
-            # 發現後重抓清單，期限選單與本場次規則才會跟著變。
-            "session_live": session_service.is_live(),
         }
     )

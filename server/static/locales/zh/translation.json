@@ -831,7 +831,7 @@
   "backupApplyPackConfirmLabel": "套用備份",
   "backupApplyFailedHeader": "套用失敗",
   "backupPackAppliedRestartHint": "已套用 {n} 個檔案 · 請重新啟動伺服器，還原的設定才會生效",
-  "backupSessionRulesNote": "這份備份有 {n} 條「到本場次結束」的封鎖規則。還原後立即生效，但目前這一場結束時會一起被清掉；要留著就在還原後改成永久或限時。",
+  "backupSessionRulesNote": "這份備份有 {n} 條「到本場次結束」的封鎖規則，還原後立即生效。場次結束時它們會一起被清掉：現在有場次就是這一場結束時，沒有就是下一場結束時。要留著就在還原後改成永久或限時。",
   "backupPackApplied": "已套用 {n} 個檔案",
   "backupApplyErrorToast": "套用錯誤：{msg}",
   "backupSelectAssetTarGzFirst": "請先選擇素材 .tar.gz 檔案",

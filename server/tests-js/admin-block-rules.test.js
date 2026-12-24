@@ -549,7 +549,9 @@ describe("block rule list", () => {
     await flush();
     editBtn("kw1").click();
     expect(document.getElementById("blockRuleInput").value).toBe("");
-    gates[1]();
+    // 按下鎖住的那條會再抓一次清單；新清單套上後就能編輯。
+    expect(gates).toHaveLength(3);
+    gates.slice(1).forEach((g) => g());
     await newer;
     await flush();
     respond = null;
@@ -557,24 +559,33 @@ describe("block rule list", () => {
     expect(document.getElementById("blockRuleInput").value).toBe("changed");
   });
 
-  test("a session starting in another tab refetches the list", async () => {
+  test("a session starting in another tab refetches the list, with the match log folded", async () => {
     sessionLive = false;
     await window.AdminBlockRules.refresh();
-    const before = calls.filter((c) => c.url === "/admin/filters/list").length;
+    expect(document.getElementById("blockRuleLog").open).toBe(false);
     const original = window.fetch.getMockImplementation();
-    window.fetch.mockImplementation(async () => ({
+    window.fetch.mockImplementation(async (url) => ({
       ok: true,
-      json: async () => ({ events: [], latest_seq: 0, session_live: true }),
+      json: async () =>
+        String(url).startsWith("/admin/session/current")
+          ? { status: "live" }
+          : { events: [], latest_seq: 0 },
     }));
+    const before = calls.filter((c) => c.url === "/admin/filters/list").length;
     sessionLive = true;
+    jest.useFakeTimers();
     try {
-      const fold = document.getElementById("blockRuleLog");
-      fold.open = true; // 打開命中紀錄就輪詢一次
-      fold.setAttribute("open", "");
-      await flush();
+      // 輪詢器在這個測試裡用假計時器重新掛上
+      document.getElementById("settings-grid").innerHTML = "";
+      await Promise.resolve();
+      jest.advanceTimersByTime(10500);
     } finally {
+      jest.useRealTimers();
       window.fetch.mockImplementation(original);
     }
+    await flush();
+    await flush();
+    expect(window.fetch.mock.calls.some(([u]) => String(u).startsWith("/admin/session/current"))).toBe(true);
     expect(calls.filter((c) => c.url === "/admin/filters/list").length).toBeGreaterThan(before);
     const opt = document.querySelector('#blockRuleLifetime option[value="session"]');
     expect(opt.hidden).toBe(false);

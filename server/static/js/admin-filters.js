@@ -837,6 +837,7 @@
   const _log = [];
   let _logSeq = 0;
   let _logStop = null;
+  let _sessionStop = null;
 
   function fmtLogTime(ts) {
     const d = new Date(ts * 1000); // epoch seconds from server
@@ -872,13 +873,25 @@
     }).join("");
   }
 
+  // 場次在別的分頁或裝置開始／結束：先改期限選單，再重抓清單（本場次規則會變）。
+  // 先改 _sessionLive，清單抓不到時才不會每一輪都重抓、每一輪都跳錯誤提示。
+  async function pollSessionState() {
+    try {
+      const r = await fetch("/admin/session/current", { credentials: "same-origin" });
+      if (!r.ok) return;
+      const live = (await r.json()).status === "live";
+      if (live === _sessionLive) return;
+      _sessionLive = live;
+      syncLifetime();
+      refresh();
+    } catch (_) { /* 下一輪再問 */ }
+  }
+
   async function pollFilterEvents() {
     try {
       const r = await fetch(`/admin/filters/events?since=${_logSeq}`, { credentials: "same-origin" });
       if (!r.ok) return;
       const data = await r.json();
-      // 場次在別的分頁或裝置開始／結束：重抓清單，期限選單與本場次規則跟著更新。
-      if (typeof data.session_live === "boolean" && data.session_live !== _sessionLive) refresh();
       if (!Array.isArray(data.events) || data.events.length === 0) return;
       // Server returns newest-first; merge into front, cap at LIVE_LOG_MAX.
       _log.unshift(...data.events);
@@ -952,7 +965,12 @@
         const rule = _rules.find((r) => r.id === edit.dataset.ruleId);
         // 這一條的儲存還在送：現在打開會載入送出前的舊值，再存一次就把剛才的修改蓋回去。
         // 等它回來（清單會重新整理）再編輯。
-        if (rule && !_savingIds.has(rule.id) && !_staleUntil.has(rule.id)) startEdit(rule);
+        if (rule && _staleUntil.has(rule.id) && !_savingIds.has(rule.id)) {
+          // 存好後的那次整理沒套上（被蓋過或失敗）：再抓一次，套上後就能編輯。
+          refresh();
+        } else if (rule && !_savingIds.has(rule.id)) {
+          startEdit(rule);
+        }
       }
     });
 
@@ -961,6 +979,13 @@
       el: () => el("filterLiveLog"),
       intervalMs: 4000,
       tick: pollFilterEvents,
+    });
+    // 命中紀錄收合時不輪詢，所以場次狀態另外問：跟著規則清單（頁面看得見就問）。
+    if (_sessionStop) _sessionStop();
+    _sessionStop = window.AdminUtils.pollWhileVisible({
+      el: () => el("blockRuleList"),
+      intervalMs: 10000,
+      tick: pollSessionState,
     });
   }
 
