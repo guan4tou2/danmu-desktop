@@ -84,7 +84,7 @@
         </div>
 
         <button type="button" class="viewer-state-action" data-vs-action="hide">${text("viewerReturnChat")}</button>
-        ${voteId ? `<div class="viewer-state-trace">${text("viewerVoteRef")} ${_escape(voteId)}${fpShort ? " · " + _escape(fpShort) : ""}</div>` : ""}
+        ${voteId ? `<div class="viewer-state-trace">${text("viewerVoteRef")} ${_escape(voteId)}${fpShort ? text("uiListSep") + _escape(fpShort) : ""}</div>` : ""}
       </div>`;
   }
 

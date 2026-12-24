@@ -24,7 +24,7 @@ test("並列的選項都標示領先，結束後不指定唯一勝方", () => {
   expect(root.querySelector("[data-poll-time]")).toBeNull();
   render([3, 1, 3]);
   expect(root.querySelector(".winner-label").textContent).toBe("A、C");
-  expect(root.textContent).toContain("並列最高票 · 各 3 票");
+  expect(root.textContent).toContain("並列最高票，各 3 票");
   expect(root.querySelector(".winner-letter")).toBeNull();
 });
 

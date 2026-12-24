@@ -741,7 +741,15 @@ def test_viewer_custom_color_and_fractional_speed_reach_animation(
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
-        page.goto(f"http://127.0.0.1:{http_port}/")
+        # 開頁時的 /get_settings 回來會重設顏色欄位（applyColorSettings 會發 input
+        # 事件、清掉 aria-invalid）。CI 機器慢時它常在下面 fill 之後才到，所以先等它。
+        with page.expect_response(lambda r: "/get_settings" in r.url) as settings_resp:
+            page.goto(f"http://127.0.0.1:{http_port}/")
+        settings_resp.value.finished()
+        # 回應讀完後 .then() 鏈還要跑完（res.json() 與套用），多等兩個影格。
+        page.evaluate(
+            "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+        )
         # 函式形式：字串表達式會走 eval，轪詢時被頁面 CSP（無 unsafe-eval）擋下。
         page.wait_for_function(
             "() => document.querySelector('#overlayStatus').dataset.connected === 'true'"

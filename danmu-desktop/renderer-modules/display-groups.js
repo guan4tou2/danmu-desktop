@@ -59,7 +59,7 @@ function initGroups(api, refresh) {
       const chosen = document.createElement("input");
       chosen.type = "checkbox";
       chosen.checked = !profile?.ids || profile.ids.includes(id);
-      title.append(chosen, (i+1)+" · "+label+" · "+b.width+"×"+b.height);
+      title.append(chosen, (i+1)+". "+label+" ("+b.width+"×"+b.height+")");
       legend.append(title);
       row.append(legend);
       function update() {

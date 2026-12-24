@@ -140,7 +140,7 @@
     const highest = Math.max(0, ...options.map(o => Number(o.count) || 0));
     const leaders = options.filter(o => Number(o.count) === highest);
     if (!highest || leaders.length > 1) {
-      const result = highest ? `並列最高票 · 各 ${highest} 票` : "本題無人投票";
+      const result = highest ? `並列最高票，各 ${highest} 票` : "本題無人投票";
       const keys = highest ? leaders.map(o => _esc(o.key)).join("、") : "";
       return `<div class="poll-overlay poll-overlay--celebration">
         <div class="poll-overlay-celebration-top"><div class="question">${_esc(data.question || "")}</div></div>
@@ -148,7 +148,7 @@
           <div class="winner-label">${keys}</div>
           <div class="winner-stats">${result}</div>
         </div>
-        <div class="poll-overlay-celebration-foot">投票結果 · 共 ${total} 票</div>
+        <div class="poll-overlay-celebration-foot">投票結果：共 ${total} 票</div>
       </div>`;
     }
     const winner = leaders[0];
@@ -187,12 +187,12 @@
           <div class="winner-label">${_esc(winner.text || winner.label || "")}</div>
           <div class="winner-stats">
             <span class="pct" style="color:${winnerColor}">${winnerPct}%</span>
-            <span class="votes">最高票 · ${highest} / ${total} 票</span>
+            <span class="votes">最高票：${highest} / ${total} 票</span>
           </div>
         </div>
 
         <div class="poll-overlay-celebration-foot">
-          投票結果 · 共 ${total} 票
+          投票結果：共 ${total} 票
         </div>
       </div>`;
   }

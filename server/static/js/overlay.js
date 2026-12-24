@@ -101,7 +101,7 @@
         return _joinReachable() ? "用手機掃描 QR 連入 " + host : "打字，就會飛到這個螢幕上";
       },
       noteHtml: function (code) { return '或輸入 6 碼連線碼: <span class="overlay-idle-pair-code" id="overlayIdlePairCode">' + code + '</span>'; },
-      actionsHtml: '<span class="overlay-idle-hint">⌥⌘C 複製配對碼 · ESC 進入設定</span>',
+      actionsHtml: '<span class="overlay-idle-hint">⌥⌘C 複製配對碼，ESC 進入設定</span>',
     },
     // 2026-09-08：這個狀態實際上只有**重連**會進來（見 onclose 的
     // _setIdleState("scanning")），首次配對握手從來沒有人呼叫過它。原本的
@@ -110,10 +110,10 @@
     scanning: {
       label: "重新連線中",
       subtitle: function (host) {
-        return _joinReachable() ? "與 " + host + " 的連線中斷 · 正在重試" : "連線中斷 · 正在重試";
+        return _joinReachable() ? "與 " + host + " 的連線中斷，正在重試" : "連線中斷，正在重試";
       },
       noteHtml: function () { return "觀眾送出的訊息會排隊，連上後補播"; },
-      actionsHtml: '<span class="overlay-idle-hint">⌥⌘C 複製配對碼 · ESC 進入設定</span>',
+      actionsHtml: '<span class="overlay-idle-hint">⌥⌘C 複製配對碼，ESC 進入設定</span>',
     },
     // `paired` 目前沒有任何呼叫端，但 `window.OverlayIdle.setState` 是公開的。
     // 原本的副標寫死「247 位觀眾已進入」——那是原型稿的數字，一旦有人接上
@@ -121,15 +121,15 @@
     paired: {
       label: "已連線",
       subtitle: function () { return "觀眾可以開始送彈幕了"; },
-      noteHtml: function () { return "Danmu Fire 已啟動 · 你可以講話了"; },
-      actionsHtml: '<button type="button" class="overlay-idle-btn overlay-idle-btn-primary" data-overlay-idle-action="broadcast">開始顯示 · SPACE</button>',
+      noteHtml: function () { return "Danmu Fire 已啟動，你可以講話了"; },
+      actionsHtml: '<button type="button" class="overlay-idle-btn overlay-idle-btn-primary" data-overlay-idle-action="broadcast">開始顯示（SPACE）</button>',
     },
     failed: {
       label: "連線失敗",
       subtitle: function (host) {
-        return _joinReachable() ? "找不到 " + host + " · 檢查網路" : "連線失敗 · 檢查網路";
+        return _joinReachable() ? "找不到 " + host + "，請檢查網路" : "連線失敗，請檢查網路";
       },
-      noteHtml: function () { return "確認 Server 啟動 · 或手動輸入 /ws 位址"; },
+      noteHtml: function () { return "確認伺服器已啟動，或手動輸入 /ws 位址"; },
       actionsHtml:
         '<button type="button" class="overlay-idle-btn overlay-idle-btn-primary" data-overlay-idle-action="retry">重試連線</button>' +
         '<button type="button" class="overlay-idle-btn overlay-idle-btn-secondary" data-overlay-idle-action="manual">手動輸入位址</button>',
@@ -328,7 +328,7 @@
       el.innerHTML = ''
         + '<div class="overlay-silent__chrome">'
         + '  <div class="overlay-silent__brand">Danmu Fire</div>'
-        + '  <span class="overlay-silent__mode">顯示層 · 靜默模式</span>'
+        + '  <span class="overlay-silent__mode">顯示層（靜默模式）</span>'
         + '  <span class="overlay-silent__pill">'
         + '    <span class="overlay-silent__pill-dot"></span>未連線'
         + '  </span>'
@@ -340,12 +340,12 @@
         + '    </div>'
         + '  </div>'
         + '  <div class="overlay-silent__title">重新連線中</div>'
-        + '  <div class="overlay-silent__sub" data-silent-sub>連不到伺服器 · — 秒後再試</div>'
+        + '  <div class="overlay-silent__sub" data-silent-sub>連不到伺服器，— 秒後再試</div>'
         + '  <div class="overlay-silent__note">已暫停顯示彈幕</div>'
-        + '  <div class="overlay-silent__attempt" data-silent-attempt>第 — 次嘗試 · 間隔逐次加倍</div>'
+        + '  <div class="overlay-silent__attempt" data-silent-attempt>第 — 次嘗試，間隔逐次加倍</div>'
         + '</div>'
-        + '<div class="overlay-silent__last" data-silent-last>上次連線 · —</div>'
-        + '<div class="overlay-silent__target" data-silent-target>連線位址 · —</div>';
+        + '<div class="overlay-silent__last" data-silent-last>上次連線：—</div>'
+        + '<div class="overlay-silent__target" data-silent-target>連線位址：—</div>';
       document.body.appendChild(el);
       _silentModeEl = el;
     }
@@ -356,9 +356,9 @@
     var attemptEl = el.querySelector("[data-silent-attempt]");
     var lastEl = el.querySelector("[data-silent-last]");
     var targetEl = el.querySelector("[data-silent-target]");
-    if (subEl) subEl.textContent = "連不到伺服器 · " + backoffSec + " 秒後再試";
-    if (attemptEl) attemptEl.textContent = "第 " + info.attempt + " 次嘗試 · 間隔逐次加倍 · 下次 " + backoffSec + " 秒後";
-    if (targetEl) targetEl.textContent = "連線位址 · " + (info.target || "—");
+    if (subEl) subEl.textContent = "連不到伺服器，" + backoffSec + " 秒後再試";
+    if (attemptEl) attemptEl.textContent = "第 " + info.attempt + " 次嘗試，間隔逐次加倍，下次 " + backoffSec + " 秒後";
+    if (targetEl) targetEl.textContent = "連線位址：" + (info.target || "—");
 
     if (!_silentTimer) {
       _silentTimer = setInterval(function () {
@@ -370,9 +370,9 @@
         else label = Math.floor(ago / 60) + " 分 " + Math.floor(ago % 60) + " 秒前";
         var d = new Date(_silentLastConnected);
         var pad = function (n) { return ("0" + n).slice(-2); };
-        lastNode.textContent = "上次連線 · "
+        lastNode.textContent = "上次連線："
           + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds())
-          + " · " + label;
+          + "（" + label + "）";
       }, 1000);
     }
   }

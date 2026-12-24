@@ -244,7 +244,7 @@
     const v = nicknameInput ? (nicknameInput.value || "").trim() : "";
     const shown = v || anonLabel();
     const who = $("[data-sendbar-nick]");
-    if (who) who.textContent = shown + "\u00a0·\u00a0";
+    if (who) who.textContent = shown;
     $$("[data-sheet-preview-nick]").forEach((el) => { el.textContent = v; });
     const count = $("[data-nickname-count]");
     if (count) count.textContent = v.length + "/12";

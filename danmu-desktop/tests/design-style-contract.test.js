@@ -304,7 +304,7 @@ test("Desktop runtime shells do not expose old Overlay labels", () => {
   expect(childHtml).not.toContain("fonts.gstatic.com");
   // 2026-09-08 設計稿 14：這面畫面觀眾會在投影幕上看到，不該是全大寫英文。
   // 上一輪把 OVERLAY 改成 DESKTOP，這一輪照詞彙表改成「顯示層」並改白話。
-  expect(overlayJs).toContain("顯示層 · 靜默模式");
+  expect(overlayJs).toContain("顯示層（靜默模式）");
   expect(overlayJs).toContain("已暫停顯示彈幕");
   for (const dead of [
     "OVERLAY · SILENT MODE", "OVERLAY PAUSED",
@@ -314,7 +314,7 @@ test("Desktop runtime shells do not expose old Overlay labels", () => {
     expect(overlayJs).not.toContain(dead);
   }
   expect(overlayTemplate).toContain("<title>Danmu Fire Desktop</title>");
-  expect(overlayTemplate).toContain("Danmu Fire · 顯示層");
+  expect(overlayTemplate).toContain(">Danmu Fire 顯示層<");
   expect(overlayTemplate).not.toContain("<title>Danmu Fire Overlay</title>");
   expect(overlayTemplate).not.toContain("DANMU FIRE · OVERLAY");
   expect(overlayTemplate).not.toContain("DANMU FIRE · DESKTOP");

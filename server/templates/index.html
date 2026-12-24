@@ -232,7 +232,7 @@
 
         <!-- ── 送出列 ──────────────────────────────────────────────
              設計稿 05：48px 輸入框 ＋ 48px 圓形送出鍵；下面一行
-             「小明 · 改暱稱」與字數。限流時送出鍵變倒數（is-cooldown）。 -->
+             「小明　改暱稱」與字數。限流時送出鍵變倒數（is-cooldown）。 -->
         <div class="viewer-sendbar">
           <div
             id="sendStatusBanner"
@@ -440,7 +440,7 @@
             <div id="effectControl" class="viewer-sheet-group">
               <div class="viewer-sheet-group-label">
                 <span data-i18n="effects">效果</span>
-                <span class="viewer-sheet-group-note"> · <span data-i18n="viewerEffectsMulti">可多選</span></span>
+                <span class="viewer-sheet-group-note"><span data-i18n="viewerEffectsMulti">可多選</span></span>
               </div>
               <div
                 id="effectButtons"
@@ -504,7 +504,7 @@
                 <div id="opacityControl" class="viewer-sheet-group"{% if not options.Opacity[0] %} hidden{% endif %}>
                   <div class="viewer-sheet-group-label">
                     <span data-i18n="opacity">透明度</span>
-                    <span class="viewer-sheet-group-note"> · <span id="opacityValue">{{ options.Opacity[3] }}</span>%</span>
+                    <span class="viewer-sheet-group-note"><span id="opacityValue">{{ options.Opacity[3] }}</span>%</span>
                   </div>
                   <input
                     type="range"
@@ -521,7 +521,7 @@
                 <div id="speedControl" class="viewer-sheet-group"{% if not options.Speed[0] %} hidden{% endif %}>
                   <div class="viewer-sheet-group-label">
                     <span data-i18n="speed">速度</span>
-                    <span class="viewer-sheet-group-note"> · <span id="speedValue">{{
+                    <span class="viewer-sheet-group-note"><span id="speedValue">{{
                       "%.1f"|format(options.Speed[3]) }}</span>x</span>
                   </div>
                   <input
@@ -602,7 +602,6 @@
         </svg>
         GitHub
       </a>
-      <span class="site-footer-separator" aria-hidden="true">·</span>
       <p class="site-footer-version">Danmu Fire v{{ app_version }}</p>
     </footer>
   </div>

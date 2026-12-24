@@ -308,10 +308,6 @@ summary:focus-visible {
   color: var(--color-ink-accent);
 }
 
-.site-footer-separator {
-  color: var(--color-text-secondary);
-}
-
 .site-footer-version {
   color: var(--color-text-secondary);
   font-size: 0.8125rem;

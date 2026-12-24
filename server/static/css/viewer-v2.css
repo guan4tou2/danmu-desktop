@@ -2061,7 +2061,7 @@ body:has(.viewer-offline-card) #viewerPollPane { display: none; }
 .viewer-sendbar-meta__who {
   display: inline-flex;
   align-items: center;
-  gap: 0;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -2214,7 +2214,7 @@ body:has(.viewer-offline-card) #viewerPollPane { display: none; }
   color: var(--color-text-secondary);
 }
 
-.viewer-sheet-group-note { font-weight: 400; color: var(--color-text-secondary); }
+.viewer-sheet-group-note { font-weight: 400; color: var(--color-text-secondary); margin-inline-start: var(--space-2); }
 
 /* 分段控制 —— 大小、位置共用（設計稿 03） */
 .viewer-seg {

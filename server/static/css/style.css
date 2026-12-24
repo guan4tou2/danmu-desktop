@@ -3304,10 +3304,6 @@ summary:focus-visible {
   color: var(--color-ink-accent);
 }
 
-.site-footer-separator {
-  color: var(--color-text-secondary);
-}
-
 .site-footer-version {
   color: var(--color-text-secondary);
   font-size: 0.8125rem;
@@ -5233,7 +5229,7 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   background: color-mix(in srgb, var(--color-primary) 7%, transparent);
 }
 .admin-em-v4__upzone.is-dragover .admin-em-v4__uptitle::after {
-  content: " · 放開以上傳";
+  content: "（放開以上傳）";
   color: var(--color-ink-accent);
   font-weight: 600;
 }
@@ -5260,7 +5256,7 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
   animation: dropzone-spin 0.8s linear infinite;
 }
 .admin-em-v4__upzone.is-dropping .admin-em-v4__uptitle::after {
-  content: " · 處理中...";
+  content: "（處理中…）";
   color: var(--color-ink-accent);
 }
 

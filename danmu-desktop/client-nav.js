@@ -146,10 +146,11 @@
         chip.type = "button";
         chip.className = "client-screen-chip";
         var title = opt.textContent || opt.value || "Screen";
-        // Split "主螢幕 · 2560×1600" style labels into name + meta if " · " present
-        var parts = title.split(/\s·\s/);
-        var name = parts[0] || title;
-        var meta = parts.slice(1).join(" · ") || opt.value;
+        // display-select 的標籤是「主螢幕 (Built-in, 2560×1600)」：括號前是名稱，
+        // 括號裡是細節。
+        var m = title.match(/^(.*?) \((.*)\)$/);
+        var name = (m && m[1]) || title;
+        var meta = (m && m[2]) || opt.value;
         chip.innerHTML =
           '<div class="head">' +
           '<span class="box"></span>' +
@@ -205,8 +206,8 @@
           if (window.API && typeof window.API.sendTestDanmu === "function") {
             var text = (typeof i18n !== "undefined")
               ? i18n.t("overlayTestDanmuText")
-              : "測試彈幕 · Danmu Fire ✓";
-            if (text === "overlayTestDanmuText") text = "測試彈幕 · Danmu Fire ✓";
+              : "測試彈幕：Danmu Fire ✓";
+            if (text === "overlayTestDanmuText") text = "測試彈幕：Danmu Fire ✓";
             window.API.sendTestDanmu(
               text,
               100,

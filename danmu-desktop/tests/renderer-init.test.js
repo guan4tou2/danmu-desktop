@@ -52,7 +52,7 @@ describe("renderer entry init", () => {
 
     const options = [...document.querySelectorAll("#screen-select option")];
     expect(options.map((o) => o.dataset.displayId)).toEqual(["101", "202"]);
-    expect(options[0].textContent).toBe("主螢幕 · Built-in · 2560×1600");
+    expect(options[0].textContent).toBe("主螢幕 (Built-in, 2560×1600)");
     expect(window.API.setOverlayDisplayId).toHaveBeenCalledWith(101);
 
     // display-select registers the hotplug listener (update-display-options

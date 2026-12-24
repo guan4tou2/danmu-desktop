@@ -225,7 +225,7 @@ def test_entry_qr_is_readable_from_ten_metres():
     css = _strip_comments(_read("danmu-desktop/child.css"))
     assert "掃 QR 或打開" in html
     assert "打字，就會飛到這個螢幕上" in html
-    assert "已就緒 · 等待第一則彈幕" in html
+    assert "已就緒，等待第一則彈幕" in html
     assert "width: 260px" in css
     assert "DESKTOP READY" not in html and "DESKTOP READY" not in css
     assert ".overlay-idle-backdrop { display: none; }" in css
