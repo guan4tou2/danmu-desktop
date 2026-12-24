@@ -28,6 +28,7 @@ describe("system › extensions folds", () => {
       saveDetailsState() {},
       pollWhileVisible: () => () => {},
       copyText() {},
+      withNote: (l, n) => (n ? `${l} (${n})` : l),
     };
     window.fetch = jest.fn(() => new Promise(() => {}));
     window.csrfFetch = window.fetch;

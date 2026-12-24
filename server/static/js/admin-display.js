@@ -631,7 +631,7 @@
 
   function pillHtml(row) {
     const enabled = rowEnabled(row);
-    const label = escapeHtml(window.AdminUtils.joinList([t(row.labelKey), t("displayColAudience")]));
+    const label = escapeHtml(window.AdminUtils.withNote(t(row.labelKey), t("displayColAudience")));
     const text = escapeHtml(enabled ? t("displayCustomizable") : t("displayLocked"));
     // 後端沒有對應旗標的列：開關照現況顯示，但按不動（不偷偷改觀眾端行為）。
     const attrs = row.fixed

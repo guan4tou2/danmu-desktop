@@ -281,7 +281,7 @@
           </div>
         </div>
         <div class="admin-font-subset-section">
-          <div class="admin-ui-monolabel">${ServerI18n.t("fontsSubsetPresetsLabel")}${ServerI18n.t("uiListSep")}${ServerI18n.t("fontsSecPresets")}</div>
+          <div class="admin-ui-monolabel">${window.AdminUtils.withNote(ServerI18n.t("fontsSubsetPresetsLabel"), ServerI18n.t("fontsSecPresets"))}</div>
           <div class="admin-font-subset-chips">${chips}</div>
         </div>
         <div class="admin-font-subset-section">

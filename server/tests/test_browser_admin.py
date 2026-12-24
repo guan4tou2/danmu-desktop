@@ -1203,7 +1203,7 @@ def test_live_feed_columns_do_not_overlap(admin_page, width, theme):
     rows = page.locator(".admin-live-feed-row")
     expect(rows).to_have_count(3)
     expect(rows.first).to_be_visible()
-    expect(rows.locator(".admin-live-feed-tag")).to_have_text("Slido、top_fixed")
+    expect(rows.locator(".admin-live-feed-tag")).to_have_text("Slido，top_fixed")
     for row in rows.all():
         row.focus()
         boxes = row.evaluate("""row => {

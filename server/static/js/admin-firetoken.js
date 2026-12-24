@@ -44,7 +44,7 @@
               <div class="admin-ft-token-head">
                 <span class="admin-ft-token-icon">⚿</span>
                 <div class="admin-ft-token-title">
-                  <div class="name">Fire Token${ServerI18n.t("uiListSep")}${ServerI18n.t("firetokenSharedSecretLabel")}</div>
+                  <div class="name">${window.AdminUtils.withNote("Fire Token", ServerI18n.t("firetokenSharedSecretLabel"))}</div>
                   <div class="meta">${ServerI18n.t("firetokenCardMeta")}<span data-ft-ceiling></span></div>
                 </div>
                 <span class="admin-ft-status" data-ft-status>${ServerI18n.t("firetokenStatusLoading")}</span>

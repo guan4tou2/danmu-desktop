@@ -243,7 +243,7 @@
           <summary>${escapeHtml(t("blkMoreTitle"))}</summary>
           <div class="admin-block-more">
             <label class="admin-block-num">
-              <span>${escapeHtml(window.AdminUtils.joinList([t("uiColPriority"), t("fltPriorityTail")]))}</span>
+              <span>${escapeHtml(window.AdminUtils.withNote(t("uiColPriority"), t("fltPriorityTail")))}</span>
               <input type="number" id="blockRulePriority" class="admin-ui-input" value="0" min="0" max="9999" />
             </label>
             <div class="admin-mod-addrow">

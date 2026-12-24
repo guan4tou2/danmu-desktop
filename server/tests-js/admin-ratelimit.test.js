@@ -75,6 +75,7 @@ describe("send limits page", () => {
       return json({ scopes, persisted: true });
     });
     document.body.innerHTML = '<div id="app-container"><div id="settings-grid"></div></div>';
+    loadScript("admin-utils.js");
     loadScript("admin-ratelimit.js");
   });
 

@@ -556,7 +556,7 @@
               <div class="admin-polls-results-list">
                 <div class="admin-poll-card-head">
                   <span class="title">${ServerI18n.t("pollBuilderFullResultsTitle")}</span>
-                  <span class="poll-caption">${ServerI18n.t("uiResults")}${ServerI18n.t("uiListSep")}${ServerI18n.t("pollBuilderVoteCount", { n: totalVotes })}</span>
+                  <span class="poll-caption">${window.AdminUtils.withNote(ServerI18n.t("uiResults"), ServerI18n.t("pollBuilderVoteCount", { n: totalVotes }))}</span>
                 </div>
                 ${ranked.map(o => {
                   const pct = totalVotes > 0 ? (o.count / totalVotes) * 100 : 0;

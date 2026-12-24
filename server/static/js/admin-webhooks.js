@@ -169,7 +169,7 @@
             <!-- Delivery log table -->
             <div class="admin-ui-card admin-wh-log-card">
               <div class="admin-ui-section-head admin-wh-section-head">
-                <span class="admin-ui-monolabel">${ServerI18n.t("webhooksDeliveryLogLabel")}${ServerI18n.t("uiListSep")}${ServerI18n.t("webhooksLogLiveLabel")}</span>
+                <span class="admin-ui-monolabel">${window.AdminUtils.withNote(ServerI18n.t("webhooksDeliveryLogLabel"), ServerI18n.t("webhooksLogLiveLabel"))}</span>
                 <span class="admin-ui-spacer" aria-hidden="true"></span>
                 <span class="admin-ui-chip-group admin-wh-log-filters" data-wh-log-filters>
                   <button type="button" class="admin-ui-chip admin-wh-log-filter is-active" data-wh-log-filter="all">${ServerI18n.t("webhooksFilterAll")}</button>
@@ -418,7 +418,7 @@
       const name = ServerI18n.t(evt.labelKey);
       return {
         slug,
-        label: name ? name + ServerI18n.t("uiListSep") + slug : slug,
+        label: name ? window.AdminUtils.withNote(name, slug) : slug,
         title: name,
       };
     }
@@ -430,7 +430,7 @@
     const name = (evt && evt[lang] ? String(evt[lang]) : "") || en || zh;
     return {
       slug,
-      label: name ? name + ServerI18n.t("uiListSep") + slug : slug,
+      label: name ? window.AdminUtils.withNote(name, slug) : slug,
       title: name,
     };
   }

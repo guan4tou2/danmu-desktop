@@ -119,12 +119,12 @@
             <div class="admin-vt-card">
               <div class="admin-vt-card-head"><span class="title">${ServerI18n.t("viewerThemeFontTitle")}</span><span class="admin-vt-note">${ServerI18n.t("viewerThemeFontKickerNote")}</span></div>
               <select data-vt-font>
-                <option value="Zen Kaku Gothic New">Zen Kaku${ServerI18n.t("uiListSep")}${ServerI18n.t("viewerThemeFontDescDefault")}</option>
-                <option value="Noto Sans TC">Noto Sans TC${ServerI18n.t("uiListSep")}${ServerI18n.t("viewerThemeFontDescNotoTC")}</option>
-                <option value="Chakra Petch">Chakra Petch${ServerI18n.t("uiListSep")}${ServerI18n.t("viewerThemeFontDescChakra")}</option>
-                <option value="Bebas Neue">Bebas Neue${ServerI18n.t("uiListSep")}${ServerI18n.t("viewerThemeFontDescBebas")}</option>
-                <option value="IBM Plex Mono">IBM Plex Mono${ServerI18n.t("uiListSep")}${ServerI18n.t("viewerThemeFontDescMono")}</option>
-                <option value="system-ui">System UI${ServerI18n.t("uiListSep")}${ServerI18n.t("viewerThemeFontDescSystem")}</option>
+                <option value="Zen Kaku Gothic New">${window.AdminUtils.withNote("Zen Kaku", ServerI18n.t("viewerThemeFontDescDefault"))}</option>
+                <option value="Noto Sans TC">${window.AdminUtils.withNote("Noto Sans TC", ServerI18n.t("viewerThemeFontDescNotoTC"))}</option>
+                <option value="Chakra Petch">${window.AdminUtils.withNote("Chakra Petch", ServerI18n.t("viewerThemeFontDescChakra"))}</option>
+                <option value="Bebas Neue">${window.AdminUtils.withNote("Bebas Neue", ServerI18n.t("viewerThemeFontDescBebas"))}</option>
+                <option value="IBM Plex Mono">${window.AdminUtils.withNote("IBM Plex Mono", ServerI18n.t("viewerThemeFontDescMono"))}</option>
+                <option value="system-ui">${window.AdminUtils.withNote("System UI", ServerI18n.t("viewerThemeFontDescSystem"))}</option>
               </select>
               <div class="admin-vt-font-specimen" data-vt-font-specimen>${ServerI18n.t("viewerThemeFontSpecimen")}</div>
             </div>

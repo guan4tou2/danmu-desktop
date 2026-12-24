@@ -1703,7 +1703,7 @@
   "extTokenDeepLink": "자세히",
   "extTokenCopyBtn": "복사",
   "extPageNote": "Slido, OBS, Discord의 메시지를 화면에 연결하거나 미리 채운 링크를 만듭니다.",
-  "extToastTokenGenerated": "Fire Token이 생성되었습니다. 클립보드에 복사됨",
+  "extToastTokenGenerated": "Fire Token이 생성되었습니다. 클립보드에 복사했습니다",
   "extToastTokenRevoked": "Fire Token이 취소되었습니다",
   "extTokenPrefixHint": "{prefix} (앞 6자리만 표시됨, 전체 값은 생성 직후에만 볼 수 있음)",
   "extTokenNotSetHint": "미설정. '생성'을 클릭하여 Fire Token 생성",
@@ -2147,7 +2147,7 @@
   "schPageNote": "정해진 간격으로 탄막을 차례로 보냅니다. 시간은 서버 기준입니다.",
   "schAddLabel": "스케줄 추가",
   "schIntervalSec": "간격 (초)",
-  "schJobsRunning": "작업 (실행 중)",
+  "schJobsRunning": "실행 중인 작업",
   "pluginsPageNote2": "서버측 Python 플러그인; 업로드 5초 후 핫로드 — 탄막 가로채기, 수정, 자동 응답.",
   "pluginsCountUnit": "개",
   "pluginsRemoveTitleAttr": "이 사용자 플러그인 제거",
@@ -3147,5 +3147,6 @@
   "pluginsConsoleEmptyLevel": "아직 {level} 수준의 기록이 없습니다.",
   "sessionDetailAnnCount": "메모 {n}개",
   "webhooksLastDelivery": "마지막 전송 {when}",
-  "auditActor_auto": "자동"
+  "auditActor_auto": "자동",
+  "uiNoteFormat": "{label} ({note})"
 }

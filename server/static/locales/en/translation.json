@@ -2147,7 +2147,7 @@
   "schPageNote": "Sends danmu in turn at a fixed interval, using the server clock.",
   "schAddLabel": "Add schedule",
   "schIntervalSec": "Interval (seconds)",
-  "schJobsRunning": "Jobs (running)",
+  "schJobsRunning": "Running jobs",
   "pluginsPageNote2": "Server-side Python plugins; hot-loaded 5s after upload — intercept, rewrite or auto-reply to danmu.",
   "pluginsCountUnit": "",
   "pluginsRemoveTitleAttr": "Remove this user-uploaded plugin",
@@ -3147,5 +3147,6 @@
   "pluginsConsoleEmptyLevel": "No {level} lines yet.",
   "sessionDetailAnnCount": "{n} notes",
   "webhooksLastDelivery": "Last sent {when}",
-  "auditActor_auto": "Auto"
+  "auditActor_auto": "Auto",
+  "uiNoteFormat": "{label} ({note})"
 }

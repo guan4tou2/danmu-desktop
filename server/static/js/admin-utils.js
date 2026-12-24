@@ -256,9 +256,19 @@
     return parts.filter(function (p) { return p !== null && p !== undefined && p !== ""; }).join(sep);
   }
 
+  // 標籤加一段補充說明（「間隔（秒）」「Signing secret (HMAC)」）。不做跳脫：
+  // 呼叫端照原本的方式處理 HTML。
+  function withNote(label, note) {
+    if (note === null || note === undefined || note === "") return label;
+    const t = window.ServerI18n ? window.ServerI18n.t("uiNoteFormat") : "";
+    const fmt = t && t !== "uiNoteFormat" ? t : "{label} ({note})";
+    return fmt.replace("{label}", function () { return label; }).replace("{note}", function () { return note; });
+  }
+
   window.AdminUtils = {
     downloadAuditJson: downloadAuditJson,
     joinList: joinList,
+    withNote: withNote,
     auditEventLabel: auditEventLabel,
     auditSourceLabel: auditSourceLabel,
     csvCell: csvCell,

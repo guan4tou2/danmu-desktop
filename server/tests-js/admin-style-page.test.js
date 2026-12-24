@@ -62,7 +62,7 @@ const pressed = (key) => row(key).querySelector("[data-theme-opt][aria-pressed=\
 beforeAll(() => {
   window.DANMU_CONFIG = { session: { logged_in: true }, defaultColorPalette: ["#ffffff", "#fbbf24"] };
   window.ServerI18n = { currentLang: "zh", t: (k) => k };
-  window.AdminUtils = { joinList: (parts) => parts.filter(Boolean).join(", "), escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) };
+  window.AdminUtils = { joinList: (parts) => parts.filter(Boolean).join(", "), withNote: (l, n) => (n ? `${l} (${n})` : l), escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) };
   window.showToast = jest.fn();
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });

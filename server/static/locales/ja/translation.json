@@ -1295,7 +1295,7 @@
   "viewerThemeColorLabelPrimary": "プライマリ",
   "viewerThemeColorLabelHero": "ヒーローカラー",
   "viewerThemeColorLabelText": "テキスト",
-  "viewerThemeLogoKickerSpec": "PNG 200×80・透明背景推奨",
+  "viewerThemeLogoKickerSpec": "PNG 200×80、透明背景推奨",
   "viewerThemeLogoDropHint": "PNG または JPEG を選択（最大 500 KB）",
   "viewerThemeLogoDropHintSmall": "推奨サイズ 200×80（透明背景）",
   "viewerThemeLogoRemove": "削除",
@@ -2147,7 +2147,7 @@
   "schPageNote": "一定の間隔で弾幕を順番に送ります。時刻はサーバー基準です。",
   "schAddLabel": "スケジュール追加",
   "schIntervalSec": "間隔（秒）",
-  "schJobsRunning": "ジョブ（実行中）",
+  "schJobsRunning": "実行中のジョブ",
   "pluginsPageNote2": "サーバ側 Python プラグイン。アップロード後 5 秒でホットロード——弾幕の遮断 / 改変 / 自動返信。",
   "pluginsCountUnit": "件",
   "pluginsRemoveTitleAttr": "このユーザープラグインを削除",
@@ -2739,7 +2739,7 @@
   "fpCountSummary": "ユニーク {unique}、フラグ {flagged}",
   "displayOpacitySuffix": "不透明度 {n}%",
   "viewerPollAlreadyVoted": "この質問にはもう投票済みです",
-  "viewerPollVoteFailed": "投票を送れませんでした。もう一度",
+  "viewerPollVoteFailed": "投票を送れませんでした。もう一度お試しください",
   "viewerPollVoteBlocked": "現在は投票できません",
   "viewerPollClosed": "この質問の投票は締め切られました",
   "dlDimPollVotes": "投票の弾幕を暗くする",
@@ -2759,7 +2759,7 @@
   "deliveryReason_no_display": "転送後、表示端末から描画報告がありません",
   "deliveryReason_restart": "サーバー再起動により、以前の描画状態は確認できません",
   "deliveryReason_capacity": "描画追跡の上限に達したため、結果は未確認です",
-  "deliveryStatus_shown": "旧記録・表示未確認",
+  "deliveryStatus_shown": "旧記録、表示未確認",
   "deliveryStatus_blocked": "ブロック済み",
   "deliveryStatus_pinned": "固定済み",
   "deliveryStatus_masked": "非表示",
@@ -3147,5 +3147,6 @@
   "pluginsConsoleEmptyLevel": "{level} レベルの記録はまだありません。",
   "sessionDetailAnnCount": "注記 {n} 件",
   "webhooksLastDelivery": "前回の送信 {when}",
-  "auditActor_auto": "自動"
+  "auditActor_auto": "自動",
+  "uiNoteFormat": "{label}（{note}）"
 }

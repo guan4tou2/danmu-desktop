@@ -709,7 +709,7 @@
         <!-- D-4 i18n: "NOTE · ≤ 280 字" is the same deferred EN·中文
              bilingual monolabel pattern — left untouched (see PLAYBACK
              note in buildSection() above). -->
-        <div class="admin-ui-monolabel">${ServerI18n.t("uiNote")}${ServerI18n.t("uiListSep")}${ServerI18n.t("sessionDetailSecNote")}</div>
+        <div class="admin-ui-monolabel">${window.AdminUtils.withNote(ServerI18n.t("uiNote"), ServerI18n.t("sessionDetailSecNote"))}</div>
         <textarea class="admin-sd-ann-modal-note" data-ann-modal-note
           placeholder="${ServerI18n.t("sessionDetailNotePlaceholder")}" maxlength="280"></textarea>
         <div class="admin-sd-ann-modal-counter" data-ann-modal-counter>0 / 280</div>
