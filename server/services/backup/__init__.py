@@ -15,7 +15,13 @@ a snapshot before a risky change:
     │   ├── (etc — every *.json under runtime/)
     ├── effects/                # *.dme files (built-in + user-uploaded)
     ├── plugins/                # bundled *.py plugins
-    └── user_plugins/           # user-uploaded *.py plugins (kept separate)
+    ├── user_plugins/           # user-uploaded *.py plugins (kept separate)
+    ├── themes/                 # custom themes (runtime/themes/*.yaml)
+    ├── logo/                   # the event logo (runtime/event_logo.*)
+    ├── polls/                  # poll question images (runtime/polls/<id>/*)
+    ├── fonts/                  # uploaded fonts (user_fonts/*.ttf)
+    └── records/                # only with options=["records"]: danmu history,
+                                #   session archive, audit log
 
 Two surfaces:
 
@@ -52,10 +58,14 @@ password hash is never restored.
 from __future__ import annotations
 
 from .areas import (
+    EXPORT_OPTIONS,
+    OPTION_RECORDS,
     SKIP_ADMIN_PASSWORD,
+    SKIP_BAD_CONTENT,
     SKIP_CODE_DISABLED,
     SKIP_NOT_BACKUP_FILE,
     SKIP_READ_FAILED,
+    SKIP_TOO_LARGE,
     SKIP_UNSAFE_PATH,
     _Area,
     _areas,
@@ -84,6 +94,10 @@ from .export import inventory, pack
 from .restore import _RELOAD_AFTER_RESTORE, unpack
 
 __all__ = [
+    "EXPORT_OPTIONS",
+    "OPTION_RECORDS",
+    "SKIP_BAD_CONTENT",
+    "SKIP_TOO_LARGE",
     "CREDENTIALS_INCLUDED",
     "CREDENTIALS_OMITTED",
     "MERGE_FIRE_TOKEN_LEGACY",

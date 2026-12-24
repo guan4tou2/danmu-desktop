@@ -521,24 +521,20 @@ test("admin Backup actions compose shared admin-ui controls", () => {
   const backupSrc = fs.readFileSync(path.join(staticDir, "js", "admin-backup.js"), "utf8");
   const styleSrc = fs.readFileSync(path.join(staticDir, "css", "style.css"), "utf8");
 
-  expect(backupSrc).toContain('id="bk2-settings-download" class="admin-ui-action is-primary"');
-  expect(backupSrc).toContain('id="bk2-pack-export" class="admin-ui-action is-primary"');
-  expect(backupSrc).toContain('id="bk2-assets-export" class="admin-ui-action is-primary"');
-  expect(backupSrc).toContain('id="bk2-settings-dryrun" class="admin-ui-action"');
-  // D-4：title 文案搬進 i18n key，契約改釘「危險鈕 + disabled + 有 title 提示」的形狀
-  expect(backupSrc).toContain('id="bk2-settings-apply" class="admin-ui-danger-btn" disabled title="${t("backupApplyDisabledTitle")}"');
+  // 2026-12-24（計畫 §3）：匯出與備份合成一個表單、一個主動作「下載」；
+  // 還原只有一個選檔框，預覽與套用兩顆鈕；清除資料收在摺疊區。
+  expect(backupSrc).toContain('id="bk2-download" class="admin-ui-action is-primary"');
+  expect(backupSrc.match(/is-primary/g)).toHaveLength(1);
+  expect(backupSrc).toContain('id="bk2-restore-dryrun" class="admin-ui-action"');
+  expect(backupSrc).toContain('id="bk2-restore-apply" class="admin-ui-danger-btn" disabled title="${esc(t("backupApplyDisabledTitle"))}"');
   expect(backupSrc).toContain('"/admin/settings/restore"');
   expect(backupSrc).toContain('"/admin/backup/assets/export"');
   expect(backupSrc).toContain('"/admin/backup/assets/manifest"');
-  expect(backupSrc).toContain('"/admin/backup/assets/import?dry_run=true"');
   expect(backupSrc).toContain('"/admin/backup/assets/import"');
+  expect(backupSrc).toContain('"/admin/backup/import"');
   expect(backupSrc).not.toContain('即將支援 (需後端 endpoint)');
   expect(backupSrc).not.toContain('no backend route yet');
   expect(backupSrc).not.toContain('仍走 client-side 包');
-  expect(backupSrc).toContain('id="bk2-pack-dryrun" class="admin-ui-action"');
-  expect(backupSrc).toContain('id="bk2-pack-apply" class="admin-ui-danger-btn" disabled');
-  expect(backupSrc).toContain('id="bk2-assets-dryrun" class="admin-ui-action"');
-  expect(backupSrc).toContain('id="bk2-assets-apply" class="admin-ui-danger-btn" disabled');
   expect(backupSrc).toContain('id="bk2-clear-history" class="admin-ui-danger-btn"');
   // 2026-07-30：END SESSION（登出管理員）已拆——頂欄 Logout 的重複入口，
   // 且「session」在本產品指彈幕場次，紅色 END SESSION 站在 DANGER 區
@@ -693,8 +689,9 @@ test("admin Session Detail controls compose shared primitives", () => {
   // 換 is-active，沒有任何東西在播。
   expect(detailSrc).not.toContain("admin-sd-speed-chip");
   expect(detailSrc).not.toContain("data-sd-playback");
-  // 匯出改用真的「這一場」的端點，不再用 hours=1 當代理
-  expect(detailSrc).toContain("/export?format=csv");
+  // 2026-12-24：匯出開場次清單上同一個面板（格式、個資、重播），不再只有 CSV。
+  expect(detailSrc).toContain('"#/history/sessions?export="');
+  expect(detailSrc).not.toContain("/export?format=csv");
   // 這一條斷言的是**程式碼**，不是註解裡引述的舊網址——所以比對帶引號的
   // 字串前綴，不要比 `hours=1` 這種在說明文字裡也會出現的片段。
   expect(detailSrc).not.toContain('"/admin/history/export?format=');
@@ -1135,9 +1132,9 @@ test("admin status dot and inline toolbar primitives use admin-ui naming", () =>
     .map((name) => fs.readFileSync(path.join(staticDir, "js", name), "utf8"))
     .join("\n");
 
-  expect(cssBundle).toContain(".admin-ui-inline-toolbar {");
+  // admin-ui-inline-toolbar 的唯一使用處（舊備份頁頁首）在 2026-12-24 退場，規則一併刪除。
+  expect(cssBundle).not.toContain(".admin-ui-inline-toolbar {");
   expect(cssBundle).toContain(".admin-ui-dot.is-muted {");
-  expect(jsFiles).toContain("admin-ui-inline-toolbar");
   expect(jsFiles).toContain("admin-ui-dot");
   expect(jsFiles).not.toContain("admin-v2-toolbar");
   expect(jsFiles).not.toContain("admin-v2-dot");
@@ -1361,22 +1358,15 @@ test("admin Plugins upload modal composes shared action and pill primitives", ()
 });
 
 // 這條測的是「CSV / SRT 是真的能匯出，不是 disabled 的佔位」。
-// 2026-09-07（設計稿 08 · H1）：備份頁那列陽春的匯出退場，時間軸匯出精靈
-// 搬進來取代它——同一個意圖，改看新的那份原始碼。
-test("timeline export offers the formats the backend actually implements", () => {
+test("record export offers the formats the backend actually implements", () => {
+  // 2026-12-24：精靈併進匯出與備份頁的單一表單（彈幕紀錄選項的格式下拉）。
   const staticDir = path.join(__dirname, "..", "..", "server", "static", "js");
-  const wizardSrc = fs.readFileSync(path.join(staticDir, "admin-history-v2.js"), "utf8");
+  expect(fs.existsSync(path.join(staticDir, "admin-history-v2.js"))).toBe(false);
   const backupSrc = fs.readFileSync(path.join(staticDir, "admin-backup.js"), "utf8");
-
-  expect(wizardSrc).toContain('{ k: "JSON"');
-  expect(wizardSrc).toContain('{ k: "CSV"');
-  expect(wizardSrc).toContain('{ k: "SRT"');
-  // 三顆格式鈕都不是 disabled 佔位。只鎖格式鈕的渲染——檔案裡另有
-  // 下載鈕的忙碌態 `btn.disabled = true`，那是別的東西。
-  const fmtRender = wizardSrc.slice(wizardSrc.indexOf("function _renderFormats"));
-  expect(fmtRender.slice(0, 600)).not.toContain("disabled");
-
-  // 備份頁不該再有第二個彈幕紀錄匯出
-  expect(backupSrc).not.toContain("bk2-hist-download");
-  expect(backupSrc).not.toContain("backupFormatCsv");
+  const fmt = backupSrc.slice(backupSrc.indexOf('id="bk2-rec-format"'));
+  const select = fmt.slice(0, fmt.indexOf("</select>"));
+  expect(select).toContain('<option value="csv">CSV</option>');
+  expect(select).toContain('<option value="json">JSON</option>');
+  expect(select).toContain('<option value="srt">SRT</option>');
+  expect(select).not.toContain("disabled");
 });

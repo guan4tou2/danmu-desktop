@@ -38,43 +38,11 @@ def _parse_ts(ts_str: str):
     return datetime.fromisoformat(ts_str)
 
 
-def _history_timeline(records):
-    if not records:
-        return {"version": 1, "duration_ms": 0, "count": 0, "records": []}
-
-    # Records are sorted newest-first by get_records, reverse for timeline.
-    sorted_records = list(reversed(records))
-    first_ts = _parse_ts(sorted_records[0]["timestamp"])
-    last_ts = _parse_ts(sorted_records[-1]["timestamp"])
-
-    timeline = []
-    for r in sorted_records:
-        ts = _parse_ts(r["timestamp"])
-        offset_ms = int((ts - first_ts).total_seconds() * 1000)
-        timeline.append(
-            {
-                "offset_ms": offset_ms,
-                "text": r.get("text", ""),
-                "color": r.get("color", "#FFFFFF"),
-                "size": r.get("size", "50"),
-                "speed": r.get("speed", "5"),
-                "opacity": r.get("opacity", "100"),
-                "isImage": r.get("isImage", False),
-            }
-        )
-
-    return {
-        "version": 1,
-        "duration_ms": int((last_ts - first_ts).total_seconds() * 1000),
-        "count": len(timeline),
-        "records": timeline,
-    }
-
-
 def _download_response(body, content_type, filename):
     response = make_response(body)
     response.headers["Content-Type"] = content_type
     response.headers["Content-Disposition"] = f"attachment; filename={filename}"
+    response.cache_control.no_store = True
     return response
 
 
@@ -90,18 +58,64 @@ def _csv_safe_cell(value):
     return value
 
 
-def _csv_safe_rows(rows):
-    for row in rows:
-        yield {k: _csv_safe_cell(v) for k, v in row.items()}
+# ── One set of fields for every danmu record export ─────────────────────────
+#
+# A session's row, the time-range export on the backup page and the search
+# results all write these columns in this order (2026-12-24, plan §3 / D9), so
+# the same messages exported from any of them give the same file. Viewer IPs
+# and device fingerprints are added only when asked for.
+_RECORD_FIELDS = [
+    "timestamp",
+    "nickname",
+    "text",
+    "color",
+    "size",
+    "speed",
+    "opacity",
+    "isImage",
+    "fontName",
+    "status",
+    "delivery_reason",
+    "message_id",
+]
+_EXPORT_PII_FIELDS = ["clientIp", "fingerprint"]
+_EXPORT_FORMATS = ("csv", "json", "srt")
 
 
-def _timeline_to_csv(timeline):
+def _record_row(record, include_pii):
+    font = record.get("fontInfo")
+    color = str(record.get("color") or "").lstrip("#")
+    row = {
+        "timestamp": record.get("timestamp") or "",
+        "nickname": record.get("nickname") or "",
+        "text": record.get("text") or "",
+        "color": f"#{color.upper()}" if color else "",
+        "size": record.get("size", ""),
+        "speed": record.get("speed", ""),
+        "opacity": record.get("opacity", ""),
+        "isImage": bool(record.get("isImage")),
+        "fontName": font.get("name", "") if isinstance(font, dict) else "",
+        "status": record.get("status") or "",
+        "delivery_reason": record.get("delivery_reason") or "",
+        "message_id": record.get("message_id") or "",
+    }
+    if include_pii:
+        for key in _EXPORT_PII_FIELDS:
+            row[key] = record.get(key) or ""
+    return row
+
+
+def _records_csv(records, include_pii):
+    fields = _RECORD_FIELDS + (_EXPORT_PII_FIELDS if include_pii else [])
     out = io.StringIO()
-    fieldnames = ["offset_ms", "text", "color", "size", "speed", "opacity", "isImage"]
-    writer = csv.DictWriter(out, fieldnames=fieldnames, extrasaction="ignore")
+    writer = csv.DictWriter(out, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(_csv_safe_rows(timeline["records"]))
-    return out.getvalue()
+    for record in records:
+        row = _record_row(record, include_pii)
+        row["isImage"] = "true" if row["isImage"] else "false"
+        writer.writerow({k: _csv_safe_cell(v) for k, v in row.items()})
+    # The BOM makes Excel read the file as UTF-8.
+    return "\ufeff" + out.getvalue()
 
 
 def _srt_time(offset_ms):
@@ -112,16 +126,38 @@ def _srt_time(offset_ms):
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
 
 
-def _timeline_to_srt(timeline):
+def _records_srt(records):
+    """Subtitles timed from the first message: each cue lasts until the next
+    one starts (3 s for the last, or when two share a time)."""
+    if not records:
+        return ""
+    first = _parse_ts(records[0]["timestamp"])
+    offsets = [int((_parse_ts(r["timestamp"]) - first).total_seconds() * 1000) for r in records]
     lines = []
-    records = timeline["records"]
-    for idx, rec in enumerate(records, start=1):
-        start = int(rec["offset_ms"])
-        next_start = int(records[idx]["offset_ms"]) if idx < len(records) else start + 3000
-        end = next_start if next_start > start else start + 3000
+    for idx, rec in enumerate(records):
+        start = offsets[idx]
+        nxt = offsets[idx + 1] if idx + 1 < len(records) else start + 3000
+        end = nxt if nxt > start else start + 3000
         text = str(rec.get("text") or "[image]").replace("\r", " ").replace("\n", " ")
-        lines.extend([str(idx), f"{_srt_time(start)} --> {_srt_time(end)}", text, ""])
+        if rec.get("nickname"):
+            text = f"[{rec['nickname']}] {text}"
+        lines.extend([str(idx + 1), f"{_srt_time(start)} --> {_srt_time(end)}", text, ""])
     return "\n".join(lines)
+
+
+def _records_download(records, fmt, include_pii, stem, *, wrap=None):
+    """One response for every record export. *records* are oldest first."""
+    if fmt == "csv":
+        body, ctype = _records_csv(records, include_pii), "text/csv"
+    elif fmt == "srt":
+        body, ctype = _records_srt(records), "application/x-subrip"
+    else:
+        rows = [_record_row(r, include_pii) for r in records]
+        payload = {**wrap, "records": rows} if wrap else rows
+        body, ctype = json.dumps(payload, ensure_ascii=False, indent=2), "application/json"
+    response = _download_response(body, ctype + "; charset=utf-8", f"{stem}.{fmt}")
+    response.headers["X-Record-Count"] = str(len(records))
+    return response
 
 
 @admin_bp.route("/stats/hourly", methods=["GET"])
@@ -176,74 +212,6 @@ def get_danmu_history():
     except Exception as exc:
         current_app.logger.error("Error fetching danmu history: %s", sanitize_log_string(str(exc)))
         return _json_response({"error": "An internal error has occurred"}, 500)
-
-
-@admin_bp.route("/history/export", methods=["GET"])
-@rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
-@require_login
-def export_history():
-    """Export danmu history as JSON, CSV, or SRT timeline."""
-    hours = request.args.get("hours", 24, type=int)
-    hours = _clamp_hours(hours)
-    fmt = (request.args.get("format") or "json").strip().lower()
-    if fmt not in {"json", "csv", "srt"}:
-        return _json_response({"error": "Unsupported export format"}, 400)
-
-    records = (
-        history_service.danmu_history.get_recent(hours=hours, limit=10000)
-        if history_service.danmu_history
-        else []
-    )
-    response_data = _history_timeline(records)
-
-    if fmt == "csv":
-        return _download_response(
-            _timeline_to_csv(response_data),
-            "text/csv; charset=utf-8",
-            f"danmu-timeline-{hours}h.csv",
-        )
-    if fmt == "srt":
-        return _download_response(
-            _timeline_to_srt(response_data),
-            "application/x-subrip; charset=utf-8",
-            f"danmu-timeline-{hours}h.srt",
-        )
-    return _download_response(
-        json.dumps(response_data, ensure_ascii=False, indent=2),
-        "application/json",
-        f"danmu-timeline-{hours}h.json",
-    )
-
-
-def _selection_csv(rows, include_pii):
-    fields = [
-        "timestamp",
-        "nickname",
-        "text",
-        "color",
-        "size",
-        "speed",
-        "opacity",
-        "isImage",
-        "fontName",
-    ]
-    if include_pii:
-        fields.extend(_EXPORT_PII_FIELDS)
-    fields.extend(["status", "delivery_reason"])
-    out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=fields, extrasaction="ignore")
-    writer.writeheader()
-    for row in rows:
-        font = row.get("fontInfo")
-        color = str(row.get("color") or "").lstrip("#")
-        cells = {
-            **row,
-            "color": f"#{color}" if color else "",
-            "fontName": font.get("name", "") if isinstance(font, dict) else "",
-            "isImage": "true" if row.get("isImage") else "false",
-        }
-        writer.writerow({field: _csv_safe_cell(cells.get(field, "")) for field in fields})
-    return "\ufeff" + out.getvalue()
 
 
 @admin_bp.route("/history/selection", methods=["GET"])
@@ -301,27 +269,10 @@ def export_history_selection():
         return _json_response({"error": "historyV2NoMatchingRecords"}, 404)
     include_pii = request.args.get("metadata") == "1"
     fmt = request.args.get("format", "json")
-    if fmt == "srt":
-        timeline = _history_timeline(rows)
-        for cue, row in zip(timeline["records"], reversed(rows)):
-            if row.get("nickname"):
-                cue["text"] = f"[{row['nickname']}] {cue['text']}"
-        body, content_type = _timeline_to_srt(timeline), "application/x-subrip"
-    elif fmt == "csv":
-        body, content_type = _selection_csv(rows, include_pii), "text/csv"
-    elif fmt == "json":
-        if not include_pii:
-            rows = [{k: v for k, v in row.items() if k not in _EXPORT_PII_FIELDS} for row in rows]
-        body, content_type = json.dumps(rows, ensure_ascii=False, indent=2), "application/json"
-    else:
+    if fmt not in _EXPORT_FORMATS:
         return _json_response({"error": "Unsupported export format"}, 400)
     stamp = until.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    response = _download_response(
-        body, content_type + "; charset=utf-8", f"danmu-history-{stamp}.{fmt}"
-    )
-    response.cache_control.no_store = True
-    response.headers["X-Record-Count"] = str(len(rows))
-    return response
+    return _records_download(list(reversed(rows)), fmt, include_pii, f"danmu-history-{stamp}")
 
 
 @admin_bp.route("/sessions", methods=["GET"])
@@ -393,7 +344,7 @@ def export_session(session_id):
     群組、貼到簡報裡，個資不該是預設值。
     """
     fmt = (request.args.get("format") or "csv").strip().lower()
-    if fmt not in {"json", "csv", "srt"}:
+    if fmt not in _EXPORT_FORMATS:
         return _json_response({"error": "Unsupported export format"}, 400)
     include_pii = request.args.get("include_pii") in ("1", "true", "yes")
 
@@ -408,26 +359,12 @@ def export_session(session_id):
     sess, start_iso, end_iso = resolved
 
     records = [r for r in reversed(all_records) if start_iso <= r["timestamp"] <= end_iso]
-    rows = [_export_row(r, include_pii) for r in records]
-
-    stem = f"{session_id}"
-    if fmt == "csv":
-        return _download_response(
-            _rows_to_csv(rows, include_pii),
-            "text/csv; charset=utf-8",
-            f"{stem}.csv",
-        )
-    if fmt == "srt":
-        timeline = _history_timeline(list(reversed(records)))
-        return _download_response(
-            _timeline_to_srt(timeline),
-            "application/x-subrip; charset=utf-8",
-            f"{stem}.srt",
-        )
-    return _download_response(
-        json.dumps({"session": sess, "records": rows}, ensure_ascii=False, indent=2),
-        "application/json",
-        f"{stem}.json",
+    return _records_download(
+        records,
+        fmt,
+        include_pii,
+        f"{session_id}",
+        wrap={"session": sess} if fmt == "json" else None,
     )
 
 
@@ -475,44 +412,6 @@ def _to_iso(value):
         return None
 
 
-_EXPORT_BASE_FIELDS = [
-    "timestamp",
-    "text",
-    "color",
-    "size",
-    "speed",
-    "opacity",
-    "isImage",
-]
-_EXPORT_DELIVERY_FIELDS = [
-    "message_id",
-    "status",
-    "delivery_updated_at",
-    "delivery_reason",
-]
-_EXPORT_FIELDS = _EXPORT_BASE_FIELDS + _EXPORT_DELIVERY_FIELDS
-_EXPORT_PII_FIELDS = ["clientIp", "fingerprint"]
-
-
-def _export_row(record, include_pii):
-    row = {k: record.get(k, "") for k in _EXPORT_FIELDS}
-    if include_pii:
-        for k in _EXPORT_PII_FIELDS:
-            row[k] = record.get(k) or ""
-    return row
-
-
-def _rows_to_csv(rows, include_pii):
-    out = io.StringIO()
-    fields = (
-        _EXPORT_BASE_FIELDS + (_EXPORT_PII_FIELDS if include_pii else []) + _EXPORT_DELIVERY_FIELDS
-    )
-    writer = csv.DictWriter(out, fieldnames=fields, extrasaction="ignore")
-    writer.writeheader()
-    writer.writerows(_csv_safe_rows(rows))
-    return out.getvalue()
-
-
 @admin_bp.route("/search", methods=["GET"])
 @rate_limit("admin", "ADMIN_RATE_LIMIT", "ADMIN_RATE_WINDOW")
 @require_login
@@ -532,6 +431,8 @@ def search_history():
                   Records carry an optional `status` field (default "shown");
                   unknown statuses are dropped from the filter set.
       limit     – max results (1-500, default 200)
+      format    – csv / json / srt: download the results instead
+      include_pii – with format: add viewer IP and device fingerprint
     """
     q = (request.args.get("q") or "").strip()
     if not q or len(q) > 100:
@@ -655,6 +556,16 @@ def search_history():
             results.append({**r, "_match": "text" if q_lower in text.lower() else "meta"})
         if len(results) >= limit:
             break
+
+    # format=csv|json|srt downloads exactly these results, in the shared
+    # record fields (oldest first, like every other record export).
+    fmt = (request.args.get("format") or "").strip().lower()
+    if fmt:
+        if fmt not in _EXPORT_FORMATS:
+            return _json_response({"error": "Unsupported export format"}, 400)
+        include_pii = request.args.get("include_pii") in ("1", "true", "yes")
+        found = [{k: v for k, v in r.items() if k != "_match"} for r in reversed(results)]
+        return _records_download(found, fmt, include_pii, "danmu-search")
 
     return _json_response(
         {

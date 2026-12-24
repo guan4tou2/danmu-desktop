@@ -864,16 +864,10 @@
     } else if (action === "retry") {
       if (_state.sessionId) _fetchSession(_state.sessionId);
     } else if (action === "export") {
-      // 2026-09-07：改用真的「這一場」的匯出端點。原本是
-      // `/admin/history/export?hours=1&session_id=…`，註解自己寫著
-      // 「Use hours=1 as a proxy」——它匯出的是最近一小時，跟看的這場無關。
+      // 2026-12-24：開場次清單上同一個匯出面板（格式、是否含個資、重播），
+      // 不再只有 CSV。
       if (!_state.sessionId) return;
-      const a = document.createElement("a");
-      a.href = "/admin/sessions/" + encodeURIComponent(_state.sessionId) + "/export?format=csv";
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      window.location.hash = "#/history/sessions?export=" + encodeURIComponent(_state.sessionId);
     } else if (action === "replay") {
       _replaySession();
     } else if (action === "add-annotation") {

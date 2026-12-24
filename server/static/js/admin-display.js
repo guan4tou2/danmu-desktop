@@ -191,13 +191,10 @@
                 <span data-preview-foot-r>—</span>
               </div>
             </div>
-            <!-- 每一次變更都直接存，沒有「套用」鈕；這裡只剩還原與匯出。 -->
+            <!-- 每一次變更都直接存，沒有「套用」鈕；這裡只剩還原。匯出在系統 › 匯出與備份的「設定」（2026-12-24，D10）。 -->
             <div class="admin-dsp2-actions">
               <button type="button" class="admin-dsp2-btn admin-dsp2-btn-ghost" id="dsp2-revert">
                 ↺ ${escapeHtml(t("displayDeployRevert"))}
-              </button>
-              <button type="button" class="admin-dsp2-btn admin-dsp2-btn-ghost" id="dsp2-export">
-                ↗ ${escapeHtml(t("displayExportJson"))}
               </button>
             </div>
           </div>
@@ -1035,29 +1032,7 @@
     }
   }
 
-  // ─── Revert / export ────────────────────────────────────────────────
-
-  function exportSettingsJson() {
-    if (!_state.options) {
-      window.showToast && window.showToast(t("loading"), false);
-      return;
-    }
-    const payload = {
-      exported_at: new Date().toISOString(),
-      app_version: (window.DANMU_CONFIG && window.DANMU_CONFIG.appVersion) || "",
-      options: _state.options,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `danmu-display-settings-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    window.showToast && window.showToast(t("displayExportDone"), true);
-  }
+  // ─── Revert ────────────────────────────────────────────────
 
   // 只還原六個有後端旗標的屬性；主題的描邊／陰影由主題自己決定。
   // 目標值是伺服器的出廠預設（DANMU_CONFIG.settingDefaults），數值列的觀眾
@@ -1232,7 +1207,6 @@
         return;
       }
       if (e.target.closest("#dsp2-revert")) { revertDefaults(); return; }
-      if (e.target.closest("#dsp2-export")) { exportSettingsJson(); return; }
     });
 
     page.addEventListener("keydown", event => {

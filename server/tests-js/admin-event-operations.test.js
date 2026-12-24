@@ -79,19 +79,8 @@ test("broadcast sends the effect on the clicked card and reports forwarding fail
   expect(window.showToast).toHaveBeenLastCalledWith(zh.effectBroadcastSent, true);
 });
 
-test("history export accepts arbitrary whole hours within the API range and all three formats", () => {
+test("the sessions page no longer has its own time-range export (it lives on the backup page)", () => {
   loadScript("admin-sessions.js");
   document.dispatchEvent(new CustomEvent("admin-route-mount", { detail: { route: "viewer" } }));
-  const form = document.querySelector('form[action="/admin/history/export"]');
-  expect(form.method).toBe("get");
-  for (const hours of ["0", "169", "1.5"]) {
-    form.elements.hours.value = hours;
-    expect(form.checkValidity()).toBe(false);
-  }
-  form.elements.hours.value = "37";
-  for (const format of ["csv","json","srt"]) {
-    form.elements.format.value = format;
-    expect(Object.fromEntries(new FormData(form))).toEqual({hours:"37",format});
-    expect(form.checkValidity()).toBe(true);
-  }
+  expect(document.querySelector('form[action="/admin/history/export"]')).toBeNull();
 });

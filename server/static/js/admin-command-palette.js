@@ -152,9 +152,22 @@
         .catch(() => _toast(ServerI18n.t("cmdkToastPollResetFailed"), false)),
     },
     {
+      // 2026-12-24：匯出集中在系統 › 匯出與備份；這兩個動作直接開到對應的選項。
+      id: "export-backup",
+      labelKey: "cmdkActionExportBackup",
+      subKey: "adminNavBackup",
+      action: () => { location.hash = "#/system/backup?export=full"; },
+    },
+    {
+      id: "export-records",
+      labelKey: "cmdkActionExportRecords",
+      subKey: "adminNavBackup",
+      action: () => { location.hash = "#/system/backup?export=records"; },
+    },
+    {
       id: "clear-history",
       labelKey: "cmdkActionClearHistory",
-      subKey: "adminNavHistory",
+      subKey: "adminNavBackup",
       action: async () => {
         const ok = await window.HudConfirm?.open({
           icon: "⊘",

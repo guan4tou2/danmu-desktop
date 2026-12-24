@@ -16,10 +16,13 @@ from typing import Any, Callable, Dict, List
 from .. import code_policy
 from . import credentials
 from .areas import (
+    SKIP_BAD_CONTENT,
     SKIP_CODE_DISABLED,
     SKIP_NOT_BACKUP_FILE,
     SKIP_READ_FAILED,
+    SKIP_TOO_LARGE,
     SKIP_UNSAFE_PATH,
+    _Area,
     _check_member,
     _same_file,
     _skip,
@@ -48,8 +51,43 @@ from .export import _write_file
 # 沿用拆分前的 logger 名稱（server.services.backup）。
 logger = logging.getLogger(__package__)
 
-_MAX_IMPORT_SIZE = 16 * 1024 * 1024  # 16 MB — sanity cap on uploaded backups
+_MAX_IMPORT_SIZE = 64 * 1024 * 1024  # 64 MB — same cap as the asset pack
+# Every file is read into memory before anything is written, so the unpacked
+# total is capped as well (a small .tar.gz can expand a lot).
+_MAX_UNPACKED_SIZE = 160 * 1024 * 1024
 _MAX_FILE_COUNT = 2000  # refuse pathologically large tarballs
+
+
+def _content_refusal(area: _Area, name: str, data: bytes):
+    """Why a file's content is refused, or None. The same checks the matching
+    admin upload makes, so a backup cannot place what an upload could not."""
+    if area.max_size and len(data) > area.max_size:
+        return _skip(name, SKIP_TOO_LARGE, f"over {area.max_size} bytes")
+    if area.mime is not None:
+        import magic
+
+        ext = "." + name.rsplit(".", 1)[-1].lower()
+        allowed = area.mime.get(ext, frozenset())
+        if magic.from_buffer(data[:2048], mime=True) not in allowed:
+            return _skip(name, SKIP_BAD_CONTENT, "content does not match its type")
+    if area.label == "fonts" and data[:4] not in (b"\x00\x01\x00\x00", b"true"):
+        return _skip(name, SKIP_BAD_CONTENT, "not a TrueType font")
+    if area.label == "themes":
+        import yaml
+
+        try:
+            parsed = yaml.safe_load(data.decode("utf-8"))
+        except (ValueError, yaml.YAMLError, RecursionError):
+            parsed = None
+        if not isinstance(parsed, dict):
+            return _skip(name, SKIP_BAD_CONTENT, "not a theme file")
+    if area.label == "records":
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            return _skip(name, SKIP_BAD_CONTENT, "not a text file")
+    return None
+
 
 # Services that cache a restored runtime file and must re-read it once the
 # restore has written it: archive path → reload callable. Credential stores
@@ -114,7 +152,7 @@ def _restore_scheduler(data: bytes) -> None:
 # runtime state (settings, rules, layers, widgets, …) and plugin code, both
 # the built-in and the uploaded directory. Effects are not listed: they are
 # reloaded when their file changes.
-_CACHED_UNTIL_RESTART = ("runtime/", "plugins/", "user_plugins/")
+_CACHED_UNTIL_RESTART = ("runtime/", "plugins/", "user_plugins/", "records/")
 
 
 def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
@@ -138,7 +176,8 @@ def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
                                      hook, or a reload that failed
 
     Safety rules enforced:
-      - total size ≤ 16 MB, file count ≤ 2000
+      - total size ≤ 64 MB (160 MB unpacked), file count ≤ 2000
+      - per-area size caps and content checks (see _content_refusal)
       - only files an export produces (see _check_member): known area,
         that area's extension and depth, plain path segments, no links
       - plugin files only when ALLOW_PLUGIN_UPLOAD is on
@@ -178,6 +217,11 @@ def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
 
     if len(members) > _MAX_FILE_COUNT:
         out["errors"].append(f"backup contains {len(members)} files (> {_MAX_FILE_COUNT})")
+        tar.close()
+        return out
+    unpacked = sum(m.size for m in members if m.isfile())
+    if unpacked > _MAX_UNPACKED_SIZE:
+        out["errors"].append(f"backup unpacks to more than {_MAX_UNPACKED_SIZE // (1024*1024)} MB")
         tar.close()
         return out
 
@@ -260,6 +304,10 @@ def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
             data = stream.read()
         except (tarfile.TarError, OSError) as exc:
             out["skipped"].append(_skip(m.name, SKIP_READ_FAILED, f"read failed: {exc}"))
+            continue
+        refused = _content_refusal(area, m.name, data)
+        if refused is not None:
+            out["skipped"].append(refused)
             continue
 
         kind = None
@@ -385,6 +433,22 @@ def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
                 out["errors"].append(f"restore {member}: {exc}")
                 continue
             out["applied"] += 1  # live at once: the scheduler runs the restored jobs
+            continue
+        if member.startswith("logo/"):
+            # Under the logo service's lock, removing a logo of another type
+            # so the restored one is the one served (as event_logo.replace).
+            from .. import event_logo
+
+            try:
+                with event_logo._lock:
+                    _write_file(target, data, 0o644)
+                    for other in target.parent.glob("event_logo.*"):
+                        if other.name != target.name and other.suffix[1:] in event_logo._EXTENSIONS:
+                            other.unlink(missing_ok=True)
+            except OSError as exc:
+                out["errors"].append(f"write {member}: {exc}")
+                continue
+            out["applied"] += 1
             continue
         if _is_block_rules_file(target):
             try:

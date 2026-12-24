@@ -28,7 +28,7 @@
     // 2026-09-07 設計稿 08 · H1：「重播」分頁退場（稿上四段＝場次／觀眾／
     // 搜尋／操作紀錄）。它底下的 sec-history-tabs / sec-history-list /
     // sec-history / replay-v2-section 一併移除；時間軸匯出已先搬到備份頁。
-    history:   { title: "紀錄與匯出", sections: ["sec-sessions-overview", "sec-search-overview", "sec-audit-overview", "sec-audience-overview"] },
+    history:   { title: "紀錄", sections: ["sec-sessions-overview", "sec-search-overview", "sec-audit-overview", "sec-audience-overview"] },
     polls:     { title: "投票",         sections: ["sec-polls"] },
     // 2026-09-06 設計稿 08/14：名稱去術語化 Desktop Widgets → 小工具。
     widgets:   { title: "小工具", sections: ["sec-widgets"] },
@@ -51,9 +51,8 @@
     // v7 S3 (2026-07-28): the system accordion retired. System owns only
     // what has no other home: overview / scheduler / security / fire token
     // / wcag / about, as an AdminTabs strip (TabConfig.system).
-    // 2026-09-07 設計稿 08 · H1：時間軸匯出（sec-timeline-export）跟著備份頁——
-    // 「把資料整批倒出來」是備份的事，場次面板只匯出單一場次。
-    system:    { title: "系統", sections: ["sec-system-overview", "admin-security-v2-page", "admin-backup-v2-page", "sec-timeline-export", "sec-extensions-overview", "sec-webhooks", "sec-plugins", "sec-api-tokens-overview", "sec-scheduler", "sec-firetoken-overview", "sec-wcag-overview", "sec-about-overview"] },
+    // 2026-12-24：時間軸匯出精靈併進匯出與備份頁的單一表單（admin-backup.js）。
+    system:    { title: "系統", sections: ["sec-system-overview", "admin-security-v2-page", "admin-backup-v2-page", "sec-extensions-overview", "sec-webhooks", "sec-plugins", "sec-api-tokens-overview", "sec-scheduler", "sec-firetoken-overview", "sec-wcag-overview", "sec-about-overview"] },
     // 2026-09-07 設計稿 08 · N1：通知改成頂欄鈴鐺開的右上彈出面板，不再是
     // 一頁。route 保留但沒有 section——#/notifications 仍然解析得到，
     // admin-notifications.js 看到這個 hash 就把面板打開（同 #/setup 的做法）。

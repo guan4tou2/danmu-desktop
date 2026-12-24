@@ -35,6 +35,7 @@
     total: 0,
     // 匯出面板：開著的場次 id、選的格式、個資開關（預設關）
     exportId: null,
+    exportExtra: null,
     exportFormat: "csv",
     exportPii: false,
     // Start true so first paint shows AdminSkeletons preview instead
@@ -76,10 +77,6 @@
       +   '<h2 class="admin-ui-page-title">' + ServerI18n.t("adminRouteTitle_sessions") + '</h2>'
       +   '<p class="admin-ui-page-note">' + ServerI18n.t("sessionsPageNote") + '</p>'
       + '</div>'
-      + '<form action="/admin/history/export" method="get" class="admin-ui-card">'
-      + '<label>' + ServerI18n.t("historyExportHours") + ' <input class="admin-ui-input" type="number" name="hours" min="1" max="168" value="24" required></label> '
-      + '<select class="admin-ui-input" name="format" aria-label="' + ServerI18n.t("historyFileFormat") + '"><option value="csv">CSV</option><option value="json">JSON</option><option value="srt">SRT</option></select> '
-      + '<button class="admin-ui-action" type="submit">' + ServerI18n.t("backupDownloadBtn") + '</button></form>'
       + '<div class="admin-sessions-table" id="admin-sessions-table-body"></div>'
       + '<div class="admin-sx-export" data-sessions-export hidden></div>'
       + '</div>';
@@ -160,7 +157,8 @@
       el.innerHTML = "";
       return;
     }
-    var sess = _state.sessions.find(function (s) { return s.id === _state.exportId; });
+    var sess = _state.sessions.find(function (s) { return s.id === _state.exportId; })
+      || (_state.exportExtra && _state.exportExtra.id === _state.exportId ? _state.exportExtra : null);
     if (!sess) { _state.exportId = null; el.hidden = true; el.innerHTML = ""; return; }
 
     var segs = _FORMATS.map(function (f) {
@@ -355,6 +353,7 @@
     } finally {
       _state.loading = false;
       _renderAll();
+      _openExportFromHash();
     }
   }
 
@@ -370,6 +369,31 @@
     _renderExport();
     var panel = document.querySelector("[data-sessions-export]");
     if (panel) panel.scrollIntoView({ block: "nearest" });
+  }
+
+  // `#/history/sessions?export=<id>`: the session detail page's 「匯出」 opens
+  // this same panel, so a session has one export, with its format and
+  // personal-data choices, wherever it is started from.
+  function _openExportFromHash() {
+    var m = /[?&]export=([^&]+)/.exec(window.location.hash || "");
+    if (!m) return;
+    var id = decodeURIComponent(m[1]);
+    if (_state.sessions.some(function (s) { return s.id === id; })) { _openExport(id); return; }
+    // 清單只列最近 100 場封存；場次詳情打得開更舊的那幾場，匯出也要打得開。
+    fetch("/admin/session/archive/" + encodeURIComponent(id), { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var sess = data && data.session;
+        if (!sess || sess.id !== id) {
+          if (window.showToast) window.showToast(ServerI18n.t("sessionsExportNotFound"), false);
+          return;
+        }
+        _state.exportExtra = sess;
+        _openExport(id);
+      })
+      .catch(function () {
+        if (window.showToast) window.showToast(ServerI18n.t("sessionsExportNotFound"), false);
+      });
   }
 
   function _bind() {

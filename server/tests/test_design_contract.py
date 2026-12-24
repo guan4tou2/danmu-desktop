@@ -488,7 +488,8 @@ def test_session_export_panel_matches_the_spec(zh):
     警語、以及「重播這場」與「下載」。個資開關**預設關**——匯出檔會被丟進
     群組、貼進簡報，IP 與裝置識別不該是預設值。
     """
-    assert "每次開啟顯示層算一場" in zh["sessionsPageNote"]
+    # 場次有兩種來源（計畫 §4）；舊說法「每次開啟顯示層算一場」不對。
+    assert "兩種來源" in zh["sessionsPageNote"]
     for key, value in {
         "sessionsColSession": "場次",
         "sessionsColMessages": "訊息",
@@ -617,11 +618,14 @@ def test_page_primary_action_has_a_home_in_the_shell(zh):
     assert "_adminHomeHead" in js
     assert ".admin-ui-page-actions" in js
 
-    # 兩個原本繞過去的頁面已經搬回頁首裡
+    # 匯出與備份頁（2026-12-24）的主動作「下載」作用在頁內的「要匯出」選項
+    # 上，所以跟選項放在同一組，不進頁首：頁首只有標題與說明。
     backup = _strip_comments(_read("server/static/js/admin-backup.js"))
     head_start = backup.index('class="admin-ui-page-head"')
-    head_end = backup.index("admin-ui-group-label", head_start)
-    assert "admin-ui-page-actions" in backup[head_start:head_end]
+    head_end = backup.index('data-zone="export"', head_start)
+    assert "admin-ui-page-actions" not in backup[head_start:head_end]
+    assert backup.count("is-primary") == 1
+    assert 'id="bk2-download" class="admin-ui-action is-primary"' in backup
 
 
 def test_extensions_page_is_four_segments(zh):
@@ -1305,41 +1309,44 @@ def test_no_uninterpolated_template_placeholder_reaches_the_screen():
         assert gone not in _strip_comments(sched), gone
 
 
-def test_timeline_export_lives_on_the_backup_page(zh):
-    """設計稿 08 · H1：時間軸匯出從「紀錄與匯出 › 重播」搬到「備份與還原」。
+def test_export_and_backup_is_one_form(zh):
+    """計畫 §3（2026-12-24）：匯出與備份合成一頁、一個主動作。
 
-    稿上寫「依小時的整批匯出收進場次的匯出面板」，但那在功能上不成立——場次
-    面板是**單一場次**的 CSV/JSON/SRT，給不了「近 7 天、跨場次、只要投票」。
-    照字面刪掉會少一個真的能力，所以改成搬家：「把資料整批倒出來」是備份的
-    事，而「全部清除」本來就住那一頁。
+    「要匯出」一個選單取代五個出口（完整備份、設定、素材、彈幕紀錄、操作
+    紀錄）；時間軸匯出精靈、紀錄頁的「近 N 小時」表單、系統事件頁的匯出、
+    彈幕樣式頁的「匯出 JSON」（D10，產出的檔無處可匯入）都退場。還原只有
+    一個選檔框；清除資料收在摺疊區。
     """
-    js = _strip_comments(_read("server/static/js/admin-history-v2.js"))
-    assert 'var SECTION_ID = "sec-timeline-export";' in js
-    assert 'getElementById("admin-backup-v2-page")' in js
-    # 改用 sec- 前綴之後可見性交給 shell，模組不再自己算一份 route guard
-    assert "_applyRouteGuard" not in js
-
+    assert not (REPO / "server/static/js/admin-history-v2.js").exists()
     admin = _strip_comments(_read_admin_core())
-    assert '"admin-backup-v2-page", "sec-timeline-export"' in admin
-    # 紀錄路由與重播分頁都放掉它
-    assert "history-v2-section" not in admin
-    assert "history-v2-section" not in _strip_comments(_read("server/static/js/admin-tabs.js"))
+    assert "sec-timeline-export" not in admin
+    assert "sec-timeline-export" not in _strip_comments(_read("server/static/js/admin-tabs.js"))
 
-    # 備份頁原本那列「彈幕紀錄」匯出退場——搬進來的精靈是它的嚴格超集
     backup = _strip_comments(_read("server/static/js/admin-backup.js"))
-    for gone in ("bk2-hist-hours", "bk2-hist-format", "bk2-hist-download", "downloadHistory"):
-        assert gone not in backup, gone
-    for orphan in ("backupSecHistory", "backupRangeLast24h", "backupFormatSrt"):
+    assert 'const KINDS = ["full", "settings", "assets", "records", "audit"];' in backup
+    assert backup.count('type="file"') == 1
+    assert backup.count("<details") == 2
+    # 範圍下拉只有一個選項（「全部」）是空殼，移除。
+    assert "bk2-clear-scope" not in backup
+
+    for path, gone in (
+        ("server/static/js/admin-sessions.js", "/admin/history/export"),
+        ("server/static/js/admin-events-log.js", 'data-ev-action="export"'),
+        ("server/static/js/admin-display.js", "dsp2-export"),
+    ):
+        assert gone not in _strip_comments(_read(path)), (path, gone)
+    for orphan in ("historyV2GoButton", "displayExportJson", "evExportBtn", "backupClearScopeAll"):
         assert orphan not in zh, orphan
 
-    # 按鈕只寫動詞（設計稿 14）
-    assert zh["historyV2GoButton"] == "產生並下載"
+    # D11：不再保證「中途失敗不留半套」——還原是逐檔寫入。
+    assert "不會留下半套" not in zh["backupFullPackRestoreNote"]
 
-    # 「全部清除」在備份頁與 ⌘K 都有，所以紀錄頁那顆拿掉不會少東西
+    # 「全部清除」在備份頁與 ⌘K 都有；⌘K 也有兩個匯出動作。
+    palette = _strip_comments(_read("server/static/js/admin-command-palette.js"))
     assert "/admin/history/clear" in backup
-    assert "/admin/history/clear" in _strip_comments(
-        _read("server/static/js/admin-command-palette.js")
-    )
+    assert "/admin/history/clear" in palette
+    assert "#/system/backup?export=full" in palette
+    assert "#/system/backup?export=records" in palette
 
 
 def test_blacklist_still_boots_after_the_replay_tab_removal():

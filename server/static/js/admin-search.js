@@ -39,6 +39,7 @@
     who: "",            // 「任何人」下拉——用暱稱過濾
     shown: PAGE_SIZE,
     results: [],
+    url: "",           // 最近一次搜尋的網址；匯出用同一個查詢
     total: 0,
     loading: false,
     searched: false,
@@ -254,6 +255,7 @@
         var since = await _sessionStartedAt();
         if (since) url += "&since=" + encodeURIComponent(since);
       }
+      _state.url = url;
       var t0 = Date.now();
       var r = await fetch(url, { credentials: "same-origin" });
       var elapsed = Date.now() - t0;
@@ -300,31 +302,17 @@
 
   // ── CSV export ───────────────────────────────────────────────────────────
 
+  // 2026-12-24：由伺服器用同一個查詢產生，欄位與場次匯出、匯出與備份頁的
+  // 彈幕紀錄相同。不帶 IP 與裝置識別：這一頁沒有「含個資」的選項；要個資
+  // 請從場次的匯出面板勾選。
   function _exportCsv() {
-    if (!_state.results.length) return;
-    var lines = [["nickname", "fingerprint", "timestamp", "status", "text", "delivery_reason"].join(",")];
-    _state.results.forEach(function (r) {
-      var row = [
-        r.nickname || "",
-        r.fingerprint || "",
-        r.timestamp || "",
-        r.status || "",
-        r.text || "",
-        r.delivery_reason || "",
-      ].map(function (v) {
-        return '"' + window.AdminUtils.csvSafeText(v).replace(/"/g, '""') + '"';
-      });
-      lines.push(row.join(","));
-    });
-    var blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
-    var url = URL.createObjectURL(blob);
+    if (!_state.results.length || !_state.url) return;
     var a = document.createElement("a");
-    a.href = url;
-    a.download = "danmu-search-" + (_state.query || "export") + ".csv";
+    a.href = _state.url + "&format=csv";
+    a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    a.remove();
   }
 
   // ── event wiring ─────────────────────────────────────────────────────────

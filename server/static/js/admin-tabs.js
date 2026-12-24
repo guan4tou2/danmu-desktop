@@ -109,7 +109,7 @@
         { slug: "overview",  labelKey: "tabSystemOverview", en: "OVERVIEW",  section: "sec-system-overview" },
         { slug: "security",  labelKey: "tabSystemSecurity", en: "SECURITY",  section: "admin-security-v2-page" },
         { slug: "backup",    labelKey: "adminNavBackup",
-          sections: ["admin-backup-v2-page", "sec-timeline-export"] },
+          section: "admin-backup-v2-page" },
         { slug: "integrations", labelKey: "adminNavIntegrations",
           sections: ["sec-extensions-overview", "sec-webhooks", "sec-plugins", "sec-api-tokens-overview", "sec-scheduler"],
           folds: {

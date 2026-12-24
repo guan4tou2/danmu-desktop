@@ -245,8 +245,8 @@ def test_unpack_dry_run_lists_files(isolated_backup_dirs):
 
 
 def test_unpack_rejects_oversize(isolated_backup_dirs):
-    """16 MB cap is sanity-bound on uploads."""
-    blob = b"\x1f\x8b" + b"x" * (17 * 1024 * 1024)
+    """64 MB cap is sanity-bound on uploads (same as the asset pack)."""
+    blob = b"\x1f\x8b" + b"x" * (65 * 1024 * 1024)
     result = backup_svc.unpack(blob, dry_run=True)
     assert result["ok"] is False
     assert any("exceeds" in e for e in result["errors"])

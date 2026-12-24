@@ -797,7 +797,12 @@ def _dialog_recorder(page):
 
 
 def _open_backup_page(page):
+    """Open System › Export & backup with its two folds (restore, clear data)
+    expanded, the way a host clicks them open."""
     page.evaluate('() => { window.location.hash = "#/system/backup"; }')
+    page.wait_for_selector("#bk2-download", state="visible", timeout=8000)
+    page.locator("#bk2-restore-fold > summary").click()
+    page.locator("#bk2-danger-fold > summary").click()
     page.wait_for_selector("#bk2-clear-history", state="visible", timeout=8000)
 
 
@@ -841,10 +846,10 @@ def test_firetoken_page_finishes_loading_token_state(admin_page):
 def test_backup_restore_controls_fit_mobile_without_squeezing_labels(admin_page):
     admin_page.set_viewport_size({"width": 375, "height": 812})
     _open_backup_page(admin_page)
-    row = admin_page.locator("#bk2-pack-upload").locator("..").locator("..")
+    row = admin_page.locator("#bk2-restore-file").locator("..").locator("..")
     label = row.locator(".lbl")
     assert label.bounding_box()["width"] > 250
-    for selector in ("#bk2-pack-upload", "#bk2-pack-dryrun", "#bk2-pack-apply"):
+    for selector in ("#bk2-restore-file", "#bk2-restore-dryrun", "#bk2-restore-apply"):
         box = admin_page.locator(selector).bounding_box()
         assert box["x"] >= 0 and box["x"] + box["width"] <= 375
 
@@ -922,7 +927,8 @@ def test_factory_reset_shows_hud_panel_and_cancel_sends_nothing(admin_page):
 
     panel = admin_page.locator(".admin-hud-modal__panel")
     panel.wait_for(state="visible", timeout=5000)
-    assert "Factory reset" in panel.inner_text()
+    # 2026-12-24：標題走 i18n（原本寫死英文 "Factory reset"）。
+    assert "重置為出廠設定" in panel.inner_text()
     # 2026-09-08 設計稿 14「不用全大寫」：確認框副標從全大寫英文改成中文，
     # 並走 i18n（cfmSub* 系列）。這幾行原本釘的是英文原文。
     assert "清掉執行期狀態與佇列" in panel.inner_text()

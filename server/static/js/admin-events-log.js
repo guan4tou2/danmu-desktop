@@ -128,7 +128,6 @@
           <span class="admin-ui-summary admin-ev-v4__live-label">${ServerI18n.t("uiLive")}</span>
           <span class="admin-ui-summary admin-ev-v4__count" data-ev-total>0</span>
           <button type="button" class="admin-ui-action admin-ev-v4__refresh" data-ev-action="refresh">${ServerI18n.t("evRefreshBtn")}</button>
-          <button type="button" class="admin-ui-action admin-ev-v4__refresh" data-ev-action="export">${ServerI18n.t("evExportBtn")}</button>
         </div>
 
         <!-- Events table -->
@@ -224,18 +223,6 @@
       if (!act) return;
       if (act.dataset.evAction === "refresh") {
         _fetch();
-      } else if (act.dataset.evAction === "export") {
-        // Download visible events as JSON. Same filter as on-screen.
-        const blob = new Blob([JSON.stringify(_state.events, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `events-${new Date().toISOString().slice(0,19).replace(/[:T]/g, "")}.json`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        window.showToast?.(ServerI18n.t("evToastDownloaded"), true);
       }
     });
   }
