@@ -23,7 +23,7 @@
       const meta = document.createElement("small");
       if (operator && q.id === spotlight) row.className = "is-projected";
       meta.textContent = [operator && q.id === spotlight && t("stageOnAir"), q.pinned && t("stagePinned"), q.source === "slido" && "Slido",
-        q.state !== "open" && t("stage" + q.state), q.copies > 1 && "× " + q.copies].filter(Boolean).join(" · ");
+        q.state !== "open" && t("stage" + q.state), q.copies > 1 && "× " + q.copies].filter(Boolean).join(t("uiListSep"));
       row.append(title, meta);
       const bar = document.createElement("div");
       bar.className = "stage-line";
@@ -45,7 +45,7 @@
         if (q.state !== "open") button(t("stageReopen"), "open");
         if (rows.length > 1) button(t("stageMerge"), "merge");
       } else {
-        button(t(liked.has(q.id) ? "stageLiked" : "stageLike") + " · " + q.votes, "vote",
+        button(t(liked.has(q.id) ? "stageLiked" : "stageLike") + " " + q.votes, "vote",
           liked.has(q.id) || q.state === "answered");
       }
       row.append(bar);

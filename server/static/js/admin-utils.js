@@ -239,7 +239,8 @@
   }
   function auditEventLabel(ev) {
     const source = String((ev && ev.source) || "system");
-    const kind = String((ev && (ev.action || ev.kind)) || "");
+    // 2026-12-24 前的審核佇列把 reject 寫成 rejectd，舊紀錄照新代碼翻譯。
+    const kind = String((ev && (ev.action || ev.kind)) || "").replace(/^rejectd(?=$|_)/, "rejected");
     if (!kind) return auditSourceLabel(source);
     return _tOr("auditEvent_" + source + "_" + kind, source + "." + kind);
   }

@@ -4844,12 +4844,6 @@ body.is-help-open .admin-dash-grid {
   font-size: var(--text-caption); color: var(--color-text-strong); line-height: 1.5;
   display: flex; gap: var(--space-2);
 }
-.admin-help__tip-arrow {
-  flex-shrink: 0;
-  color: var(--color-ink-accent);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-}
 .admin-help__shortcut {
   display: flex; align-items: center; gap: var(--space-2);
   padding: var(--space-1) 0;
@@ -4904,9 +4898,6 @@ body.is-help-open .admin-dash-grid {
   font-size: var(--text-caption); color: var(--color-text-muted);
   flex: 1; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.admin-help__resource-arrow {
-  color: var(--color-text-muted); font-size: var(--text-caption);
 }
 
 .admin-help__foot {

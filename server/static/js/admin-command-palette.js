@@ -415,7 +415,7 @@
       return {
         type: "message",
         label: window.AdminUtils.joinList([text, "@" + user]),
-        sub: window.AdminUtils.joinList([ts, fp]),
+        sub: window.AdminUtils.joinList([ts, fp && ServerI18n.t("blkMatchFingerprint") + " " + fp]),
         score: Math.max(_fuzzyScore(text, q), _fuzzyScore(user, q)),
       };
     }).filter((x) => x.score >= 0);

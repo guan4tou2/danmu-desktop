@@ -83,7 +83,7 @@
       const keys = Object.keys(meta).slice(0, 3);
       for (const k of keys) parts.push(`${k}=${JSON.stringify(meta[k]).slice(0, 30)}`);
     }
-    return parts.length ? parts.join("，") : window.AdminUtils.auditSourceLabel(ev.source);
+    return parts.length ? window.AdminUtils.joinList(parts) : window.AdminUtils.auditSourceLabel(ev.source);
   }
 
   // ── HTML / render ───────────────────────────────────────────────────

@@ -281,8 +281,8 @@
       </section>
 
       <footer class="admin-msgd-v4__footer">
-        <button type="button" data-msgd-action="prev">← ${ServerI18n.t("uiPrev")}</button>
-        <button type="button" data-msgd-action="next">${ServerI18n.t("uiNext")} →</button>
+        <button type="button" data-msgd-action="prev">${ServerI18n.t("uiPrev")}</button>
+        <button type="button" data-msgd-action="next">${ServerI18n.t("uiNext")}</button>
       </footer>
     `;
   }
