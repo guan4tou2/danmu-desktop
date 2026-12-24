@@ -91,13 +91,13 @@
       if (col === "approved") {
         return `<div class="admin-mq-card__stamp admin-mq-card__stamp--ok">
           <span class="admin-mq-card__stamp-dot"></span>
-          ${escapeHtml(ServerI18n.t("modqueueStampApproved"))} · ${escapeHtml(msg.resolved_by || "admin")} · ${escapeHtml(msg.resolved_ago || "")}
+          ${escapeHtml(window.AdminUtils.joinList([ServerI18n.t("modqueueStampApproved"), msg.resolved_by || "admin", msg.resolved_ago]))}
         </div>`;
       }
       if (col === "rejected") {
         const tail = msg.auto_rejected
-          ? `${escapeHtml(ServerI18n.t("modqueueStampAutoRejected"))} · ${escapeHtml(ServerI18n.t("modqueueAutoRejectTimeout", { n: _state.autoRejectSec }))}`
-          : `${escapeHtml(ServerI18n.t("modqueueStampRejected"))} · ${escapeHtml(msg.resolved_by || "admin")} · ${escapeHtml(msg.resolved_ago || "")}`;
+          ? escapeHtml(window.AdminUtils.joinList([ServerI18n.t("modqueueStampAutoRejected"), ServerI18n.t("modqueueAutoRejectTimeout", { n: _state.autoRejectSec })]))
+          : escapeHtml(window.AdminUtils.joinList([ServerI18n.t("modqueueStampRejected"), msg.resolved_by || "admin", msg.resolved_ago]));
         return `<div class="admin-mq-card__stamp admin-mq-card__stamp--rej">
           <span class="admin-mq-card__stamp-dot"></span>${tail}
         </div>`;
@@ -297,7 +297,7 @@
         <div class="admin-mq__toolbar">
           <span class="admin-mq__chip admin-mq__chip--pending">
             <span class="admin-mq__dot admin-mq__dot--amber"></span>
-            ${escapeHtml(ServerI18n.t("mqStatePending"))} · <span data-mq-cnt-pending>0</span>
+            ${escapeHtml(ServerI18n.t("mqStatePending"))} <span data-mq-cnt-pending>0</span>
           </span>
           <span class="admin-mq__counter admin-mq__counter--ok">
             <span data-mq-cnt-approved>0</span> ${escapeHtml(ServerI18n.t("mqStateApproved"))}
@@ -348,9 +348,9 @@
 
         <!-- Footer: throughput stats -->
         <div class="admin-mq__footer">
-          <span>${ServerI18n.t("mqStatThroughput")} · <span data-mq-throughput>0</span> ${ServerI18n.t("mqPerMinute")}</span>
-          <span>${ServerI18n.t("mqStatAvgReview")} · <span data-mq-avg-review>0</span>s</span>
-          <span>${ServerI18n.t("mqStatAutoRejectRate")} · <span data-mq-auto-rate>0%</span></span>
+          <span>${ServerI18n.t("mqStatThroughput")} <span data-mq-throughput>0</span> ${ServerI18n.t("mqPerMinute")}</span>
+          <span>${ServerI18n.t("mqStatAvgReview")} <span data-mq-avg-review>0</span>s</span>
+          <span>${ServerI18n.t("mqStatAutoRejectRate")} <span data-mq-auto-rate>0%</span></span>
           <span class="admin-mq__spacer"></span>
           <span class="admin-mq__health" role="status" data-mq-status></span>
         </div>

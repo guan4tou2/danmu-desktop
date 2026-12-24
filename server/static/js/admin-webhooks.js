@@ -169,7 +169,7 @@
             <!-- Delivery log table -->
             <div class="admin-ui-card admin-wh-log-card">
               <div class="admin-ui-section-head admin-wh-section-head">
-                <span class="admin-ui-monolabel">${ServerI18n.t("webhooksDeliveryLogLabel")} · ${ServerI18n.t("webhooksLogLiveLabel")}</span>
+                <span class="admin-ui-monolabel">${window.AdminUtils.withNote(ServerI18n.t("webhooksDeliveryLogLabel"), ServerI18n.t("webhooksLogLiveLabel"))}</span>
                 <span class="admin-ui-spacer" aria-hidden="true"></span>
                 <span class="admin-ui-chip-group admin-wh-log-filters" data-wh-log-filters>
                   <button type="button" class="admin-ui-chip admin-wh-log-filter is-active" data-wh-log-filter="all">${ServerI18n.t("webhooksFilterAll")}</button>
@@ -418,7 +418,7 @@
       const name = ServerI18n.t(evt.labelKey);
       return {
         slug,
-        label: name ? name + " · " + slug : slug,
+        label: name ? window.AdminUtils.withNote(name, slug) : slug,
         title: name,
       };
     }
@@ -430,8 +430,8 @@
     const name = (evt && evt[lang] ? String(evt[lang]) : "") || en || zh;
     return {
       slug,
-      label: name ? name + " · " + slug : slug,
-      title: zh && en ? zh + " · " + en : (zh || en),
+      label: name ? window.AdminUtils.withNote(name, slug) : slug,
+      title: name,
     };
   }
 
@@ -546,7 +546,7 @@
           <span class="dot" style="background:${statusColor};box-shadow:${enabled ? '0 0 6px ' + statusColor : 'none'}"></span>
           <span class="name">${_escHtml(_formatHostname(hook.url))}</span>
           <span class="admin-ui-pill admin-wh-status-pill ${statusClass}">${statusLabel}</span>
-          <span class="last">last · ${_escHtml(_formatRelTime(hook.last_delivery_at))}</span>
+          <span class="last">${_escHtml(ServerI18n.t("webhooksLastDelivery", { when: _formatRelTime(hook.last_delivery_at) }))}</span>
         </div>
         <div class="admin-wh-card-url">${_escHtml(hook.url)}</div>
         <div class="admin-wh-card-events">${eventsHtml}</div>
@@ -667,7 +667,7 @@
         '<div><span class="k">' + ServerI18n.t("whMaxRetries") + '</span><span class="v">' + (hook.retry_count != null ? hook.retry_count : 3) + '</span></div>' +
         '<div><span class="k">' + ServerI18n.t("whBackoff") + '</span><span class="v">' + _backoffText(hook.retry_count != null ? hook.retry_count : 3) + '</span></div>' +
         '<div><span class="k">' + ServerI18n.t("whTimeout") + '</span><span class="v">' + ServerI18n.t("whTimeoutValue", { n: 10 }) + '</span></div>' +
-        '<div><span class="k">' + ServerI18n.t("whHmacSign") + '</span><span class="v" style="color: var(--color-ink-success)">' + (hook.secret ? "SHA-256 · X-Webhook-Signature" : ServerI18n.t("webhooksSecretNotSet")) + '</span></div>' +
+        '<div><span class="k">' + ServerI18n.t("whHmacSign") + '</span><span class="v" style="color: var(--color-ink-success)">' + (hook.secret ? "SHA-256, X-Webhook-Signature" : ServerI18n.t("webhooksSecretNotSet")) + '</span></div>' +
       '</div>' +
       '<div class="admin-ui-monolabel admin-wh-detail-label">' + ServerI18n.t("whPayloadSample") + '</div>' +
       '<pre class="admin-wh-detail-payload">' + _escHtml(JSON.stringify(samplePayload, null, 2)) + '</pre>' +

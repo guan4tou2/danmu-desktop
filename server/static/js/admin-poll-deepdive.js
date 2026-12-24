@@ -165,7 +165,7 @@
         <div class="admin-pdd-row">
           <div class="admin-pdd-row-head">
             <span class="lbl">${escapeHtml(o.label || o.text || o.key || ServerI18n.t("pollDeepdiveOptionFallbackLabel", { n: i + 1 }))}</span>
-            <span class="votes">${votes} · ${pct.toFixed(0)}%</span>
+            <span class="votes">${votes}${ServerI18n.t("uiListSep")}${pct.toFixed(0)}%</span>
           </div>
           <div class="admin-pdd-row-bar">
             <div class="admin-pdd-row-fill" style="width:${pct.toFixed(2)}%;background:${c}"></div>

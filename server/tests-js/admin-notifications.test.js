@@ -40,6 +40,7 @@ describe("notification bell", () => {
     });
     document.body.innerHTML =
       '<div id="app-container"><div class="admin-dash-topbar-actions"></div></div>';
+    loadScript("admin-utils.js");
     loadScript("admin-notifications.js");
     document.dispatchEvent(new Event("DOMContentLoaded"));
     await jest.advanceTimersByTimeAsync(0);

@@ -19,14 +19,6 @@
     });
   };
 
-  const SOURCE_META = {
-    auth:       { labelKey: "auditSrc_auth" },
-    fire_token: { label: "Fire Token" },
-    broadcast:  { labelKey: "adminRouteTitle_overlay" },
-    moderation: { labelKey: "adminRouteTitle_moderation" },
-    session:    { labelKey: "auditSrc_session" },
-  };
-
   let _state = {
     events: [],
     filterActor: "all",
@@ -155,10 +147,7 @@
     }
 
     if (!detailParts.length) {
-      const meta = SOURCE_META[event.source];
-      const sourceLabel = (meta && (meta.labelKey ? ServerI18n.t(meta.labelKey) : meta.label))
-        || event.source || ServerI18n.t("auditActor_system");
-      detailParts.push(`<span>${escapeHtml(String(sourceLabel))}</span>`);
+      detailParts.push(`<span>${escapeHtml(window.AdminUtils.auditSourceLabel(event.source))}</span>`);
     }
     return detailParts.join(" ");
   }
@@ -199,7 +188,7 @@
           <div class="admin-ui-row-body admin-audit-cell-body">
             <div class="admin-ui-row-head admin-audit-row-head">
               <span class="${_actorPillClass(actor)}">${escapeHtml(_actorLabel(actor))}</span>
-              <span class="admin-ui-row-action admin-audit-event-action">${escapeHtml(String(event.action || event.kind || "—"))}</span>
+              <span class="admin-ui-row-action admin-audit-event-action">${escapeHtml(window.AdminUtils.auditEventLabel(event))}</span>
               ${target ? `<span class="admin-ui-target admin-audit-target">→ ${escapeHtml(String(target))}</span>` : ""}
             </div>
             <div class="admin-ui-row-detail admin-audit-row-detail">${_detailHtml(event)}</div>

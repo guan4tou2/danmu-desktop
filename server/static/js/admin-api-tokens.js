@@ -234,7 +234,7 @@
                     id="adminAtLabel"
                     name="label"
                     class="admin-ui-input admin-at-input"
-                    placeholder="e.g. OBS Widget · ci-bot · SlideSync"
+                    placeholder="OBS Widget"
                     maxlength="80"
                     required
                     autocomplete="off"
@@ -243,7 +243,7 @@
 
                 <!-- Scopes -->
                 <div class="admin-at-field">
-                  <div class="admin-ui-monolabel" style="margin-bottom:8px">${ServerI18n.t("uiScopes")} · ${ServerI18n.t("apiTokensScopesLabel")}</div>
+                  <div class="admin-ui-monolabel" style="margin-bottom:8px">${ServerI18n.t("apiTokensScopesLabel")}</div>
                   <div class="admin-at-scopes" id="adminAtScopes">
                     ${scopeCheckboxes}
                   </div>
@@ -251,7 +251,7 @@
 
                 <!-- Expiry -->
                 <div class="admin-at-field">
-                  <div class="admin-ui-monolabel" style="margin-bottom:8px">${ServerI18n.t("uiExpiry")} · ${ServerI18n.t("apiTokensExpiryLabel")}</div>
+                  <div class="admin-ui-monolabel" style="margin-bottom:8px">${ServerI18n.t("apiTokensExpiryLabel")}</div>
                   <div class="admin-at-expiry-row" id="adminAtExpiryRow">
                     ${expiryBtns}
                   </div>

@@ -2163,13 +2163,6 @@ button:disabled,
   background: var(--admin-text-dim);
 }
 
-.admin-dash-broadcast-go {
-  /* 導航暗示：這顆是「狀態燈＋前往控制頁」，不是開關 */
-  opacity: 0.55;
-  font-family: var(--font-sans);
-  letter-spacing: 0;
-}
-.admin-dash-broadcast:hover .admin-dash-broadcast-go { opacity: 1; }
 
 .admin-dash-broadcast.is-on {
   border-color: color-mix(in srgb, var(--color-success) 45%, transparent);
@@ -4851,12 +4844,6 @@ body.is-help-open .admin-dash-grid {
   font-size: var(--text-caption); color: var(--color-text-strong); line-height: 1.5;
   display: flex; gap: var(--space-2);
 }
-.admin-help__tip-arrow {
-  flex-shrink: 0;
-  color: var(--color-ink-accent);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-}
 .admin-help__shortcut {
   display: flex; align-items: center; gap: var(--space-2);
   padding: var(--space-1) 0;
@@ -4912,12 +4899,9 @@ body.is-help-open .admin-dash-grid {
   flex: 1; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.admin-help__resource-arrow {
-  color: var(--color-text-muted); font-size: var(--text-caption);
-}
 
 .admin-help__foot {
-  display: flex; align-items: center; justify-content: center; gap: var(--space-1);
+  display: flex; align-items: center; justify-content: center; gap: var(--space-3);
   padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--hud-line);
   font-family: var(--font-mono);
@@ -12021,7 +12005,6 @@ body.is-light .admin-login-wordmark.is-on-light,
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.admin-ob-progress-sep { opacity: 0.5; }
 .admin-ob-progress-item.is-current {
   color: var(--color-ink-accent);
   font-weight: 600;

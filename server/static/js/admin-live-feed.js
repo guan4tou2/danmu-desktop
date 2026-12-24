@@ -147,7 +147,7 @@
     // Layout and integration share one grid cell. Omit the default scrolling mode.
     const tags = [INTEGRATION_LABELS[d.integration]];
     if (d.layout && d.layout.toLowerCase() !== "scroll") tags.push(d.layout);
-    const label = tags.filter(Boolean).join(" · ");
+    const label = window.AdminUtils.joinList(tags);
     if (label) {
       const badge = document.createElement("span");
       badge.className = "admin-ui-chip admin-live-feed-tag";

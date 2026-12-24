@@ -146,7 +146,7 @@
         <article class="admin-sd-card admin-sd-header" data-sd-session-header hidden>
           <a class="admin-sd-back-link" href="#/history/sessions" data-sd-action="back">‹ ${ServerI18n.t("adminRouteTitle_history")}</a>
           <div class="admin-sd-name" data-sd-session-id></div>
-          <div class="admin-sd-time"><span data-sd-meta-start></span> · <span data-sd-meta-duration></span></div>
+          <div class="admin-sd-time"><span data-sd-meta-start></span>${ServerI18n.t("uiListSep")}<span data-sd-meta-duration></span></div>
           <div class="admin-sd-headactions">
             <button type="button" class="admin-ui-action" data-sd-action="replay">${ServerI18n.t("sessionsReplayBtn")}</button>
             <button type="button" class="admin-ui-action is-primary" data-sd-action="export">${ServerI18n.t("sessionsExportBtn")}</button>
@@ -600,9 +600,7 @@
     const anns = _state.annotations || [];
     const durMs = _sessionDurationMs();
     const countEl = document.querySelector("[data-sd-ann-count]");
-    if (countEl) countEl.textContent = anns.length ? `${anns.length} ANNOTATIONS` : "";
-    const headEl = document.querySelector("[data-sd-ann-head]");
-    if (headEl) headEl.textContent = anns.length ? `ANNOTATIONS · ${anns.length}` : "ANNOTATIONS";
+    if (countEl) countEl.textContent = anns.length ? ServerI18n.t("sessionDetailAnnCount", { n: anns.length }) : "";
 
     // ── marker layer ───────────────────────────────────────────────
     const layer = document.querySelector("[data-sd-ann-layer]");
@@ -619,7 +617,7 @@
               class="admin-sd-ann-marker is-shape-${spec.shape}${isActive ? " is-active" : ""}"
               data-sd-ann-marker="${escapeHtml(a.id)}"
               style="left:${leftPct.toFixed(2)}%;--ann-color:${spec.color}"
-              title="${escapeHtml(spec.label)} · ${_fmtTsMs(a.ts_ms)}"
+              title="${escapeHtml(window.AdminUtils.joinList([spec.label, _fmtTsMs(a.ts_ms)]))}"
               aria-label="${escapeHtml(spec.label)} at ${_fmtTsMs(a.ts_ms)}: ${escapeHtml(a.note || "")}">
               ${spec.shape === "square" ? `<span class="admin-sd-ann-marker-glyph">!</span>` : ""}
               ${isActive ? `<span class="admin-sd-ann-tip"><span style="color:${spec.color}">${spec.icon}</span> ${escapeHtml((a.note || "").slice(0, 40))}${(a.note || "").length > 40 ? "…" : ""}</span>` : ""}
@@ -711,7 +709,7 @@
         <!-- D-4 i18n: "NOTE · ≤ 280 字" is the same deferred EN·中文
              bilingual monolabel pattern — left untouched (see PLAYBACK
              note in buildSection() above). -->
-        <div class="admin-ui-monolabel">${ServerI18n.t("uiNote")} · ${ServerI18n.t("sessionDetailSecNote")}</div>
+        <div class="admin-ui-monolabel">${window.AdminUtils.withNote(ServerI18n.t("uiNote"), ServerI18n.t("sessionDetailSecNote"))}</div>
         <textarea class="admin-sd-ann-modal-note" data-ann-modal-note
           placeholder="${ServerI18n.t("sessionDetailNotePlaceholder")}" maxlength="280"></textarea>
         <div class="admin-sd-ann-modal-counter" data-ann-modal-counter>0 / 280</div>

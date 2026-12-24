@@ -90,7 +90,7 @@
                 <div style="padding:10px;background:color-mix(in srgb, var(--color-bg-deep) 65%, transparent);border-radius:4px;font-size:13px;color:var(--color-text-strong)">
                   <div id="fontsPreviewCJK">${ServerI18n.t("fontsPreviewCJK")}</div>
                   <div style="margin-top:6px;font-family:var(--font-mono);font-size:11px;color:var(--color-text-muted)">
-                    U+6C38 U+548C U+5B89 U+5EB7 · ${ServerI18n.t("fontsPreviewCJKNote")}
+                    U+6C38 U+548C U+5B89 U+5EB7${ServerI18n.t("uiListSep")}${ServerI18n.t("fontsPreviewCJKNote")}
                   </div>
                 </div>
               </div>
@@ -140,7 +140,7 @@
         var fi = document.getElementById("adminFontFileInput");
         if (fi) fi.click();
       },
-      extra: ServerI18n.t("fontsSupportedFormats") + " · WOFF2 · WOFF · TTF · OTF",
+      extra: ServerI18n.t("fontsSupportedFormats") + " " + window.AdminUtils.joinList(["WOFF2", "WOFF", "TTF", "OTF"]),
     });
     card.dataset.emptyKind = "fonts";
     host.appendChild(card);
@@ -269,7 +269,7 @@
             <span class="admin-font-subset-chip-check">${on ? "✓" : ""}</span>
             <span class="admin-font-subset-chip-label">${escapeHtml(metaLabel)}</span>
             <span class="admin-font-subset-chip-range">${escapeHtml(presets[id])}</span>
-            <span class="admin-font-subset-chip-meta">${meta.glyphs} glyphs · ${meta.estSize}</span>
+            <span class="admin-font-subset-chip-meta">${escapeHtml(window.AdminUtils.joinList([ServerI18n.t("fontsGlyphCount", { n: meta.glyphs }), meta.estSize]))}</span>
           </label>`;
       }).join("");
       body.innerHTML = `
@@ -281,7 +281,7 @@
           </div>
         </div>
         <div class="admin-font-subset-section">
-          <div class="admin-ui-monolabel">${ServerI18n.t("fontsSubsetPresetsLabel")} · ${ServerI18n.t("fontsSecPresets")}</div>
+          <div class="admin-ui-monolabel">${window.AdminUtils.withNote(ServerI18n.t("fontsSubsetPresetsLabel"), ServerI18n.t("fontsSecPresets"))}</div>
           <div class="admin-font-subset-chips">${chips}</div>
         </div>
         <div class="admin-font-subset-section">

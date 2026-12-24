@@ -1219,10 +1219,10 @@
             <div class="admin-ui-group admin-eflib-card">
               <div class="admin-eflib-label">${t("fxStackingRulesLabel")}</div>
               <ul class="admin-eflib-rules">
-                <li>· ${t("fxStackSameType")}</li>
-                <li>· ${t("fxStackCrossType")}</li>
-                <li>· ${t("fxStackViewerPick")}</li>
-                <li>· ${t("fxStackPriority")}</li>
+                <li>${t("fxStackSameType")}</li>
+                <li>${t("fxStackCrossType")}</li>
+                <li>${t("fxStackViewerPick")}</li>
+                <li>${t("fxStackPriority")}</li>
               </ul>
             </div>
           </aside>

@@ -169,8 +169,7 @@
                                     <button class="admin-dash-broadcast" type="button" aria-live="polite"
                                         title="${escapeHtml(ServerI18n.t("adminRouteTitle_overlay"))}" data-i18n-title="adminRouteTitle_overlay" data-route="overlay" data-overlay-pill>
                                         <span class="dot"></span>
-                                        <span data-i18n="adminRouteTitle_overlay">${escapeHtml(ServerI18n.t("adminRouteTitle_overlay"))}</span> · <span data-overlay-pill-state>—</span>
-                                        <span class="admin-dash-broadcast-go" aria-hidden="true">→</span>
+                                        <span data-i18n="adminRouteTitle_overlay">${escapeHtml(ServerI18n.t("adminRouteTitle_overlay"))}</span> <span data-overlay-pill-state>—</span>
                                     </button>
                                 </div>
                                 <!-- 2026-07-30：note 從標題塊移出來、放成 topbar 的

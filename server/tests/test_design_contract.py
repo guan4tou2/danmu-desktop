@@ -879,7 +879,7 @@ def test_poll_deepdive_matches_p1(zh):
       · GEO 佔位卡——值永遠是空的
       · INTEGRITY 卡——四列裡兩列寫著「未強制」「無」，等於在宣傳沒有的防護
     """
-    assert zh["pollDeepdiveSecTimeline"] == "投票時序 · 每 10 秒"
+    assert zh["pollDeepdiveSecTimeline"] == "投票時序（每 10 秒）"
     assert zh["pollDeepdivePushBtn"] == "推結果到大螢幕"
     assert zh["pollDeepdiveKpiDuration"] == "時長"
     assert "位在線" in zh["pollDeepdiveParticipationSub"]
@@ -1184,7 +1184,7 @@ def test_theme_detail_group_and_new_theme_exist(zh):
     由 `themes.get_active()` 疊上去。`/fire` 只呼叫 get_active()，覆寫因此
     自動吃到每一則彈幕上，不必在送出路徑上再開一個分支。
     """
-    assert zh["themeDetailGroup"] == "{name} · 細部設定"
+    assert zh["themeDetailGroup"] == "{name} 細部設定"
     assert zh["themeDetailStroke"] == "描邊"
     assert zh["themeStrokeNone"] == "無" and zh["themeStrokeThick"] == "粗"
     assert zh["themeShadowSoft"] == "柔和" and zh["themeShadowStrong"] == "強烈"

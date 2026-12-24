@@ -414,8 +414,8 @@
       const fp = (rec.fingerprint || rec.fp || "").slice(0, 8);
       return {
         type: "message",
-        label: `${text}  ·  @${user}`,
-        sub: fp ? `${ts} · fp:${fp}` : ts,
+        label: window.AdminUtils.joinList([text, "@" + user]),
+        sub: window.AdminUtils.joinList([ts, fp && ServerI18n.t("blkMatchFingerprint") + " " + fp]),
         score: Math.max(_fuzzyScore(text, q), _fuzzyScore(user, q)),
       };
     }).filter((x) => x.score >= 0);
@@ -463,8 +463,8 @@
       const nick = rec.nickname || "";
       return {
         type: "user",
-        label: nick ? `@${nick}  ·  ${fp.slice(0, 12)}…` : `${fp.slice(0, 12)}…`,
-        sub: `user · ${ip || ServerI18n.t("cmdkIpUnknown")}`,
+        label: window.AdminUtils.joinList([nick ? "@" + nick : "", fp.slice(0, 12) + "…"]),
+        sub: ip || ServerI18n.t("cmdkIpUnknown"),
         score: Math.max(_fuzzyScore(fp, q), _fuzzyScore(ip, q), _fuzzyScore(nick, q)),
       };
     }).filter((x) => x.score >= 0);

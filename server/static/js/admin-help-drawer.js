@@ -242,7 +242,6 @@
 
     const tipsHtml = entry.tipKeys.map((tipKey) => `
       <div class="admin-help__tip">
-        <span class="admin-help__tip-arrow">→</span>
         <span>${_esc(typeof tipKey === "string" ? ServerI18n.t(tipKey) : tipKey.literal)}</span>
       </div>`).join("");
 
@@ -264,7 +263,6 @@
       <a class="admin-help__resource" href="${_esc(r.url)}" target="_blank" rel="noopener noreferrer">
         <span class="admin-help__resource-label">${_esc(r.labelKey ? ServerI18n.t(r.labelKey) : r.label)}</span>
         <span class="admin-help__resource-url">${_esc(r.url.replace(/^https?:\/\//, ""))}</span>
-        <span class="admin-help__resource-arrow">↗</span>
       </a>`).join("");
 
     return `
@@ -306,7 +304,8 @@
 
       </div>
       <footer class="admin-help__foot">
-        Danmu Fire ${version ? "v" + _esc(version) : ""} · ${ServerI18n.t("helpDrawerFooterHint")}
+        <span>Danmu Fire${version ? " v" + _esc(version) : ""}</span>
+        <span>${_esc(ServerI18n.t("helpDrawerFooterHint"))}</span>
       </footer>`;
   }
 

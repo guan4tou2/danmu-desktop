@@ -234,7 +234,7 @@
         '<span class="admin-ob-progress-item' + (i === _step ? " is-current" : "") + '">' +
         (i + 1) + " " + _esc(ServerI18n.t(s.labelKey)) +
         "</span>" +
-        (i < total - 1 ? '<span class="admin-ob-progress-sep">·</span>' : "")
+        ""
       );
     }).join("");
 
