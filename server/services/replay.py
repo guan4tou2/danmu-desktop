@@ -134,7 +134,9 @@ class ReplayService:
         """將歷史記錄轉換為 overlay WS 訊息格式"""
         msg = {
             "text": record.get("text", ""),
-            "color": record.get("color", "FFFFFF"),
+            # Record exports write "#RRGGBB" (2026-12-24); the overlay adds the
+            # "#" itself, so store the bare hex either way.
+            "color": str(record.get("color") or "FFFFFF").lstrip("#") or "FFFFFF",
             "size": record.get("size", 50),
             "speed": record.get("speed", 5),
             "opacity": record.get("opacity", 100),

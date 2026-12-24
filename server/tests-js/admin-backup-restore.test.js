@@ -47,15 +47,17 @@ describe("full backup restore result", () => {
   const restore = async (result) => {
     importResult = result;
     window.showToast.mockClear();
-    const input = document.getElementById("bk2-pack-upload");
+    const input = document.getElementById("bk2-restore-file");
+    // A damaged gzip: the page cannot read its manifest, so it treats it as a
+    // full backup and lets the server's preview decide.
     const file = new File([new Uint8Array([31, 139, 8, 0])], "backup.tar.gz", { type: "application/gzip" });
     Object.defineProperty(input, "files", { configurable: true, value: [file] });
-    document.getElementById("bk2-pack-dryrun").click();
+    document.getElementById("bk2-restore-dryrun").click();
     await flush();
-    expect(document.getElementById("bk2-pack-apply").disabled).toBe(false);
-    document.getElementById("bk2-pack-apply").click();
+    expect(document.getElementById("bk2-restore-apply").disabled).toBe(false);
+    document.getElementById("bk2-restore-apply").click();
     await flush();
-    return document.getElementById("bk2-pack-diff").textContent;
+    return document.getElementById("bk2-restore-out").textContent;
   };
 
   test("a successful restore that needs a restart says so, in the result and the toast", async () => {

@@ -252,15 +252,7 @@
       window.showToast && window.showToast(ServerI18n.t("auditNothingToExport"), false);
       return;
     }
-    const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "audit-" + new Date().toISOString().slice(0, 10) + ".json";
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    window.AdminUtils.downloadAuditJson(events);
     window.showToast && window.showToast(ServerI18n.t("auditToastExported", { n: events.length }), true);
   }
 

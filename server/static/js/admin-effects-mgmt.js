@@ -558,7 +558,7 @@
         dropTarget.classList.remove("is-drag");
         const file = e.dataTransfer?.files?.[0];
         if (!file) return;
-        if (!/\.(dme|dme\.zip)$/i.test(file.name)) {
+        if (!/\.dme$/i.test(file.name)) {
           showToast(ServerI18n.t("fxToastBadExt"), false);
           return;
         }

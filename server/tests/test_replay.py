@@ -157,6 +157,12 @@ class TestReplayService:
         assert msg["displayArea"]["top"] == 0
         assert msg["effectCss"] is None
 
+    def test_replay_accepts_the_record_export_color(self):
+        """Session JSON exports write "#RRGGBB"; replay feeds those rows back."""
+        msg = ReplayService._build_message({"text": "x", "color": "#00FF00"})
+        assert msg["color"] == "00FF00"
+        assert ReplayService._build_message({"text": "x", "color": ""})["color"] == "FFFFFF"
+
 
 # ---------------------------------------------------------------------------
 # Admin API 端點測試

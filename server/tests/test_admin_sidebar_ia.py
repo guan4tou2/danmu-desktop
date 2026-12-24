@@ -506,11 +506,11 @@ def test_admin_routes_system_owns_exactly_its_tab_sections(admin_js: str):
     sections = re.findall(r'"([\w-]+)"', system_match.group(1))
     # 2026-09-07 設計稿 08 · X1：sec-scheduler 跟著「定時發送」搬去擴充。
     # 2026-11-14 側欄收斂：備份與還原、擴充的 section 回到 system（按分頁順序）。
+    # 2026-12-24：時間軸匯出併進匯出與備份頁（sec-timeline-export 退場）。
     assert sections == [
         "sec-system-overview",
         "admin-security-v2-page",
         "admin-backup-v2-page",
-        "sec-timeline-export",
         "sec-extensions-overview",
         "sec-webhooks",
         "sec-plugins",

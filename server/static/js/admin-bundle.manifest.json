@@ -38,7 +38,6 @@
     "admin.js",
     "admin-undo.js",
     "admin-poll.js",
-    "admin-history-v2.js",
     "admin-replay-bar.js",
     "admin-replay-controls.js",
     "admin-ratelimit.js",

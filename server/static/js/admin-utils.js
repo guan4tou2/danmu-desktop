@@ -217,7 +217,22 @@
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
 
+  // 2026-12-24：操作紀錄的下載。操作紀錄頁的「匯出」（畫面上篩選後的那份）
+  // 與匯出與備份頁的「操作紀錄」都走這支，檔名與格式一致。
+  function downloadAuditJson(events) {
+    const blob = new Blob([JSON.stringify(events, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "audit-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
   window.AdminUtils = {
+    downloadAuditJson: downloadAuditJson,
     csvCell: csvCell,
     csvSafeText: csvSafeText,
     copyText: copyText,

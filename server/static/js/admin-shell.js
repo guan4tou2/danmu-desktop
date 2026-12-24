@@ -94,7 +94,7 @@
                                     <span data-i18n="adminNavWidgets">小工具</span>
                                 </button>
 
-                                <!-- 系統：與活動當下無關的維運。危險操作集中在備份與還原頁最底。 -->
+                                <!-- 系統：與活動當下無關的維運。清除資料集中在匯出與備份頁。 -->
                                 <div class="admin-dash-nav-label" data-i18n="adminNavGroupSystem">系統</div>
                                 <!-- 2026-10-29：這個群組以前**沒有「系統」這一列**。
                                      分組標籤寫著「系統」，底下四列卻都不是系統頁；
@@ -110,7 +110,7 @@
                                 </button>
                                 <button type="button" class="admin-dash-nav-row" data-route="history" role="tab" aria-selected="false">
                                     <span class="admin-dash-nav-icon">◷</span>
-                                    <span data-i18n="adminNavHistory">紀錄與匯出</span>
+                                    <span data-i18n="adminNavHistory">紀錄</span>
                                 </button>
 </nav>
                             <!-- 2026-08-19 設計稿 03：側欄 TELEMETRY 區移除
@@ -281,7 +281,7 @@
                                  F1–F4 那四張常駐面板（效果／投票／黑名單／廣播）是「四個入口的
                                  捷徑」，但主持人真正要用時是有明確目標的，⌘K 命令面板一次
                                  就到（設計稿 15 · CK1 明講「取代 F1–F4」）；My Actions 是稽核
-                                 用的回顧，家在「紀錄與匯出 › 操作紀錄」。 -->
+                                 用的回顧，家在「紀錄 › 操作紀錄」。 -->
                         </div>
                     </div>
                 `;
