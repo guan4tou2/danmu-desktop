@@ -9677,7 +9677,7 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
   align-self: flex-start;
 }
 .admin-plugins-settings {
-  padding: var(--space-3) var(--space-3) var(--space-4) calc(24px + var(--space-2) + var(--space-3));
+  padding: var(--space-3) var(--space-3) var(--space-4) calc(var(--space-6) + var(--space-2) + var(--space-3));
   border-bottom: 1px solid var(--admin-line);
   background: var(--admin-raised);
 }
