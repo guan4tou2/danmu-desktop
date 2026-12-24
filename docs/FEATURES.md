@@ -120,7 +120,7 @@ Defaults and bounds are defined in [settings.py](../server/managers/settings.py)
 | Live feed | [admin-live-feed.js](../server/static/js/admin-live-feed.js), `GET /admin/live-feed/recent`, `POST /admin/live/block` | Real-time scroll of incoming danmu on `#/live`; take down a single message, open message detail, block by fingerprint / keyword |
 | Review queue | `/admin/modqueue/{list,approve,reject,bulk}` | Messages matched by a rule with action `review` wait here for approval |
 | Viewer bans | `/admin/mod/bans/{list,add,remove}` | Time-bound bans on a viewer (fingerprint) |
-| History | `GET /admin/history`, `/history/clear`, `/history/export` | Paginated log (10K cap, 24h cleanup); CSV export |
+| History | `GET /admin/history`, `/history/clear`, `/admin/sessions/<id>/export`, `/admin/history/selection`, `/admin/search?format=` | Paginated log (10K cap, 24h cleanup). Session, filtered and search exports share one field set (CSV/JSON/SRT, oldest first; IP and fingerprint only with `include_pii`) |
 | Hourly + top-text stats | `GET /admin/stats/hourly`, `/stats/top-text` | Retrospective charts |
 | Blocked words (封鎖字) | `/admin/blacklist/{add,get,remove}` | Since 5.10.0 the word list, temporary rules and rule library are one persisted list in the filter engine (`runtime/filter_rules.json`); these routes are the quick-block entry points |
 | Filter engine | `/admin/filters/{list,add,update,remove,test,events,clear-session}` | Rule types (`FILTER_RULE_TYPES`): word / keyword / regex / replace / rate_limit / fingerprint; actions block / replace / allow / review; lifetime permanent / session / timed. Regex and replace rules are time-limited (5.12.0) |
@@ -175,7 +175,7 @@ Designers should show these controls on the admin UI but **never invent new ones
 | Request rate limits | `#/moderation/ratelimit`, `/admin/ratelimit/config`, `/apply`, `/reset` | Seven scopes: fire (per IP) / fire_fingerprint / fire_global / fire_admin (Fire Token lane) / api / admin / login; in-memory or Redis counters; saved from the admin panel to `runtime/rate_limits.json`, applied without restart. The three endpoints are not charged against the admin limit, so a limit set too low can always be raised again |
 | WebSocket auth | `#/system/security`, `/admin/ws-auth[/rotate]` | Bearer token stored in `runtime/ws_auth.json` |
 | Security settings | `/admin/security/settings`, `/admin/security/revoke-api-tokens` | Admin IP allowlist, runtime CORS policy, TLS/HSTS status summary (`runtime/security_settings.json`) |
-| Backup / restore | `/admin/backup/{export,import,manifest,factory-reset}`, `/admin/backup/assets/{export,import,manifest}` | System › Backup. Exports exclude the Fire token, display WS token and webhook URLs/secrets unless "include credentials" is ticked (5.9.0) |
+| Backup / restore | `/admin/backup/{export,import,manifest,factory-reset}`, `/admin/backup/assets/{export,import,manifest}` | System › Export & backup: one "Export" menu (full backup, settings, assets, danmu records, audit log) and one restore picker that reads the file type. Full backups cover settings, rules, effects, plugins, custom themes, logo, poll images and fonts; records (`?records=1`) are opt-in. Exports exclude the Fire token, display WS token and webhook URLs/secrets unless "include credentials" is ticked (5.9.0). Restore accepts up to 64 MB |
 | Trusted Hosts + ProxyFix | `TRUSTED_HOSTS`, `TRUST_X_FORWARDED_FOR` | Server-level config, not admin UI |
 | CSP + HSTS | `app.py` | Nonce per request; HSTS opt-in for prod |
 
@@ -213,8 +213,8 @@ new content goes into an existing page or tab. Group labels: 活動中 / In sess
 | 外觀與素材 | `#/effects` | 動畫效果 / Effects | Effect library and `.dme` management / preview |
 | 外觀與素材 | `#/assets` | 素材 / Assets | Tabs: `emojis` 表情 / Emoji (default), `stickers` 貼圖 / Stickers, `fonts` 字型 / Fonts, `sounds` 音效 / Sounds |
 | 外觀與素材 | `#/widgets` | 小工具 / Widgets | Overlay widgets: scoreboard, ticker, label |
-| 系統 | `#/system` | 系統 / System | Tabs: `overview` 概覽 / Overview (default), `security` 安全 / Security, `backup` 備份與還原 / Backup & restore, `integrations` 擴充 / Extensions, `firetoken` Fire Token, `wcag` 無障礙 / Accessibility, `about` 關於 / About |
-| 系統 | `#/history` | 紀錄與匯出 / Records & export | Tabs: `sessions` 場次 / Sessions (default), `audience` 觀眾 / Audience, `search` 搜尋 / Search, `audit` 操作紀錄 / Activity log |
+| 系統 | `#/system` | 系統 / System | Tabs: `overview` 概覽 / Overview (default), `security` 安全 / Security, `backup` 匯出與備份 / Export & backup, `integrations` 擴充 / Extensions, `firetoken` Fire Token, `wcag` 無障礙 / Accessibility, `about` 關於 / About |
+| 系統 | `#/history` | 紀錄 / Records | Tabs: `sessions` 場次 / Sessions (default), `audience` 觀眾 / Audience, `search` 搜尋 / Search, `audit` 操作紀錄 / Activity log |
 
 The 擴充 tab opens on the integration catalogue (Slido, Fire token); Webhooks,
 Plugins, API keys and Scheduler are collapsed blocks inside it
