@@ -2891,6 +2891,7 @@
   "blkAdded": "Added \"{pattern}\"",
   "blkUpdated": "Updated",
   "blkErrDuplicate": "This word is already on the list",
+  "blkErrReplacement": "A \\1 or \\g<name> in the replacement must refer to a group in the regex",
   "blkErrRegex": "That regex isn't valid",
   "blkErrUnsafe": "That regex could slow matching down, try another way",
   "blkErrTimeout": "That regex took too long and was stopped, try another way",

@@ -428,6 +428,7 @@
     const code = data && data.code;
     if (code === "duplicate") return t("blkErrDuplicate");
     if (code === "invalid_regex") return t("blkErrRegex");
+    if (code === "invalid_replacement") return t("blkErrReplacement");
     if (code === "unsafe_regex") return t("blkErrUnsafe");
     if (code === "regex_timeout") return t("blkErrTimeout");
     if (code === "no_session") return t("blkErrNoSession");
@@ -980,10 +981,11 @@
       intervalMs: 4000,
       tick: pollFilterEvents,
     });
-    // 命中紀錄收合時不輪詢，所以場次狀態另外問：跟著規則清單（頁面看得見就問）。
+    // 命中紀錄收合時不輪詢，所以場次狀態另外問：跟著整個區塊（頁面看得見就問）。
+    // 不能跟著規則清單——清單是空的時候它沒有版面，就永遠不問了。
     if (_sessionStop) _sessionStop();
     _sessionStop = window.AdminUtils.pollWhileVisible({
-      el: () => el("blockRuleList"),
+      el: () => el("sec-blacklist"),
       intervalMs: 10000,
       tick: pollSessionState,
     });

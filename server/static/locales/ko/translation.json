@@ -2891,6 +2891,7 @@
   "blkAdded": "\"{pattern}\" 추가됨",
   "blkUpdated": "업데이트됨",
   "blkErrDuplicate": "이 단어는 이미 목록에 있습니다",
+  "blkErrReplacement": "바꿀 텍스트의 \\1 또는 \\g<이름>은 정규식의 그룹을 가리켜야 합니다",
   "blkErrRegex": "정규식이 올바르지 않습니다",
   "blkErrUnsafe": "이 정규식은 일치 검사를 느리게 할 수 있습니다. 다르게 작성해 주세요",
   "blkErrTimeout": "이 정규식은 너무 오래 걸려 중지되었습니다. 다르게 작성해 주세요",

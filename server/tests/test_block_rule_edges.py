@@ -86,7 +86,7 @@ def test_a_replacement_that_refers_to_a_missing_group_is_refused(client, pattern
         {"type": "replace", "pattern": pattern, "replacement": replacement},
     )
     assert res.status_code == 400
-    assert "replacement" in json.dumps(res.get_json())
+    assert res.get_json()["code"] == "invalid_replacement"
     assert filter_engine.list_rules() == []
 
 

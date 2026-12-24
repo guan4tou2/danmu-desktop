@@ -2891,6 +2891,7 @@
   "blkAdded": "已加入「{pattern}」",
   "blkUpdated": "已更新",
   "blkErrDuplicate": "這個字已經在清單裡",
+  "blkErrReplacement": "替換文字裡的 \\1 或 \\g<名稱> 要對到正規式裡的括號群組",
   "blkErrRegex": "正規式寫法有誤",
   "blkErrUnsafe": "這個正規式可能拖慢比對，請換個寫法",
   "blkErrTimeout": "這條正規式跑太久，已經停掉，請換個寫法",

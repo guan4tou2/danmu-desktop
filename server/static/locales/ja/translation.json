@@ -2891,6 +2891,7 @@
   "blkAdded": "「{pattern}」を追加しました",
   "blkUpdated": "更新しました",
   "blkErrDuplicate": "この語はすでにリストにあります",
+  "blkErrReplacement": "置換テキストの \\1 や \\g<名前> は正規表現のグループを指している必要があります",
   "blkErrRegex": "正規表現が正しくありません",
   "blkErrUnsafe": "この正規表現は照合を遅くする恐れがあります。書き方を変えてください",
   "blkErrTimeout": "この正規表現は時間がかかりすぎたため停止しました。書き方を変えてください",
