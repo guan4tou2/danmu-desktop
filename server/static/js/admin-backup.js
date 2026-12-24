@@ -204,8 +204,11 @@
     if (el) el.textContent = text || "";
   }
 
-  function mb(bytes) {
-    return ((bytes || 0) / (1024 * 1024)).toFixed(2);
+  // 1 MB 以下用 KB：小站台的備份只有幾 KB，「0.00 MB」看不出大小。
+  function size(bytes) {
+    const n = bytes || 0;
+    if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + " KB";
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
   }
 
   function downloadBlob(blob, name) {
@@ -253,8 +256,8 @@
         return;
       }
       const j = await r.json();
-      el.textContent = t("backupPackSizeSummary", { count: j.file_count || 0, mb: mb(j.total_bytes) });
-      if (recEl) recEl.textContent = t("backupSizeOnly", { mb: mb((j.options || {}).records) });
+      el.textContent = t("backupPackSizeSummary", { count: j.file_count || 0, size: size(j.total_bytes) });
+      if (recEl) recEl.textContent = t("backupSizeOnly", { size: size((j.options || {}).records) });
     } catch (_) {
       el.textContent = t("backupPreviewFailedNetwork");
     }
@@ -270,7 +273,7 @@
         return;
       }
       const j = await r.json();
-      el.textContent = t("backupPackSizeSummary", { count: j.file_count || 0, mb: mb(j.total_bytes) });
+      el.textContent = t("backupPackSizeSummary", { count: j.file_count || 0, size: size(j.total_bytes) });
     } catch (_) {
       el.textContent = t("backupAssetPreviewFailedNetwork");
     }
@@ -620,13 +623,13 @@
       }
       const res = await fetch("/get_settings", { credentials: "same-origin" });
       const current = res.ok ? await res.json() : {};
+      // 只列檔案裡有的鍵：套用時檔案沒有的設定維持不變，不是被刪掉。
       const diff = [];
-      new Set([...Object.keys(current), ...Object.keys(uploaded)]).forEach((k) => {
+      Object.keys(uploaded).forEach((k) => {
         const a = JSON.stringify(current[k]);
         const b = JSON.stringify(uploaded[k]);
         if (a === b) return;
         if (a === undefined) diff.push("+ " + k + ": " + b);
-        else if (b === undefined) diff.push("- " + k + ": " + a);
         else diff.push("~ " + k + ": " + a + " → " + b);
       });
       out([header, t("backupSettingsRestoreNote"), ""].concat(diff.length ? diff : [t("backupNoDiff")]));

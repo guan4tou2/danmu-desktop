@@ -12405,8 +12405,14 @@ body.is-light .admin-login-wordmark.is-on-light,
 }
 
 
-.admin-ui-danger-btn:hover {
+.admin-ui-danger-btn:hover:not(:disabled) {
   background: color-mix(in oklab, var(--color-danger) 20%, transparent);
+}
+
+/* 還原的「套用」要先預覽、重置要先輸入 reset：停用時要看得出來。 */
+.admin-ui-danger-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 
