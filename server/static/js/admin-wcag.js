@@ -6,7 +6,7 @@
  * luminance + contrast ratio in JS, reports AA / AAA / FAIL for each
  * predefined theme color pair.
  *
- * Route: #/wcag (設定 group in sidebar)
+ * Route: #/system/wcag (設定 group in sidebar)
  * Section id: sec-wcag-overview
  *
  * 2026-07-29 淺色模式修復：這頁原本渲染 20+ 個 admin-wcag-* class，但全 repo

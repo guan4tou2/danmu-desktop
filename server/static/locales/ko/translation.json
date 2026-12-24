@@ -1853,9 +1853,7 @@
   "obSkip": "둘러보기 건너뛰기",
   "obDone": "완료",
   "obNext": "다음",
-  "mnavTabAssets": "에셋",
   "mnavMore": "더보기",
-  "mnavEffects": "효과",
   "mnavPlugins": "플러그인",
   "mnavDescViewer": "테마, 기본값, 시청자 변경 가능",
   "mnavDescEffects": ".dme 핫 리로드",
@@ -3148,5 +3146,6 @@
   "sessionDetailAnnCount": "메모 {n}개",
   "webhooksLastDelivery": "마지막 전송 {when}",
   "auditActor_auto": "자동",
-  "uiNoteFormat": "{label} ({note})"
+  "uiNoteFormat": "{label} ({note})",
+  "webhooksCardCountersTitle": "누적 전송: 성공 {ok}회, 실패 {fail}회"
 }

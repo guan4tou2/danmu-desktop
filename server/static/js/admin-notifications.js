@@ -308,7 +308,8 @@
     panel.hidden = false;
     document.getElementById("admin-notif-bell")?.setAttribute("aria-expanded", "true");
     panel.querySelector("[data-notif-readall]").focus({ preventScroll: true });
-    if (!_state.refreshTimer) _state.refreshTimer = setInterval(_fetchAll, 30000);
+    // 分頁在背景時跳過這一拍，回到前景後下一拍照常抓。
+    if (!_state.refreshTimer) _state.refreshTimer = setInterval(function () { if (!document.hidden) _fetchAll(); }, 30000);
   }
 
   function _openIfHashRequests() {

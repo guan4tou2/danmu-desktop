@@ -1853,9 +1853,7 @@
   "obSkip": "ツアーをスキップ",
   "obDone": "完了",
   "obNext": "次へ",
-  "mnavTabAssets": "素材",
   "mnavMore": "その他",
-  "mnavEffects": "エフェクト",
   "mnavPlugins": "プラグイン",
   "mnavDescViewer": "テーマ、既定値、視聴者が変更可",
   "mnavDescEffects": ".dme ホットリロード",
@@ -3148,5 +3146,6 @@
   "sessionDetailAnnCount": "注記 {n} 件",
   "webhooksLastDelivery": "前回の送信 {when}",
   "auditActor_auto": "自動",
-  "uiNoteFormat": "{label}（{note}）"
+  "uiNoteFormat": "{label}（{note}）",
+  "webhooksCardCountersTitle": "累計送信：成功 {ok} 回、失敗 {fail} 回"
 }

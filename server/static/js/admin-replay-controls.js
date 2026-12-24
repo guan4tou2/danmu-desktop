@@ -49,6 +49,8 @@
   function _pollReplayStatus() {
     if (_replayPollTimer) clearInterval(_replayPollTimer);
     _replayPollTimer = setInterval(async () => {
+      // 分頁在背景時跳過這一拍，回到前景後下一拍照常抓。
+      if (document.hidden) return;
       try {
         const res = await fetch("/admin/replay/status", { credentials: "same-origin" });
         if (!res.ok) return;

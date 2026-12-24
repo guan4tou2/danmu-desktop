@@ -231,7 +231,7 @@
             <div class="admin-bc-v5__session-row">
               <span class="admin-bc-v5__session-id" data-bc-session-id>—</span>
               <span class="admin-bc-v5__spacer"></span>
-              <a class="admin-bc-v5__session-link" href="#/sessions"
+              <a class="admin-bc-v5__session-link" href="#/history/sessions"
                  data-i18n="broadcastManageSessionsLink">${t("broadcastManageSessionsLink")}</a>
             </div>
           </div>

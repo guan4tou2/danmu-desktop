@@ -29,7 +29,7 @@
     // 2026-11-14：themes 併進 viewer（彈幕樣式），不再是 ADMIN_ROUTES 條目。
     "viewer", "widgets", "effects", "assets",
     "system", "history",
-    "notifications", "audience", "overlay", "about",
+    "notifications", "overlay",
   ];
 
   function _routes() {
@@ -69,6 +69,10 @@
     { labelKey: "tabExtPlugins", route: "system/plugins", section: "sec-plugins" },
     { labelKey: "tabExtApiKeys", route: "system/api-tokens", section: "sec-api-tokens-overview" },
     { labelKey: "adminRouteTitle_firetoken", route: "system/firetoken", section: "sec-firetoken-overview" },
+    { labelKey: "tabSystemWcag",  route: "system/wcag",  section: "sec-wcag-overview" },
+    { labelKey: "tabSystemAbout", route: "system/about", section: "sec-about-overview" },
+    // 紀錄的分頁：觀眾（指紋清單）沒有自己的側欄列，⌘K 是最快的入口。
+    { labelKey: "tabHistoryAudience", route: "history/audience", section: "sec-audience-overview" },
     { label: "Emoji",               route: "assets/emojis", section: "sec-emojis" },
     { label: "Stickers",            route: "assets/stickers", section: "sec-stickers" },
     { label: "Sounds",              route: "assets/sounds", section: "sec-sounds" },

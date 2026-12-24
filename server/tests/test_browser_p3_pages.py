@@ -8,7 +8,7 @@ be a sizable add for ~10 small helpers in new modules.
 
 Routes covered (canonical URLs only — the legacy redirect tables were
 removed 2026-12-22 and old bookmarks land on #/live):
-    #/about, #/history/audit, #/audience, #/notifications,
+    #/system/about, #/history/audit, #/history/audience, #/notifications,
     #/poll-deepdive, #/setup (overlay), #/mobile (removed page → #/live)
 
 Viewer states (ViewerBanned / ViewerPollThankYou) tested via URL
@@ -117,7 +117,7 @@ def _go_to_route(page, route: str) -> None:
 
 
 def test_about_page_renders(admin_page):
-    _go_to_route(admin_page, "about")
+    _go_to_route(admin_page, "system/about")
     admin_page.wait_for_selector("#sec-about-overview", state="visible", timeout=5000)
     # 版本卡、系統資訊、版本紀錄連結、授權列。寫死的版本史（停在 5.3.1）已拿掉，
     # 只留到 GitHub Releases 的連結。
@@ -181,7 +181,7 @@ def test_audit_page_renders(admin_page):
 
 
 def test_audience_page_renders(admin_page):
-    _go_to_route(admin_page, "audience")
+    _go_to_route(admin_page, "history/audience")
     admin_page.wait_for_selector("#sec-audience-overview", state="visible", timeout=5000)
     # 5 KPI tiles
     assert admin_page.locator(".admin-aud-stat").count() == 5

@@ -84,7 +84,8 @@
       } catch (_) { /* ignore */ }
     };
     fetchStatus();
-    _pollStatusTimer = setInterval(fetchStatus, 2000);
+    // 分頁在背景時跳過這一拍，回到前景後下一拍照常抓。
+    _pollStatusTimer = setInterval(function () { if (!document.hidden) fetchStatus(); }, 2000);
   }
 
   function _renderPollEmptyState() {

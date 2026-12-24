@@ -557,8 +557,12 @@
             <div class="bar"><div class="fill" style="width:${successRate}%;background:${statusColor}"></div></div>
             <span class="pct" style="color:${statusColor}">${successRate}%</span>
           </div>
-          <span class="counter ok">✓ ${success.toLocaleString()}</span>
-          <span class="counter ${fail > 0 ? 'fail' : 'fail-zero'}">✗ ${fail}</span>
+          <span class="admin-wh-card-counters" role="img"
+                title="${ServerI18n.t("webhooksCardCountersTitle", { ok: success, fail })}"
+                aria-label="${ServerI18n.t("webhooksCardCountersTitle", { ok: success, fail })}">
+            <span class="counter ok" aria-hidden="true">✓ ${success.toLocaleString()}</span>
+            <span class="counter ${fail > 0 ? 'fail' : 'fail-zero'}" aria-hidden="true">✗ ${fail}</span>
+          </span>
           <button type="button" class="admin-ui-action admin-wh-card-btn" data-wh-action="test" data-wh-hook-id="${hookId}">${ServerI18n.t("webhooksCardTestBtn")}</button>
           <button type="button" class="admin-ui-action is-primary admin-wh-card-btn" data-wh-action="settings" data-wh-hook-id="${hookId}">${ServerI18n.t("webhooksCardSettingsBtn")}</button>
         </div>

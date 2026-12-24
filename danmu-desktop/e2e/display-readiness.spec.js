@@ -113,7 +113,7 @@ test("paused → queue → session start → render → reconnect, on desktop an
     await adminPage.locator("#password").fill("test");
     await adminPage.locator("#loginForm button[type=submit]").click();
     await adminPage.locator("#logoutButton").waitFor({ state: "attached" });
-    await adminPage.goto(`${SERVER}/admin/#/search`);
+    await adminPage.goto(`${SERVER}/admin/#/history/search`);
     await adminPage.locator('[data-search-scope="all"]').click();
     await adminPage.locator("#admin-search-input").fill("readiness queued message");
     await expect(adminPage.locator(".admin-search-row__nick").first()).toContainText(/顯示端已回報呈現|Display reported rendering/);

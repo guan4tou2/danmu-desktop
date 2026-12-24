@@ -235,7 +235,7 @@
     page.style.display = visible ? "" : "none";
     if (visible) {
       _fetch();
-      if (!_state.timer) _state.timer = setInterval(_fetch, REFRESH_MS);
+      if (!_state.timer) _state.timer = setInterval(() => (document.hidden ? undefined : _fetch()), REFRESH_MS);  // 背景分頁跳過
     } else if (_state.timer) {
       clearInterval(_state.timer); _state.timer = 0;
     }

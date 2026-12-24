@@ -57,13 +57,9 @@
     // 一頁。route 保留但沒有 section——#/notifications 仍然解析得到，
     // admin-notifications.js 看到這個 hash 就把面板打開（同 #/setup 的做法）。
     notifications: { title: "通知", sections: [] },
-    // P3 Group B (2026-04-27 V1Z4 batch7): fingerprint aggregation list.
-    audience:  { title: "觀眾",           sections: ["sec-audience-overview"] },
     // P2-3 (2026-05-17 design v4): system event stream — aliases /admin/audit
     // backend with a v4 visual treatment (severity dot/chip + simpler row).
     events:    { title: "系統事件",    sections: ["sec-events"] },
-    // Phase 2 P0-1 (2026-04-27 V1Z4 batch9): version + license + changelog.
-    about:     { title: "關於", sections: ["sec-about-overview"] },
     // Phase 2 P0-2 (2026-04-27 batch3): #/setup opens the Setup Wizard
     // overlay (not a sidebar nav). Route exists so the router doesn't bounce
     // the hash back to #/live.
@@ -79,11 +75,10 @@
     // 那張表搬到彈幕樣式頁。
     overlay:   { title: "顯示層",       sections: ["admin-broadcast-v2-page", "sec-overlay-layout"] },
     // Missing prototype pages — implemented 2026-04-29
-    sessions:     { title: "場次",  sections: ["sec-sessions-overview"] },
     "session-detail": { title: "場次詳情", sections: ["sec-session-detail-overview"] },
-    search:       { title: "搜尋",          sections: ["sec-search-overview"] },
-    // A11y + i18n tools (2026-04-29)
-    wcag:         { title: "WCAG 對比度",    sections: ["sec-wcag-overview"] },
+    // 2026-12-24：audience / sessions / search（紀錄的分頁）與 wcag / about
+    // （系統的分頁）原本也各有一條獨立路由。同一塊內容兩個網址，走獨立網址
+    // 時沒有分頁列、側欄也不亮。只留 #/history/<分頁> 與 #/system/<分頁>。
     // Onboarding route — overlay only, no section
     "onboarding-tour": { title: "新手導覽",          sections: [] },
   };

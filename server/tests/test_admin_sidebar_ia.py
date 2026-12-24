@@ -231,28 +231,27 @@ def test_admin_routes_has_new_canonical_slugs(admin_js: str):
         ), f"ADMIN_ROUTES.{slug} missing or doesn't reference {expected_section}"
 
 
-# Routes promoted from system accordion aliases to first-class ADMIN_ROUTES
-# entries. Verify they have their own route config (not aliased).
-# 2026-09-07 設計稿 08 · X1：`webhooks` 從這份清單移出——它現在是「擴充」
-# 的第一個分段，不再有自己的 ADMIN_ROUTES entry。
-PROMOTED_TO_FIRST_CLASS = ["sessions", "search", "audience"]
-# 2026-10-29：`security` 從這份清單移出。它不再是獨立的 ADMIN_ROUTES 條目，
-# 而是 system 的安全分頁（#/system/security）。
+# 2026-12-24：紀錄與系統的分頁不再有自己的 ADMIN_ROUTES 條目——同一塊內容兩個
+# 網址時，走獨立網址就沒有分頁列、側欄也不亮。只留 #/history/<分頁> 與
+# #/system/<分頁>；這些區塊由父路由的 sections 負責顯示。
+TAB_ONLY = {
+    "sessions": ("history", "sec-sessions-overview"),
+    "search": ("history", "sec-search-overview"),
+    "audience": ("history", "sec-audience-overview"),
+    "wcag": ("system", "sec-wcag-overview"),
+    "about": ("system", "sec-about-overview"),
+}
 
 
-@pytest.mark.parametrize("slug", PROMOTED_TO_FIRST_CLASS)
-def test_promoted_route_has_own_admin_routes_entry(admin_js: str, slug: str):
-    """Routes promoted from system accordion must have their own
-    ADMIN_ROUTES entry."""
+@pytest.mark.parametrize("slug", sorted(TAB_ONLY))
+def test_tab_has_no_standalone_route(admin_js: str, slug: str):
+    parent, section = TAB_ONLY[slug]
     key_pattern = rf'(?:"{re.escape(slug)}"|\b{re.escape(slug)}\b)'
-    # Must be in ADMIN_ROUTES (has title/kicker/sections)
-    route_pattern = re.compile(
-        rf"{key_pattern}\s*:\s*\{{\s*title:",
-        re.DOTALL,
-    )
-    assert route_pattern.search(
-        admin_js
-    ), f"ADMIN_ROUTES must have a first-class entry for '{slug}'."
+    assert not re.search(
+        rf"^\s*{key_pattern}\s*:\s*\{{\s*title:", admin_js, re.MULTILINE
+    ), f"'{slug}' should only be reachable as #/{parent}/{slug}"
+    parent_entry = re.search(rf"^\s*{parent}\s*:\s*\{{[^\n]*\}}", admin_js, re.MULTILINE)
+    assert parent_entry and section in parent_entry.group(0)
 
 
 # ─── system accordion shape (Phase B 2026-05-06) ────────────────────────────
