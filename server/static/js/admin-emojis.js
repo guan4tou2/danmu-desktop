@@ -93,7 +93,7 @@
       '</div>' +
       '<div class="admin-em-v4__tile-name">' + escapeHtml(label) + '</div>' +
       '<div class="admin-em-v4__tile-meta">' + escapeHtml(meta) + '</div>' +
-      '<span class="admin-em-v4__tile-dot" aria-label="enabled"></span>' +
+      '<span class="admin-em-v4__tile-dot" aria-label="' + ServerI18n.t("enabled") + '"></span>' +
       '<div class="admin-em-v4__tile-actions">' +
       '<button type="button" class="emoji-copy-btn" data-label="' + escapeAttr(label) + '" title="' + escapeAttr(ServerI18n.t("copyToClipboard")) + '">' + ServerI18n.t("emojisCopyBtn") + '</button>' +
       '<button type="button" class="emoji-delete-btn" data-name="' + escapeAttr(emoji.name) + '" title="' + escapeAttr(ServerI18n.t("deleteEmoji")) + '">' + window.AdminUtils.closeIcon + '</button>' +

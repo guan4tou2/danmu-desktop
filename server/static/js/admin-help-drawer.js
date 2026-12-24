@@ -195,24 +195,22 @@
   // 那裡的表和實際綁定是同一份陣列。這裡原本列的 ⌘⇧L / ⌘⇧S / ⌘⇧C 三個鍵
   // **從來沒有被綁定過**——advertise 了按下去沒反應的鍵，比不列更糟。
 
-  // Terminology cheat-sheet — clarifies post-pivot vocabulary that
-  // operators commonly confuse with adjacent web concepts. `term` is the
-  // jargon itself (kept in Latin across all locales, like a dictionary
-  // headword); only `defKey` (the definition) is translated.
+  // 名詞解釋。詞條本身也照介面語言顯示（同一畫面不混語，2026-11-14 owner
+  // 決定）；Fire Token 是功能名稱、.dme 是副檔名，各語言都照原樣。
   const GLOSSARY = [
-    { term: "Desktop",          defKey: "helpDrawerGlossaryDesktopDef" },
-    { term: "Session",          defKey: "helpDrawerGlossarySessionDef" },
-    { term: "Fire Token",       defKey: "helpDrawerGlossaryFireTokenDef" },
-    { term: "Fingerprint (fp)", defKey: "helpDrawerGlossaryFingerprintDef" },
-    { term: ".dme",             defKey: "helpDrawerGlossaryDmeDef" },
+    { termKey: "helpDrawerGlossaryDesktopTerm",     defKey: "helpDrawerGlossaryDesktopDef" },
+    { termKey: "helpDrawerGlossarySessionTerm",     defKey: "helpDrawerGlossarySessionDef" },
+    { term: "Fire Token",                           defKey: "helpDrawerGlossaryFireTokenDef" },
+    { termKey: "helpDrawerGlossaryFingerprintTerm", defKey: "helpDrawerGlossaryFingerprintDef" },
+    { term: ".dme",                                 defKey: "helpDrawerGlossaryDmeDef" },
   ];
 
   // External resource links — opens in a new tab.
   const RESOURCES = [
     { label: "GitHub Repo",    url: "https://github.com/guan4tou2/danmu-desktop" },
-    { label: "Issues",         url: "https://github.com/guan4tou2/danmu-desktop/issues" },
-    { label: "CHANGELOG",      url: "https://github.com/guan4tou2/danmu-desktop/blob/main/CHANGELOG.md" },
-    { label: "Plugin SDK",     url: "https://github.com/guan4tou2/danmu-desktop/tree/main/server/plugins" },
+    { labelKey: "helpDrawerResIssues", url: "https://github.com/guan4tou2/danmu-desktop/issues" },
+    { labelKey: "helpDrawerResChangelog", url: "https://github.com/guan4tou2/danmu-desktop/blob/main/CHANGELOG.md" },
+    { labelKey: "helpDrawerResPluginSdk", url: "https://github.com/guan4tou2/danmu-desktop/tree/main/server/plugins" },
   ];
 
   function _esc(s) {
@@ -258,13 +256,13 @@
 
     const glossaryHtml = GLOSSARY.map((g) => `
       <div class="admin-help__glossary-row">
-        <div class="admin-help__glossary-term">${_esc(g.term)}</div>
+        <div class="admin-help__glossary-term">${_esc(g.termKey ? ServerI18n.t(g.termKey) : g.term)}</div>
         <div class="admin-help__glossary-def">${_esc(ServerI18n.t(g.defKey))}</div>
       </div>`).join("");
 
     const resourcesHtml = RESOURCES.map((r) => `
       <a class="admin-help__resource" href="${_esc(r.url)}" target="_blank" rel="noopener noreferrer">
-        <span class="admin-help__resource-label">${_esc(r.label)}</span>
+        <span class="admin-help__resource-label">${_esc(r.labelKey ? ServerI18n.t(r.labelKey) : r.label)}</span>
         <span class="admin-help__resource-url">${_esc(r.url.replace(/^https?:\/\//, ""))}</span>
         <span class="admin-help__resource-arrow">↗</span>
       </a>`).join("");

@@ -11,7 +11,7 @@
   function html() {
     return `
                     <div class="admin-dash-grid" data-active-route="live">
-                        <aside class="admin-dash-sidebar" aria-label="Admin navigation">
+                        <aside class="admin-dash-sidebar" aria-label="Admin navigation" data-i18n-aria="ariaAdminNav">
                             <!-- 2026-09-06 設計稿 06：側欄頂端＝ app icon 28px ＋
                                  「Danmu Fire」15px 700。原本是 28px 的 Bebas 全大寫
                                  青色大標＋等寬「ADMIN · v5.4.0」副標，兩行加起來佔掉
@@ -21,7 +21,7 @@
                                 <img class="admin-dash-brand-icon" src="/static/icon.png" alt="" width="28" height="28" />
                                 <span class="admin-dash-brand-name">Danmu Fire</span>
                             </div>
-                            <nav class="admin-dash-nav" role="tablist" aria-label="Admin pages">
+                            <nav class="admin-dash-nav" role="tablist" aria-label="Admin pages" data-i18n-aria="ariaAdminPages">
                                 <!-- IA v6 grouped nav (2026-07-28): 4-section structure
                                      organised on a frequency + object axis — 場中 (what you
                                      touch while a session runs) / 場前 (the one sit-down

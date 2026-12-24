@@ -26,73 +26,8 @@
   const APP_NAME = "Danmu Fire";
   const REPO_URL = "https://github.com/guan4tou2/danmu-desktop";
 
-  // D-4：CHANGELOG 條目是版本史資料（發佈紀錄），非 UI chrome——
-  // 比照「管理者自編內容不入 i18n」慣例保留原文。UI chrome 已全數 t() 化。
-  const CHANGELOG = [
-    {
-      v: "5.3.1", d: "2026-05-20", tag: "current", notes: [
-        { t: "fix",  l: "Portable-only 發佈打包 · Windows 只出 portable x64 · macOS 只出 arm64 ZIP · 停用 NSIS/DMG" },
-        { t: "fix",  l: "Release notes 註明 portable-only 政策與 macOS ad-hoc 簽章 / 未公證限制" },
-      ],
-    },
-    {
-      v: "5.3.0", d: "2026-05-20", tag: "", notes: [
-        { t: "feat", l: "Desktop 顯示客戶端定案 · 對齊 v3 設計 · 移除退役 setup-wizard / bridge / debug 路徑" },
-        { t: "feat", l: "WebSocket runtime 統一至 Flask /ws 路由 · CI 移除舊 4001 假設 · Docker smoke 覆蓋" },
-        { t: "fix",  l: "移除 admin 命令面板 debug log fallback · sidebar IA + regression guard 鎖定" },
-        { t: "fix",  l: "相依下限提升 idna>=3.15 · pip-audit 保留 scoped flask-cors 忽略註記" },
-      ],
-    },
-    {
-      v: "5.2.0", d: "2026-05-19", tag: "", notes: [
-        { t: "feat", l: "Danmu Redesign v5 finish · Batch 12 closes design coverage 22/28 → 28/28" },
-        { t: "feat", l: "BE audience module · risk score · flag / kick / unkick · /admin/audience/*" },
-        { t: "feat", l: "BE backup pack · .tar.gz export / dry-run / atomic apply · /admin/backup/*" },
-        { t: "feat", l: "Help Drawer v5 · 360 px route-aware tips + shortcuts + glossary + resources" },
-        { t: "feat", l: "Webhook event vocab 3 → 10 · toggle endpoint · session/Desktop/plugin emit sites" },
-        { t: "feat", l: "/admin/search filters · since/until/type/fp/status · custom date range" },
-        { t: "fix",  l: "◐ 顯示設定 retired · merged into viewer 4-tab (page/fields/defaults/limits)" },
-      ],
-    },
-    {
-      v: "5.1.0", d: "2026-05-18", tag: "", notes: [
-        { t: "feat", l: "Polestar pivot · #/broadcast → #/overlay · Desktop on/off 別名 · 4-state UI (off/on/paused/ended)" },
-        { t: "feat", l: "Brief 0518 系列 · replay annotations · time-bound bans · sessions bucket · 多題 polls + 圖片 · fonts subset" },
-        { t: "feat", l: "Moderation 6 sub-tabs · 審核佇列 / 封禁 / 黑名單 / 敏感字 / 速率 / 指紋" },
-        { t: "feat", l: "Viewer mobile hamburger sheet · 桌機 ☼/◐/☾ theme chip · 暱稱浮動 popover" },
-        { t: "feat", l: "P0-0 IA migration · sidebar 8-area flat → 5-section grouped (總覽/互動/審核/設定/整合)" },
-      ],
-    },
-    {
-      v: "5.0.0", d: "2026-04-25", tag: "", notes: [
-        { t: "feat", l: "Design v2 retrofit · 22 commit sprint · 整套 admin shell + 10 個 page 重構" },
-        { t: "feat", l: "⌘K 命令面板 · effects 8-card live preview · Edge state pages" },
-        { t: "feat", l: "Slido extension v0.2.0 + Fire Token shared bearer + Audit timeline" },
-        { t: "feat", l: "Sidebar 整併 · 20 → 17 row · history/viewer-config 加 2-tab strip" },
-      ],
-    },
-    {
-      v: "4.8.7", d: "2026-04-22", tag: "", notes: [
-        { t: "feat", l: "Design tokens (shared/tokens.css) · type scale · 4px spacing grid" },
-        { t: "feat", l: "Effects .dme 熱插拔 · 8 個內建效果 · 5 秒掃目錄" },
-        { t: "fix",  l: "WebKit slider track 顯示 cyan progress" },
-      ],
-    },
-    {
-      v: "4.8.0", d: "2026-04-18", tag: "", notes: [
-        { t: "feat", l: "WS Token live-state auth · 持久化 + chmod 0o600" },
-        { t: "feat", l: "ProxyFix wrapper · X-Forwarded-For 信任" },
-        { t: "fix",  l: "graceful-degradation on unwritable disk" },
-      ],
-    },
-    {
-      v: "4.6.0", d: "2026-04-19", tag: "", notes: [
-        { t: "feat", l: "Electron build · macOS / Windows / Ubuntu · 6 binaries" },
-        { t: "feat", l: "auto-update flow · GitHub Release manifest" },
-        { t: "feat", l: "skip-link · WCAG · prefers-reduced-motion" },
-      ],
-    },
-  ];
+  // 2026-12-24：寫死的版本史拿掉——停在 5.3.1 還標成「目前版本」，跟實際版本
+  // 對不上，內容又是開發用的中英混雜筆記。完整版本史看下面的連結（GitHub Releases）。
 
   const OSS_DEPS = [
     { n: "Flask",          v: "3.x",      l: "BSD-3" },
@@ -176,23 +111,6 @@
               <span class="admin-ui-monolabel">${ServerI18n.t("uiSectionChangelog")}</span>
               <a class="admin-about-changelog-more" href="${REPO_URL}/releases" target="_blank" rel="noopener noreferrer">${ServerI18n.t("aboutFullChangelog")}</a>
             </div>
-            ${CHANGELOG.slice(0, 4).map((cl) => `
-              <div class="admin-about-cl-entry" data-about-changelog-item>
-                <div class="admin-about-cl-head">
-                  <span class="ver">v${escapeHtml(cl.v)}</span>
-                  ${cl.tag === "current" ? '<span class="cur">' + ServerI18n.t("aboutCurrentVersion") + '</span>' : ""}
-                  <span class="date">${escapeHtml(cl.d)}</span>
-                </div>
-                <div class="admin-about-cl-notes">
-                  ${cl.notes.slice(0, 3).map((n) => `
-                    <div class="admin-about-cl-row">
-                      <span class="tag tag-${escapeHtml(n.t)}">${escapeHtml(n.t.toUpperCase())}</span>
-                      <span class="msg">${escapeHtml(n.l)}</span>
-                    </div>
-                  `).join("")}
-                </div>
-              </div>
-            `).join("")}
           </article>
 
           <article class="admin-about-oss" data-about-license style="grid-column:1 / -1">
@@ -236,8 +154,10 @@
     if (tagEl) tagEl.textContent = `v${_state.appVersion}`;
     if (buildEl) {
       const channel = (window.DANMU_CONFIG && window.DANMU_CONFIG.session && window.DANMU_CONFIG.session.environment) || "production";
-      buildEl.textContent = `BUILD · ${channel} · stable channel`;
-      if (envEl) envEl.textContent = channel;
+      const envKey = "aboutEnv_" + channel;
+      const envText = ServerI18n.t(envKey);
+      buildEl.textContent = ServerI18n.t("aboutBuildLine", { env: envText !== envKey ? envText : channel });
+      if (envEl) envEl.textContent = envText !== envKey ? envText : channel;
     }
     if (upEl) {
       const upSec = _state.serverStartedAt ? (_state.serverTime - _state.serverStartedAt) : 0;

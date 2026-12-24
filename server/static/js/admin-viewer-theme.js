@@ -136,7 +136,7 @@
 
           <div class="admin-vt-preview">
             <div class="admin-vt-preview-head">
-              <span class="admin-vt-note">${ServerI18n.t("uiLivePreview")} · /fire</span>
+              <span class="admin-vt-note">${ServerI18n.t("viewerThemePreviewNote")}</span>
               <div class="admin-vt-device" data-vt-device>
                 <button type="button" data-vt-device-btn="desktop" class="is-active">${ServerI18n.t("viewerThemeDeviceDesktop")}</button>
                 <button type="button" data-vt-device-btn="tablet">${ServerI18n.t("viewerThemeDeviceTablet")}</button>
@@ -174,11 +174,11 @@
                 <!-- 2026-11-14：「主題」「顯示設定」兩列退場——它們現在就在同一頁上。 -->
                 <button type="button" class="admin-viewer-theme-legend-row" data-vt-jump="effects">
                   <span class="k">${ServerI18n.t("viewerThemeLegendRowEffects")}</span>
-                  <span class="v">↗ Effects</span>
+                  <span class="v">${ServerI18n.t("adminRouteTitle_effects")}</span>
                 </button>
                 <button type="button" class="admin-viewer-theme-legend-row" data-vt-jump="moderation/ratelimit">
                   <span class="k">${ServerI18n.t("viewerThemeLegendRowModeration")}</span>
-                  <span class="v">↗ Moderation</span>
+                  <span class="v">${ServerI18n.t("adminRouteTitle_moderation")}</span>
                 </button>
               </div>
             </div>
@@ -298,12 +298,12 @@
             <div class="meta">
               <div class="top">
                 <span class="label">${r.label}</span>
-                <span class="grade ${g.cls}">${g.label} · ${ratio.toFixed(1)}</span>
+                <span class="grade ${g.cls}">${g.label} ${ratio.toFixed(1)}</span>
               </div>
               <div class="bottom">
                 <input type="color" value="${hex}" data-vt-color="${r.key}" />
                 <input type="text" value="${hex}" data-vt-hex="${r.key}" spellcheck="false" />
-                <span class="vs">vs ${r.vsLbl}</span>
+                <span class="vs">${ServerI18n.t("vtVs", { name: r.vsLbl })}</span>
               </div>
             </div>
           </div>`;
@@ -339,16 +339,16 @@
 
     function renderContrast() {
       const fg = state.mode === "dark" ? "#F8FAFC" : "#0F172A";
-      // D-4："vs" 是語言中立字面（renderColors 的 <span class="vs"> 已是此
-      // 慣例），只有兩側顏色名稱走 t()，複用 renderColors 同一批 key。
+      // 「A 對 B」的說法各語言不同，整句走 t()（同一畫面不混語）。
+      const pair = (a) => ServerI18n.t("vtContrastPair", { a: ServerI18n.t(a), b: ServerI18n.t("viewerThemeColorLabelBg") });
       const rows = [
-        { lbl: ServerI18n.t("viewerThemeColorLabelText") + " vs " + ServerI18n.t("viewerThemeColorLabelBg"),      ratio: contrast(fg, state.bg) },
-        { lbl: ServerI18n.t("viewerThemeColorLabelPrimary") + " vs " + ServerI18n.t("viewerThemeColorLabelBg"),   ratio: contrast(state.primary, state.bg) },
-        { lbl: ServerI18n.t("viewerThemeColorLabelHero") + " vs " + ServerI18n.t("viewerThemeColorLabelBg"),      ratio: contrast(state.hero, state.bg) },
+        { lbl: pair("viewerThemeColorLabelText"),    ratio: contrast(fg, state.bg) },
+        { lbl: pair("viewerThemeColorLabelPrimary"), ratio: contrast(state.primary, state.bg) },
+        { lbl: pair("viewerThemeColorLabelHero"),    ratio: contrast(state.hero, state.bg) },
       ];
       root.querySelector("[data-vt-contrast]").innerHTML = rows.map(r => {
         const g = cGrade(r.ratio);
-        return `<span class="vt-contrast-chip ${g.cls}">${r.lbl} · ${g.label} ${r.ratio.toFixed(1)}</span>`;
+        return `<span class="vt-contrast-chip ${g.cls}">${r.lbl}：${g.label} ${r.ratio.toFixed(1)}</span>`;
       }).join("");
     }
 

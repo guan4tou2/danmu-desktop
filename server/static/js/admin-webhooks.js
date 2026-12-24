@@ -654,10 +654,10 @@
       '<div class="admin-wh-detail-events">' + eventsHtml + '</div>' +
       '<div class="admin-ui-monolabel admin-wh-detail-label">' + ServerI18n.t("whRetryPolicy") + '</div>' +
       '<div class="admin-wh-detail-policy">' +
-        '<div><span class="k">Max retries</span><span class="v">' + (hook.retry_count != null ? hook.retry_count : 3) + '</span></div>' +
-        '<div><span class="k">Backoff</span><span class="v">exponential · 1s → 2s → 4s</span></div>' +
-        '<div><span class="k">Timeout</span><span class="v">5,000 ms</span></div>' +
-        '<div><span class="k">HMAC sign</span><span class="v" style="color: var(--color-ink-success)">' + (hook.secret ? "SHA-256 · X-Webhook-Signature" : ServerI18n.t("webhooksSecretNotSet")) + '</span></div>' +
+        '<div><span class="k">' + ServerI18n.t("whMaxRetries") + '</span><span class="v">' + (hook.retry_count != null ? hook.retry_count : 3) + '</span></div>' +
+        '<div><span class="k">' + ServerI18n.t("whBackoff") + '</span><span class="v">' + ServerI18n.t("whBackoffValue") + '</span></div>' +
+        '<div><span class="k">' + ServerI18n.t("whTimeout") + '</span><span class="v">5,000 ms</span></div>' +
+        '<div><span class="k">' + ServerI18n.t("whHmacSign") + '</span><span class="v" style="color: var(--color-ink-success)">' + (hook.secret ? "SHA-256 · X-Webhook-Signature" : ServerI18n.t("webhooksSecretNotSet")) + '</span></div>' +
       '</div>' +
       '<div class="admin-ui-monolabel admin-wh-detail-label">' + ServerI18n.t("whPayloadSample") + '</div>' +
       '<pre class="admin-wh-detail-payload">' + _escHtml(JSON.stringify(samplePayload, null, 2)) + '</pre>' +

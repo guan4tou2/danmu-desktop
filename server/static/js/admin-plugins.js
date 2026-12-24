@@ -39,7 +39,7 @@
                 <span class="label">${ServerI18n.t("pluginsStatLoaded")}</span>
               </div>
               <div class="admin-kpi-tile-value" data-plugins-stat="loaded">\u2014</div>
-              <div class="admin-kpi-tile-delta is-muted">SDK plugin slots</div>
+              <div class="admin-kpi-tile-delta is-muted">\u00a0</div>
             </div>
             <div class="admin-kpi-tile is-lime" data-plugins-kpi="running">
               <div class="admin-kpi-tile-head">

@@ -167,7 +167,7 @@
             </span>
           </div>
           <div class="admin-ui-group-row is-tall">
-            <span class="lbl">Methods<span class="sub" id="sec2-cors-methods-line">—</span></span>
+            <span class="lbl">${t("security2CorsMethodsLabel")}<span class="sub" id="sec2-cors-methods-line">—</span></span>
             <span class="val">
               <input id="sec2-cors-methods" type="text" class="admin-ui-input" spellcheck="false" placeholder="GET, POST, DELETE, PATCH, OPTIONS" />
               <button type="button" id="sec2-cors-save" class="admin-ui-action is-primary">${t("security2SaveButton")}</button>
@@ -187,7 +187,7 @@
             </span>
           </div>
           <div class="admin-ui-group-row">
-            <span class="lbl">HSTS Header</span>
+            <span class="lbl">${t("security2HstsLabel")}</span>
             <span class="val" id="sec2-hsts-status">—</span>
           </div>
         </div>

@@ -213,7 +213,7 @@
     strip.className = "admin-tabs-strip";
     strip.dataset.nav = nav;
     strip.setAttribute("role", "tablist");
-    strip.setAttribute("aria-label", nav + " tabs");
+    strip.setAttribute("aria-label", ServerI18n.t("ariaTabsOf", { name: ServerI18n.t("adminRouteTitle_" + nav) }));
 
     cfg.tabs.forEach((tab) => {
       const btn = document.createElement("button");

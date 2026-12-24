@@ -4405,56 +4405,6 @@ summary:focus-visible {
 }
 .admin-about-changelog-more:hover { text-decoration: underline; }
 
-.admin-about-cl-entry { margin-bottom: var(--space-4); }
-.admin-about-cl-entry:last-of-type { margin-bottom: 0; }
-.admin-about-cl-head {
-  flex-wrap: wrap;
-  display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2);
-}
-.admin-about-cl-head .ver {
-  font-family: var(--font-mono); font-size: var(--text-subhead); font-weight: 700;
-  color: var(--color-text-strong);
-  letter-spacing: 0.5px;
-}
-.admin-about-cl-head .cur {
-  font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 1.2px;
-  color: var(--color-ink-accent);
-  padding: var(--space-1) var(--space-2);
-  background: var(--hud-cyan-soft);
-  border: 1px solid var(--glow-primary);
-  border-radius: var(--radius-2xs);
-}
-.admin-about-cl-head .date {
-  margin-left: auto;
-  font-family: var(--font-mono); font-size: var(--text-caption);
-  color: var(--color-text-muted);
-  letter-spacing: 0.3px;
-}
-.admin-about-cl-notes {
-  display: flex; flex-direction: column; gap: var(--space-1);
-  padding-left: var(--space-1);
-  border-left: 2px solid var(--color-border, var(--hud-line));
-}
-.admin-about-cl-row {
-  display: grid; grid-template-columns: 56px 1fr;
-  gap: var(--space-2); padding: var(--space-1) 0 var(--space-1) var(--space-2);
-  align-items: start;
-}
-.admin-about-cl-row .tag {
-  font-family: var(--font-mono); font-size: var(--text-caption); letter-spacing: 1px;
-  text-align: center;
-  padding: 2px var(--space-1);
-  border-radius: var(--radius-2xs);
-}
-.admin-about-cl-row .tag-feat { color: var(--color-ink-success); background: color-mix(in srgb, var(--color-success-light) 10%, transparent); border: 1px solid color-mix(in srgb, var(--color-success-light) 35%, transparent); }
-.admin-about-cl-row .tag-fix  { color: var(--color-ink-accent); background: color-mix(in srgb, var(--color-primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--color-primary) 35%, transparent); }
-.admin-about-cl-row .tag-perf { color: var(--color-ink-warning); background: color-mix(in srgb, var(--color-warning) 10%, transparent); border: 1px solid color-mix(in srgb, var(--color-warning) 35%, transparent); }
-.admin-about-cl-row .msg {
-  font-size: var(--text-footnote); line-height: 1.5;
-  color: var(--color-text-strong);
-  letter-spacing: 0.2px;
-}
-
 /* ─── Setup Wizard (Phase 2 P0-2, 2026-04-27) ──────────────────────── */
 .admin-setup-overlay {
   position: fixed; inset: 0; z-index: 9000;

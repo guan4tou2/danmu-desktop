@@ -20,11 +20,11 @@
   };
 
   const SOURCE_META = {
-    auth:       { label: "Auth" },
+    auth:       { labelKey: "auditSrc_auth" },
     fire_token: { label: "Fire Token" },
-    broadcast:  { label: "Desktop" },
-    moderation: { label: "Moderation" },
-    session:    { label: "Session" },
+    broadcast:  { labelKey: "adminRouteTitle_overlay" },
+    moderation: { labelKey: "adminRouteTitle_moderation" },
+    session:    { labelKey: "auditSrc_session" },
   };
 
   let _state = {
@@ -44,8 +44,8 @@
         <div class="admin-ui-toolbar admin-audit-toolbar-v5">
           <div class="admin-ui-chip-group admin-audit-chip-group" data-audit-actor-group>
             <button type="button" class="admin-ui-chip admin-audit-filter-chip is-active" data-audit-actor-filter="all">${ServerI18n.t("auditFilterAll")}</button>
-            <button type="button" class="admin-ui-chip admin-audit-filter-chip" data-audit-actor-filter="admin">admin</button>
-            <button type="button" class="admin-ui-chip admin-audit-filter-chip" data-audit-actor-filter="system">system</button>
+            <button type="button" class="admin-ui-chip admin-audit-filter-chip" data-audit-actor-filter="admin">${ServerI18n.t("auditActor_admin")}</button>
+            <button type="button" class="admin-ui-chip admin-audit-filter-chip" data-audit-actor-filter="system">${ServerI18n.t("auditActor_system")}</button>
           </div>
           <div class="admin-ui-chip-group admin-audit-chip-group" data-audit-severity-group>
             <button type="button" class="admin-ui-chip admin-audit-filter-chip" data-severity="info" data-audit-severity-filter="info">${ServerI18n.t("uiLevelInfo")}</button>
@@ -155,10 +155,19 @@
     }
 
     if (!detailParts.length) {
-      const sourceLabel = (SOURCE_META[event.source] && SOURCE_META[event.source].label) || event.source || "system";
+      const meta = SOURCE_META[event.source];
+      const sourceLabel = (meta && (meta.labelKey ? ServerI18n.t(meta.labelKey) : meta.label))
+        || event.source || ServerI18n.t("auditActor_system");
       detailParts.push(`<span>${escapeHtml(String(sourceLabel))}</span>`);
     }
     return detailParts.join(" ");
+  }
+
+  // 角色名稱照介面語言顯示；不認得的角色（外掛自訂）照原樣。
+  function _actorLabel(actor) {
+    const key = "auditActor_" + actor;
+    const text = ServerI18n.t(key);
+    return text !== key ? text : actor;
   }
 
   function _actorPillClass(actor) {
@@ -189,7 +198,7 @@
           </div>
           <div class="admin-ui-row-body admin-audit-cell-body">
             <div class="admin-ui-row-head admin-audit-row-head">
-              <span class="${_actorPillClass(actor)}">${escapeHtml(actor)}</span>
+              <span class="${_actorPillClass(actor)}">${escapeHtml(_actorLabel(actor))}</span>
               <span class="admin-ui-row-action admin-audit-event-action">${escapeHtml(String(event.action || event.kind || "—"))}</span>
               ${target ? `<span class="admin-ui-target admin-audit-target">→ ${escapeHtml(String(target))}</span>` : ""}
             </div>
@@ -203,8 +212,10 @@
     const summary = document.querySelector("[data-audit-summary]");
     if (!summary) return;
     const count = _filteredEvents().length;
-    const actor = _state.filterActor === "all" ? ServerI18n.t("auditAllRoles") : _state.filterActor;
-    const severity = _state.filterSeverity === "all" ? ServerI18n.t("auditAllLevels") : _state.filterSeverity.toUpperCase();
+    const actor = _state.filterActor === "all" ? ServerI18n.t("auditAllRoles") : _actorLabel(_state.filterActor);
+    const sevKeys = { info: "uiLevelInfo", warn: "uiLevelWarn", danger: "uiLevelDanger" };
+    const severity = _state.filterSeverity === "all" ? ServerI18n.t("auditAllLevels")
+      : ServerI18n.t(sevKeys[_state.filterSeverity] || "auditAllLevels");
     summary.textContent = ServerI18n.t("auditSummaryLine", { n: count, actor: actor, sev: severity });
   }
 

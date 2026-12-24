@@ -119,11 +119,13 @@ def _go_to_route(page, route: str) -> None:
 def test_about_page_renders(admin_page):
     _go_to_route(admin_page, "about")
     admin_page.wait_for_selector("#sec-about-overview", state="visible", timeout=5000)
-    # v5 yellow: version card + system info + changelog + license row
+    # 版本卡、系統資訊、版本紀錄連結、授權列。寫死的版本史（停在 5.3.1）已拿掉，
+    # 只留到 GitHub Releases 的連結。
     assert admin_page.is_visible("[data-about-version]")
     assert admin_page.locator(".admin-about-stat").count() == 0
     assert admin_page.locator("[data-about-system-row]").count() >= 6
-    assert admin_page.locator("[data-about-changelog-item]").count() >= 3
+    assert admin_page.locator("[data-about-changelog-item]").count() == 0
+    assert admin_page.is_visible(".admin-about-changelog-more")
     assert admin_page.is_visible("[data-about-license]")
     license_text = admin_page.locator("[data-about-license]").text_content() or ""
     assert "MIT License" in license_text

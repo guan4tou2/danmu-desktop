@@ -348,7 +348,7 @@
 
         <!-- Footer: throughput stats -->
         <div class="admin-mq__footer">
-          <span>${ServerI18n.t("mqStatThroughput")} · <span data-mq-throughput>0</span> decisions/min</span>
+          <span>${ServerI18n.t("mqStatThroughput")} · <span data-mq-throughput>0</span> ${ServerI18n.t("mqPerMinute")}</span>
           <span>${ServerI18n.t("mqStatAvgReview")} · <span data-mq-avg-review>0</span>s</span>
           <span>${ServerI18n.t("mqStatAutoRejectRate")} · <span data-mq-auto-rate>0%</span></span>
           <span class="admin-mq__spacer"></span>

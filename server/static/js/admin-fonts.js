@@ -149,8 +149,9 @@
   function fontRow(font, loggedIn) {
     const weight = font.weight || "—";
     const size = font.sizeLabel || "—";
-    const foundry = font.foundry || (font.type === "system" ? "System" : font.type === "default" ? "Google / Noto" : "Uploaded");
-    const fmt = font.format || "—";
+    const foundry = font.foundry || (font.type === "system" ? ServerI18n.t("fontsFoundrySystem") : font.type === "default" ? "Google / Noto" : ServerI18n.t("fontsFoundryUploaded"));
+    // 系統字型沒有檔案格式，伺服器回 "sys"：照介面語言寫「系統」。
+    const fmt = font.format === "sys" ? ServerI18n.t("fontsFoundrySystem") : (font.format || "—");
     const status = font.status || font.type;
 
     const sampleStyle = `font-family: "${escapeHtml(font.name)}", sans-serif;`;

@@ -694,11 +694,11 @@
       const card = document.createElement("div");
       card.className = "hud-effect-card" + (_effectsState.selected === eff.name ? " is-selected" : "");
       card.dataset.effectName = eff.name;
-      card.title = [eff.description, `file: ${eff.filename}`].filter(Boolean).join("\n");
+      card.title = [eff.description, ServerI18n.t("fxFileTitle", { name: eff.filename })].filter(Boolean).join("\n");
 
       var _ek = "effect_" + eff.name;
       const label = ServerI18n.t(_ek) !== _ek ? ServerI18n.t(_ek) : (eff.label || eff.name);
-      const author = isBuiltin ? "built-in" : "user";
+      const author = ServerI18n.t(isBuiltin ? "fxAuthorBuiltin" : "fxAuthorUser");
 
       // Live-animated demo text. Paused by default; IntersectionObserver flips
       // to running when card is ≥50% visible. Built-ins use the precomputed
@@ -712,10 +712,10 @@
         <div class="hud-effect-card-preview effect-card-preview ${previewClass}"><span class="effect-demo-text" style="${demoStyle}">ABC</span></div>
         <div>
           <div class="hud-effect-card-name">${escapeHtml(label)}</div>
-          <div class="hud-effect-card-meta">${escapeHtml(ServerI18n.t("fxCat" + cat.charAt(0) + cat.slice(1).toLowerCase()) || cat)} · ${escapeHtml(author)} \u00b7 ${escapeHtml(eff.name)}</div>
+          <div class="hud-effect-card-meta">${escapeHtml(ServerI18n.t("fxCardMeta", { cat: ServerI18n.t("fxCat" + cat.charAt(0) + cat.slice(1).toLowerCase()) || cat, author: author }))}</div>
         </div>
         <div class="hud-effect-card-actions">
-          <span class="hud-effect-chip is-on" data-role="on">ON</span>
+          <span class="hud-effect-chip is-on" data-role="on">${ServerI18n.t("enabled")}</span>
           <button type="button" class="admin-ui-action" data-role="fire">${ServerI18n.t("effectBroadcastNow")}</button>
           <button type="button" class="admin-ui-action" data-role="edit">${ServerI18n.t("lbEdit")}</button>
           <button type="button" class="admin-ui-action is-danger" data-role="delete" style="margin-left:auto">${ServerI18n.t("lbDelete")}</button>
