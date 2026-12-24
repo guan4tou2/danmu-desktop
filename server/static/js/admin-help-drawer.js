@@ -304,7 +304,8 @@
 
       </div>
       <footer class="admin-help__foot">
-        ${_esc(window.AdminUtils.joinList(["Danmu Fire" + (version ? " v" + version : ""), ServerI18n.t("helpDrawerFooterHint")]))}
+        <span>Danmu Fire${version ? " v" + _esc(version) : ""}</span>
+        <span>${_esc(ServerI18n.t("helpDrawerFooterHint"))}</span>
       </footer>`;
   }
 

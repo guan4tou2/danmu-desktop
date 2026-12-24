@@ -218,7 +218,8 @@ class _ModQueue:
             try:
                 audit_log.append(
                     "modqueue",
-                    {"approve": "approved", "reject": "rejected"}[action] + ("_auto" if auto else ""),
+                    {"approve": "approved", "reject": "rejected"}[action]
+                    + ("_auto" if auto else ""),
                     actor="auto" if auto else "admin",
                     meta={
                         "id": qid,

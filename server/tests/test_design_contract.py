@@ -879,7 +879,7 @@ def test_poll_deepdive_matches_p1(zh):
       · GEO 佔位卡——值永遠是空的
       · INTEGRITY 卡——四列裡兩列寫著「未強制」「無」，等於在宣傳沒有的防護
     """
-    assert zh["pollDeepdiveSecTimeline"] == "投票時序，每 10 秒"
+    assert zh["pollDeepdiveSecTimeline"] == "投票時序（每 10 秒）"
     assert zh["pollDeepdivePushBtn"] == "推結果到大螢幕"
     assert zh["pollDeepdiveKpiDuration"] == "時長"
     assert "位在線" in zh["pollDeepdiveParticipationSub"]
