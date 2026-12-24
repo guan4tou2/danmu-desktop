@@ -344,6 +344,10 @@
   }
 
   let _refreshSeq = 0; // 每次抓清單加一：只有最新那一次的回應能換掉畫面上的清單
+  // 剛存好的規則 → 要等到第幾次（含）以後送出的清單套上畫面，畫面上才是存好的值。
+  // 存好後那次整理的回應若被更新的一次蓋過而丟掉，_savingIds 已經清掉，這段空檔
+  // 打開編輯會載入舊值；靠這張表擋到新清單真的套上為止。
+  const _staleUntil = new Map();
 
   async function refresh() {
     // 回應不一定照送出的順序回來。較早那次若比較晚到，不能蓋掉較新的清單
@@ -355,6 +359,7 @@
       const data = await resp.json();
       if (seq !== _refreshSeq) return;
       _rules = Array.isArray(data.rules) ? data.rules : [];
+      _staleUntil.forEach((need, id) => { if (seq >= need) _staleUntil.delete(id); });
       _sessionLive = data.session_live !== false;
     } catch (err) {
       if (seq !== _refreshSeq) return;
@@ -423,6 +428,7 @@
     const code = data && data.code;
     if (code === "duplicate") return t("blkErrDuplicate");
     if (code === "invalid_regex") return t("blkErrRegex");
+    if (code === "invalid_replacement") return t("blkErrReplacement");
     if (code === "unsafe_regex") return t("blkErrUnsafe");
     if (code === "regex_timeout") return t("blkErrTimeout");
     if (code === "no_session") return t("blkErrNoSession");
@@ -580,6 +586,7 @@
         return;
       }
       if (sameForm()) resetForm();
+      if (editing) _staleUntil.set(editing.id, _refreshSeq + 1);
       await refresh();
       if (editing) {
         window.showToast(t("blkUpdated"), true);
@@ -831,6 +838,7 @@
   const _log = [];
   let _logSeq = 0;
   let _logStop = null;
+  let _sessionStop = null;
 
   function fmtLogTime(ts) {
     const d = new Date(ts * 1000); // epoch seconds from server
@@ -864,6 +872,20 @@
         <span class="admin-filter-log-row__text">「${escapeHtml(e.text_excerpt || "")}」<span class="admin-filter-log-row__rule"> — ${escapeHtml(t("blkLogRule", { pattern: e.pattern || "" }))}${source ? " · " + escapeHtml(source) : ""}</span></span>
       </div>`;
     }).join("");
+  }
+
+  // 場次在別的分頁或裝置開始／結束：先改期限選單，再重抓清單（本場次規則會變）。
+  // 先改 _sessionLive，清單抓不到時才不會每一輪都重抓、每一輪都跳錯誤提示。
+  async function pollSessionState() {
+    try {
+      const r = await fetch("/admin/session/current", { credentials: "same-origin" });
+      if (!r.ok) return;
+      const live = (await r.json()).status === "live";
+      if (live === _sessionLive) return;
+      _sessionLive = live;
+      syncLifetime();
+      refresh();
+    } catch (_) { /* 下一輪再問 */ }
   }
 
   async function pollFilterEvents() {
@@ -944,7 +966,12 @@
         const rule = _rules.find((r) => r.id === edit.dataset.ruleId);
         // 這一條的儲存還在送：現在打開會載入送出前的舊值，再存一次就把剛才的修改蓋回去。
         // 等它回來（清單會重新整理）再編輯。
-        if (rule && !_savingIds.has(rule.id)) startEdit(rule);
+        if (rule && _staleUntil.has(rule.id) && !_savingIds.has(rule.id)) {
+          // 存好後的那次整理沒套上（被蓋過或失敗）：再抓一次，套上後就能編輯。
+          refresh();
+        } else if (rule && !_savingIds.has(rule.id)) {
+          startEdit(rule);
+        }
       }
     });
 
@@ -953,6 +980,14 @@
       el: () => el("filterLiveLog"),
       intervalMs: 4000,
       tick: pollFilterEvents,
+    });
+    // 命中紀錄收合時不輪詢，所以場次狀態另外問：跟著整個區塊（頁面看得見就問）。
+    // 不能跟著規則清單——清單是空的時候它沒有版面，就永遠不問了。
+    if (_sessionStop) _sessionStop();
+    _sessionStop = window.AdminUtils.pollWhileVisible({
+      el: () => el("sec-blacklist"),
+      intervalMs: 10000,
+      tick: pollSessionState,
     });
   }
 

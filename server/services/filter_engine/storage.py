@@ -89,6 +89,7 @@ class RuleStorageMixin:
             legacy_copy = self._path + LEGACY_BACKUP_SUFFIX
             had_legacy_copy = os.path.exists(legacy_copy)
             old_rules, old_cache = self._rules, dict(self._regex_cache)
+            old_legacy_unsaved = getattr(self, "_legacy_unsaved", None)
             self._write_bytes(data)
             self._regex_cache.clear()
             self._timeouts.clear()
@@ -101,6 +102,7 @@ class RuleStorageMixin:
                     raise ValueError(f"only {len(self._rules)} of {len(parsed)} rules loaded")
             except Exception as exc:
                 self._rules, self._regex_cache = old_rules, old_cache
+                self._legacy_unsaved = old_legacy_unsaved
                 self._undo_restore(previous, legacy_copy, had_legacy_copy)
                 logger.warning("Block rules: restore of %s was undone: %s", self._path, exc)
                 raise ValueError(
@@ -150,6 +152,7 @@ class RuleStorageMixin:
         Only migrates when self._path is the default (not a custom test path), so
         test isolation isn't broken by leaking the legacy host file.
         """
+        self._legacy_unsaved = None
         if not os.path.isfile(self._path):
             try:
                 from server.config import Config as _Cfg
@@ -185,6 +188,8 @@ class RuleStorageMixin:
             if not isinstance(raw, list):
                 raise ValueError("not a JSON array")
             backed_up = self._keep_legacy_copy(raw)
+            # 轉換前的原檔沒留成副本：記著，第一次寫檔前再試一次（_write）。
+            self._legacy_unsaved = None if backed_up else raw
             rules: list[FilterRule] = []
             converted = False
             skipped: list[str] = []
@@ -373,6 +378,16 @@ class RuleStorageMixin:
 
     def _write(self, rules: list[FilterRule]) -> None:
         """把 *rules* 原子地寫進規則檔；寫不進去時記警告並丟 RuleSaveError。"""
+        raw = getattr(self, "_legacy_unsaved", None)
+        copy_missing = False
+        if raw is not None:
+            # 讀檔時沒能留下轉換前（5.8 格式）的副本，這次寫檔會蓋掉原檔：先再試一次。
+            # 還是不行就照寫（不寫等於丟掉主持人這次的改動），但記一筆 error。這次寫檔
+            # 本身也失敗時原檔還在，旗標留著，下一次寫檔再試。
+            if self._keep_legacy_copy(raw):
+                self._legacy_unsaved = None
+            else:
+                copy_missing = True
         data = [r.to_dict() for r in rules]
         try:
             payload = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
@@ -382,6 +397,13 @@ class RuleStorageMixin:
                 "The block rules contain text that cannot be saved; the change was not saved."
             ) from exc
         self._write_bytes(payload)
+        if copy_missing:
+            self._legacy_unsaved = None
+            logger.error(
+                "Block rules: could not keep a copy of %s before overwriting it in the "
+                "new format; downgrading to 5.8 will not find the old rules file.",
+                self._path,
+            )
 
     def _write_bytes(self, payload: bytes) -> None:
         """暫存檔＋os.replace。暫存檔名每次都不同（點開頭，備份打包會略過），不會和

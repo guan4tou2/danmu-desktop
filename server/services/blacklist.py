@@ -13,7 +13,8 @@ def _engine():
 
 
 def block_keyword(keyword: str) -> str:
-    """永久封鎖 *keyword*，回傳 added／enabled（原本停用，重新啟用）／exists。"""
+    """永久封鎖 *keyword*，回傳 added／enabled（原本停用，重新啟用）／upgraded（原本
+    限時或本場次，改成永久）／exists。"""
     return _engine().add_word(keyword)
 
 

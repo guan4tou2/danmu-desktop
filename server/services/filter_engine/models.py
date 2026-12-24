@@ -99,6 +99,8 @@ def _flatten_messages(messages: Any) -> list[str]:
 
 def _error_code(texts: list[str]) -> str:
     joined = " ".join(texts)
+    if "Invalid replacement" in joined:
+        return "invalid_replacement"
     if "Invalid regex" in joined:
         return "invalid_regex"
     if "timed out" in joined:

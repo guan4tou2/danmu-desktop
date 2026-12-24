@@ -96,6 +96,7 @@ def live_block():
         messages = {
             "added": f"Keyword '{value}' blocked",
             "enabled": f"Keyword '{value}' was disabled and is blocked again",
+            "upgraded": f"Keyword '{value}' is now blocked permanently",
             "exists": f"Keyword '{value}' is already blocked",
         }
         return _json_response({"message": messages[status], "status": status})

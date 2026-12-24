@@ -533,6 +533,7 @@
         lines.push("generated_at: " + (m.generated_at ? new Date(m.generated_at * 1000).toISOString() : "—"));
         if (result.credentials === "omitted") lines.push(ServerI18n.t("backupCredentialsKept"));
         lines.push("");
+        if (result.session_rules > 0) lines.push(ServerI18n.t("backupSessionRulesNote", { n: result.session_rules }));
         lines.push("Will write " + (result.members?.length || 0) + " files:");
         (result.members || []).forEach((m) => {
           lines.push("  " + m.label + "/" + m.path.split("/").slice(1).join("/") +
@@ -590,6 +591,7 @@
           // 寫進去了但執行中的伺服器還握著啟動時讀的那份：不重啟的話，之後在後台
           // 改同一項設定會把還原前的內容寫回去。成功時也要講。
           if (result.restart_required) lines.push("⚠ " + ServerI18n.t("backupRestartRequired"));
+          if (result.session_rules > 0) lines.push(ServerI18n.t("backupSessionRulesNote", { n: result.session_rules }));
           if (result.skipped?.length) {
             lines.push("Skipped " + result.skipped.length + " entries:");
             lines.push(...skippedLines(result.skipped));

@@ -14,9 +14,15 @@ def _session_live() -> bool:
 
 
 def _live_session() -> tuple[bool, Optional[str]]:
-    """(有沒有進行中的場次, 它的 id)。"""
+    """(有沒有進行中的場次, 它的 id)。
+
+    場次狀態檔讀不懂時丟 RuntimeError：呼叫端（storage）把「問不到」當作規則屬於
+    現在這一場，不會在啟動時把本場次規則當成上一場的略過、下一次寫檔就弄丟。
+    """
     from .. import session_service
 
+    if session_service.state_unreadable():
+        raise RuntimeError("the session state file could not be read")
     state = session_service.get_state()
     if state.get("status") != "live":
         return False, None

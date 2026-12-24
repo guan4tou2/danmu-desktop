@@ -60,6 +60,7 @@ class FilterEngine(RuleStorageMixin):
         # 規則 id → (逾時次數, 最近一次的 Unix 時刻)。後台清單據此標出「這條規則
         # 曾經比不完」；改了 pattern 或刪掉就清掉，重啟也歸零（只看這次開機）。
         self._timeouts: dict[str, tuple[int, float]] = {}
+        self._bad_replacement_logged: set[str] = set()  # 已記過「替換字串無效」的規則 id
         self._rate_tracker: dict[str, list[float]] = {}
         self._check_count = 0
         if path is None:
@@ -361,6 +362,7 @@ class FilterEngine(RuleStorageMixin):
         added    新加了一條封鎖字
         enabled  已經有同一個字（大小寫完全相同）但被停用，這次重新啟用，期限改成這次
                  要求的 *lifetime*
+        upgraded 已經有、正在生效但是限時或本場次，這次要求永久，改成永久
         exists   已經有、而且正在生效，沒有改動
         """
         meta: dict[str, Any] = {"enabled": True, "lifetime": lifetime}
@@ -374,8 +376,16 @@ class FilterEngine(RuleStorageMixin):
                 (r for r in self._rules if r.type == "word" and r.pattern == word), None
             )
             if existing is not None:
-                if existing.enabled:
+                if existing.enabled and not (
+                    lifetime == "permanent" and existing.lifetime != "permanent"
+                ):
                     return "exists"
+                if existing.enabled:
+                    # 正在生效的限時或本場次封鎖字，這次要求永久：改成永久，否則期限
+                    # 一到這個字就放行（停用中的同名字一向會改成這次的期限）。
+                    updated = self._apply_meta(existing, meta)
+                    self._commit([updated if r.id == existing.id else r for r in self._rules])
+                    return "upgraded"
                 updated = self._apply_meta(existing, meta)
                 self._commit([updated if r.id == existing.id else r for r in self._rules])
                 return "enabled"
@@ -564,6 +574,34 @@ class FilterEngine(RuleStorageMixin):
             self._regex_cache[rule.pattern] = compiled
         return compiled
 
+    def _bad_replacement(
+        self, rule: FilterRule, compiled: re.Pattern, text: str, timeout: Optional[float]
+    ) -> Optional[FilterResult]:
+        """替換字串指不到群組的 replace 規則（新增時已擋下，這是之前存進來的）。
+
+        替換字串在比對前就解析，所以每則訊息都會走到這裡：沒命中的照常放行；命中的
+        替換做不成，不能把原文放出去，比照逾時的替換規則改成封鎖。每條規則只記一次。
+        """
+        try:
+            hits, _ = rule_regex.run_pattern(compiled, text, timeout=timeout)
+        except rule_regex.MatchTimeout:
+            return self._timed_out(rule, text)
+        if not hits:
+            return None
+        if rule.id not in self._bad_replacement_logged:
+            self._bad_replacement_logged.add(rule.id)
+            logger.warning(
+                "Block rules: replace rule %s has an invalid replacement; messages it "
+                "matches are blocked until it is fixed.",
+                rule.id,
+            )
+        return FilterResult(
+            action="block",
+            text=text,
+            reason=f"Invalid replacement: '{rule.pattern}'",
+            rule_id=rule.id,
+        )
+
     def _timed_out(self, rule: FilterRule, text: str) -> Optional[FilterResult]:
         """一條 regex／replace 規則在時間上限內比不完時，這則訊息怎麼處理。
 
@@ -681,6 +719,8 @@ class FilterEngine(RuleStorageMixin):
                 return _regex_result(rule, text, count, new_text)
             except rule_regex.MatchTimeout:
                 return self._timed_out(rule, text)
+            except (re.error, IndexError):
+                return self._bad_replacement(rule, compiled, text, timeout)
 
         if rule.type == "rate_limit":
             if fingerprint is None:

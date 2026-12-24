@@ -350,6 +350,23 @@ def _safe_compile_regex(pattern: str) -> None:
         raise ValidationError("Too many regex checks are running; try again shortly.")
 
 
+def _check_replacement(pattern: str, replacement: str) -> None:
+    """替換字串裡的反向參照（\\1、\\g<name>）要指得到正規式裡的群組。
+
+    不檢查的話規則照樣存得進去，之後每則命中的訊息在替換時都會出錯。這裡只解析
+    替換字串（sub() 開始比對前做的同一步），不跑任何比對：使用者的正規式不能在本
+    行程沒有時限地跑，對空字串也一樣（有的寫法光比對空字串就要跑很久）。
+    """
+    from re import _parser as _re_parser  # 3.11 起；sub() 自己用的就是它
+
+    from . import rule_regex
+
+    try:
+        _re_parser.parse_template(replacement, rule_regex.compile_pattern(pattern))
+    except (_re.error, IndexError) as exc:
+        raise ValidationError(f"Invalid replacement: {exc}", "replacement")
+
+
 # 封鎖規則（services/filter_engine/）的型別、動作與期限。
 #   word        封鎖字：關鍵字包含＋封鎖，在其他規則之後比對（原本的字串黑名單）
 #   keyword     關鍵字包含＋放行／送審（keyword＋block 一律存成 word）
@@ -412,6 +429,8 @@ class FilterRuleSchema(Schema):
             raise ValidationError("Length must be between 1 and 500.", "pattern")
         if rule_type in ("regex", "replace") and pattern:
             _safe_compile_regex(pattern)
+        if rule_type == "replace" and pattern:
+            _check_replacement(pattern, data.get("replacement") or "")
         if (
             rule_type in ("word", "keyword")
             and pattern

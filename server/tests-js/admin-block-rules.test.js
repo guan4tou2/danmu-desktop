@@ -526,4 +526,68 @@ describe("block rule list", () => {
     expect(row.querySelector(".filter-toggle-cb").checked).toBe(false);
     expect(row.querySelector(".admin-filter-toggle-dot").classList.contains("is-off")).toBe(true);
   });
+  test("after a save, the rule stays locked until a list sent after it is on screen", async () => {
+    // 存好之後那次整理的回應被更新的一次蓋過而丟掉：_savingIds 已清，但畫面上還是舊值。
+    const gates = [];
+    respond = (url, body) => {
+      if (url === "/admin/filters/update") {
+        rules = rules.map((r) => (r.id === body.rule_id ? { ...r, pattern: body.updates.pattern } : r));
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (url !== "/admin/filters/list") return undefined;
+      const snapshot = rules;
+      return new Promise((resolve) => {
+        gates.push(() => resolve({ ok: true, json: async () => ({ rules: snapshot }) }));
+      });
+    };
+    editBtn("kw1").click();
+    pressEnter("changed");
+    await flush();
+    expect(gates).toHaveLength(1); // 存好後的那次整理
+    const newer = window.AdminBlockRules.refresh();
+    gates[0](); // 被較新的那次蓋過，丟掉
+    await flush();
+    editBtn("kw1").click();
+    expect(document.getElementById("blockRuleInput").value).toBe("");
+    // 按下鎖住的那條會再抓一次清單；新清單套上後就能編輯。
+    expect(gates).toHaveLength(3);
+    gates.slice(1).forEach((g) => g());
+    await newer;
+    await flush();
+    respond = null;
+    editBtn("kw1").click();
+    expect(document.getElementById("blockRuleInput").value).toBe("changed");
+  });
+
+  test("a session starting in another tab refetches the list, with the match log folded", async () => {
+    sessionLive = false;
+    await window.AdminBlockRules.refresh();
+    expect(document.getElementById("blockRuleLog").open).toBe(false);
+    const original = window.fetch.getMockImplementation();
+    window.fetch.mockImplementation(async (url) => ({
+      ok: true,
+      json: async () =>
+        String(url).startsWith("/admin/session/current")
+          ? { status: "live" }
+          : { events: [], latest_seq: 0 },
+    }));
+    const before = calls.filter((c) => c.url === "/admin/filters/list").length;
+    sessionLive = true;
+    jest.useFakeTimers();
+    try {
+      // 輪詢器在這個測試裡用假計時器重新掛上
+      document.getElementById("settings-grid").innerHTML = "";
+      await Promise.resolve();
+      jest.advanceTimersByTime(10500);
+    } finally {
+      jest.useRealTimers();
+      window.fetch.mockImplementation(original);
+    }
+    await flush();
+    await flush();
+    expect(window.fetch.mock.calls.some(([u]) => String(u).startsWith("/admin/session/current"))).toBe(true);
+    expect(calls.filter((c) => c.url === "/admin/filters/list").length).toBeGreaterThan(before);
+    const opt = document.querySelector('#blockRuleLifetime option[value="session"]');
+    expect(opt.hidden).toBe(false);
+  });
 });
