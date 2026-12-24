@@ -199,7 +199,9 @@ Plugins execute in order of `(priority, name)`. Lower priority number runs first
 
 ## Hot Reload
 
-The server scans `server/plugins/` every 5 seconds:
+Plugins are loaded when the server starts (enabled ones get `on_startup`).
+After that, the server re-scans `server/plugins/` and `server/user_plugins/`
+at most every 5 seconds, when plugins are used:
 - **New files** are loaded automatically
 - **Modified files** (by mtime) are reloaded
 - **Deleted files** are unloaded
@@ -212,7 +214,10 @@ POST /admin/plugins/reload
 
 ## Enable / Disable
 
-Plugins are enabled by default. State is persisted in `plugins/plugins_state.json`.
+A plugin you upload (`server/user_plugins/`) starts enabled. The bundled
+examples in `server/plugins/` start disabled: turn them on from the Plugins
+page. Once a plugin has been switched on or off, that choice is kept in
+`server/runtime/plugins_state.json` and wins over these defaults.
 
 Admin API:
 ```

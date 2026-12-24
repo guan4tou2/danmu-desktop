@@ -374,6 +374,21 @@ def create_app(config_class=Config):
 app = create_app()
 
 
+def load_plugins_at_startup() -> None:
+    """插件在啟動時載入並跑 on_startup。
+
+    2026-12-24 以前沒有這一步：重啟後一個插件都不跑，要等管理者按「重新載入」。
+    內建範例預設停用（plugin_manager._default_enabled）。只在真正啟動伺服器
+    （main）時呼叫，create_app 不做，測試不會載入 plugins/ 裡的範例。
+    """
+    from .services.plugin_manager import plugin_manager
+
+    try:
+        plugin_manager.reload()
+    except Exception:  # 一支插件壞掉不能讓伺服器起不來
+        app.logger.exception("plugins: loading at startup failed")
+
+
 def main():
     http_port = app.config["PORT"]
 
@@ -385,6 +400,7 @@ def main():
     from .services.scheduler import scheduler_service
 
     telemetry.start_sampler()
+    load_plugins_at_startup()
     # 排程存在 runtime/scheduler_jobs.json；重啟後接回來，而不是靜靜消失。
     scheduler_service.restore(app)
     start_ws_broadcast()

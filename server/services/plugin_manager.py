@@ -136,6 +136,21 @@ class _PluginEntry:
         self.enabled = enabled
 
 
+def _default_enabled(path: Path) -> bool:
+    """Whether a plugin with no saved on/off state starts enabled.
+
+    The bundled examples (plugins/) start disabled: they recolour messages and
+    post replies, which nobody asked for. An uploaded plugin (user_plugins/)
+    starts enabled: uploading it is the request. Owner decision 2026-12-24,
+    made together with loading plugins at server start (before that, nothing
+    ran until an admin pressed Reload).
+    """
+    try:
+        return Path(path).resolve().parent != _BUNDLED_PLUGINS_DIR.resolve()
+    except OSError:
+        return True
+
+
 # ---------------------------------------------------------------------------
 # PluginManager (singleton)
 # ---------------------------------------------------------------------------
@@ -266,7 +281,7 @@ class PluginManager:
                     continue
                 name = instance.name
                 mtime = py_file.stat().st_mtime
-                enabled = self._state.get(name, True)
+                enabled = self._state.get(name, _default_enabled(py_file))
                 entry = _PluginEntry(instance, str(py_file), mtime, enabled)
                 with self._lock:
                     self._plugins[name] = entry
@@ -389,7 +404,11 @@ class PluginManager:
                         p.name,
                     )
                     continue
-                enabled = old_entry.enabled if old_entry else self._state.get(name, True)
+                enabled = (
+                    old_entry.enabled
+                    if old_entry
+                    else self._state.get(name, _default_enabled(Path(fpath)))
+                )
                 entry = _PluginEntry(instance, fpath, mtime, enabled)
                 self._plugins[name] = entry
                 self._mtime_map[fpath] = mtime
@@ -441,7 +460,7 @@ class PluginManager:
                     fb_mtime = fallback_path.stat().st_mtime
                 except OSError:
                     continue
-                enabled = self._state.get(fallback_instance.name, True)
+                enabled = self._state.get(fallback_instance.name, _default_enabled(fallback_path))
                 fb_entry = _PluginEntry(fallback_instance, str(fallback_path), fb_mtime, enabled)
                 self._plugins[fallback_instance.name] = fb_entry
                 self._mtime_map[str(fallback_path)] = fb_mtime

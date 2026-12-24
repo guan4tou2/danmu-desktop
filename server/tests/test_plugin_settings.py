@@ -429,3 +429,80 @@ def test_auto_reply_uses_its_settings(tmp_path, monkeypatch):
     inst.on_fire({"text": "早安"})
     inst.on_fire({"text": "hi"})  # no longer a trigger
     assert started == [2, 2]
+
+
+# ---------------------------------------------------------------------------
+# loading at start, and which plugins start enabled (owner decision 2026-12-24)
+# ---------------------------------------------------------------------------
+
+
+def test_bundled_examples_start_disabled_uploaded_plugins_enabled(plugin_dirs, tmp_path):
+    mgr, bundled = plugin_dirs
+    user = tmp_path / "user_plugins"
+    (user / "mine.py").write_text(
+        textwrap.dedent(_PLAIN_PLUGIN).replace('"plain"', '"mine"'), encoding="utf-8"
+    )
+    mgr.load_all()
+    enabled = {p["name"]: p["enabled"] for p in mgr.list_plugins()}
+    assert enabled == {"with_settings": False, "plain": False, "mine": True}
+
+
+def test_a_saved_on_off_state_wins_over_the_default(plugin_dirs):
+    mgr, _ = plugin_dirs
+    assert mgr.enable("plain")
+    fresh = PluginManager()
+    fresh.load_all()
+    assert {p["name"]: p["enabled"] for p in fresh.list_plugins()}["plain"] is True
+
+
+def test_a_bundled_plugin_added_while_running_starts_disabled(plugin_dirs, monkeypatch):
+    import server.services.plugin_manager as pm_module
+
+    mgr, bundled = plugin_dirs
+    (bundled / "later.py").write_text(
+        textwrap.dedent(_PLAIN_PLUGIN).replace('"plain"', '"later"'), encoding="utf-8"
+    )
+    monkeypatch.setattr(pm_module, "_SCAN_INTERVAL", 0)
+    names = {p["name"]: p["enabled"] for p in mgr.list_plugins()}
+    assert names["later"] is False
+
+
+def test_server_start_loads_plugins_and_runs_on_startup(plugin_dirs, monkeypatch):
+    import server.app as app_module
+    import server.services.plugin_manager as pm_module
+
+    mgr, bundled = plugin_dirs
+    (bundled / "starter.py").write_text(
+        textwrap.dedent("""\
+            from server.services.plugin_manager import DanmuPlugin
+
+            STARTED = []
+
+            class Starter(DanmuPlugin):
+                name = "starter"
+
+                def on_startup(self):
+                    STARTED.append(1)
+            """),
+        encoding="utf-8",
+    )
+    (pm_module._STATE_FILE).write_text(json.dumps({"starter": True}), encoding="utf-8")
+    fresh = pm_module.PluginManager()
+    monkeypatch.setattr(pm_module, "plugin_manager", fresh)
+    assert fresh.list_plugins() == []  # nothing loads by itself
+    app_module.load_plugins_at_startup()
+    assert [p["name"] for p in fresh.list_plugins() if p["enabled"]] == ["starter"]
+    inst = fresh._plugins["starter"].instance
+    assert type(inst).on_startup.__globals__["STARTED"] == [1]
+
+
+def test_a_broken_plugin_does_not_stop_the_server_starting(plugin_dirs, monkeypatch):
+    import server.app as app_module
+    import server.services.plugin_manager as pm_module
+
+    class Boom(pm_module.PluginManager):
+        def reload(self):
+            raise RuntimeError("bad plugin dir")
+
+    monkeypatch.setattr(pm_module, "plugin_manager", Boom())
+    app_module.load_plugins_at_startup()  # logs, does not raise
