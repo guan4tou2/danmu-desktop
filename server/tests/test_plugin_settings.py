@@ -506,3 +506,162 @@ def test_a_broken_plugin_does_not_stop_the_server_starting(plugin_dirs, monkeypa
 
     monkeypatch.setattr(pm_module, "plugin_manager", Boom())
     app_module.load_plugins_at_startup()  # logs, does not raise
+
+
+# ---------------------------------------------------------------------------
+# review follow-ups
+# ---------------------------------------------------------------------------
+
+
+def test_only_values_that_differ_from_the_default_are_stored():
+    schema_v1 = ps.normalize_schema(
+        [{"key": "a", "type": "text", "default": "old"}, {"key": "b", "type": "bool"}]
+    )
+    ps.save("p", schema_v1, {"b": True})
+    assert json.loads(ps._state.path.read_text(encoding="utf-8")) == {"plugins": {"p": {"b": True}}}
+    schema_v2 = ps.normalize_schema(
+        [{"key": "a", "type": "text", "default": "NEW"}, {"key": "b", "type": "bool"}]
+    )
+    assert ps.effective("p", schema_v2) == {"a": "NEW", "b": True}
+    # Saving the defaults back (e.g. undo) leaves nothing stored for the plugin.
+    ps.save("p", schema_v1, {"a": "old", "b": False})
+    assert ps._state.get() == {"plugins": {}}
+
+
+def test_huge_numbers_are_refused_not_a_crash():
+    field = _f(key="n", type="number")
+    with pytest.raises(ps.SettingError):
+        ps.coerce_value(field, 10**400)
+    fields = ps.normalize_schema(
+        [
+            {"key": "a", "type": "number", "min": 10**400, "default": 10**400, "step": 10**400},
+            {"key": "b", "type": "text"},
+        ]
+    )
+    assert [f["key"] for f in fields] == ["a", "b"]
+    assert "min" not in fields[0] and fields[0]["default"] == 0
+
+
+def test_integer_field_with_no_whole_number_in_range_is_dropped():
+    assert (
+        ps.normalize_schema(
+            [{"key": "n", "type": "number", "integer": True, "min": 0.5, "max": 0.7}]
+        )
+        == []
+    )
+
+
+def test_a_key_with_a_trailing_newline_is_not_a_key():
+    assert ps.normalize_schema([{"key": "abc\n", "type": "text"}]) == []
+
+
+def test_a_name_too_long_to_store_is_refused_not_reported_saved():
+    with pytest.raises(ps.SettingError):
+        ps.save("x" * 101, SCHEMA, {"reply": "yo"})
+
+
+def test_many_plugins_all_keep_their_settings():
+    for i in range(250):
+        ps.save(f"p{i}", SCHEMA, {"reply": f"r{i}"})
+    ps._reset_for_tests(ps._state.path)  # read back from disk
+    assert ps.effective("p249", SCHEMA)["reply"] == "r249"
+
+
+def test_assigning_none_to_self_settings_keeps_none():
+    class Old(DanmuPlugin):
+        name = "old_none"
+
+    p = Old()
+    p.settings = None
+    assert p.settings is None
+
+
+def test_a_plugin_with_its_own_settings_gets_no_form(plugin_dirs, caplog):
+    mgr, bundled = plugin_dirs
+    (bundled / "own.py").write_text(
+        textwrap.dedent("""\
+            from server.services.plugin_manager import DanmuPlugin
+
+            class Own(DanmuPlugin):
+                name = "own"
+                settings = {"k": 1}
+                settings_schema = [{"key": "k", "type": "number"}]
+            """),
+        encoding="utf-8",
+    )
+    mgr.reload()
+    with caplog.at_level(logging.WARNING):
+        flags = {p["name"]: p["has_settings"] for p in mgr.list_plugins()}
+    assert flags["own"] is False
+    assert "own" in caplog.text
+
+
+def test_api_refuses_a_body_that_is_not_an_object(client, plugin_dirs):
+    token = _login(client)
+    for body in ([1, 2], "x", 3):
+        r = client.post(
+            "/admin/plugins/with_settings/settings",
+            data=json.dumps(body),
+            content_type="application/json",
+            headers={"X-CSRF-Token": token},
+        )
+        assert r.status_code == 400
+
+
+def test_api_huge_number_is_a_400_not_a_500(client, plugin_dirs, tmp_path):
+    mgr, bundled = plugin_dirs
+    (bundled / "num.py").write_text(
+        textwrap.dedent("""\
+            from server.services.plugin_manager import DanmuPlugin
+
+            class Num(DanmuPlugin):
+                name = "num"
+                settings_schema = [{"key": "n", "type": "number"}]
+            """),
+        encoding="utf-8",
+    )
+    mgr.reload()
+    token = _login(client)
+    r = client.post(
+        "/admin/plugins/num/settings",
+        data='{"values": {"n": 1' + "0" * 400 + "}}",
+        content_type="application/json",
+        headers={"X-CSRF-Token": token},
+    )
+    assert r.status_code == 400
+    assert r.get_json()["field"] == "n"
+
+
+def test_word_counter_and_mood_follow_their_settings(tmp_path, monkeypatch):
+    import threading
+
+    for f in ("example_word_counter.py", "example_color_by_mood.py"):
+        shutil.copy(SERVER_DIR / "plugins" / f, tmp_path / f)
+    mgr = PluginManager()
+    mgr.load_all(str(tmp_path))
+    sent = []
+
+    class _Timer:
+        def __init__(self, delay, fn):
+            self.fn = fn
+
+        def start(self):
+            self.fn()
+
+    monkeypatch.setattr(threading, "Timer", _Timer)
+    import server.services.messaging as messaging
+
+    monkeypatch.setattr(messaging, "forward_to_ws_server", lambda payload: sent.append(payload))
+    mgr.save_settings(
+        "example_word_counter", {"every": 10, "message": "第 {count} 則", "color": "#00ff00"}
+    )
+    counter = mgr._plugins["example_word_counter"].instance
+    for _ in range(10):
+        counter.on_fire({"text": "x"})
+    assert [(p["text"], p["color"]) for p in sent] == [("第 10 則", "00FF00")]
+
+    mood = mgr._plugins["example_color_by_mood"].instance
+    assert mood.on_fire({"text": "love it", "color": "FFFFFF"})["color"] == "00FF88"
+    assert mood.on_fire({"text": "love it", "color": "123456"})["color"] == "123456"
+    mgr.save_settings("example_color_by_mood", {"positive": "#abcdef", "override_chosen": True})
+    assert mood.on_fire({"text": "love it", "color": "123456"})["color"] == "ABCDEF"

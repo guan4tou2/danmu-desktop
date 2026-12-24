@@ -75,9 +75,8 @@ class DanmuPlugin:
     @property
     def settings(self) -> dict:
         """Current settings: the schema's defaults overlaid with saved values."""
-        override = self.__dict__.get("_settings_override")
-        if override is not None:
-            return override
+        if "_settings_override" in self.__dict__:
+            return self.__dict__["_settings_override"]
         fields = self.__dict__.get("_settings_fields")
         if fields is None:
             fields = plugin_settings.normalize_schema(self.settings_schema, self.name)
@@ -134,6 +133,18 @@ class _PluginEntry:
         self.filepath = filepath
         self.mtime = mtime
         self.enabled = enabled
+
+
+def _shadows_settings(inst: DanmuPlugin) -> bool:
+    """True if the plugin defines its own `settings` instead of the form's."""
+    if "_settings_override" in inst.__dict__:
+        return True
+    for cls in type(inst).__mro__:
+        if cls is DanmuPlugin:
+            return False
+        if "settings" in cls.__dict__:
+            return True
+    return False
 
 
 def _default_enabled(path: Path) -> bool:
@@ -548,6 +559,17 @@ class PluginManager:
 
     @staticmethod
     def _fields(inst: DanmuPlugin) -> list:
+        """The plugin's form, or [] when it has none or could never read it."""
+        if _shadows_settings(inst):
+            # It keeps its own `settings` (class attribute or self.settings = …):
+            # a saved form would never reach it, so do not offer one.
+            if getattr(inst, "settings_schema", None):
+                logger.warning(
+                    "[PluginManager] %s declares settings_schema but defines its own "
+                    "`settings`; the settings form is not offered",
+                    getattr(inst, "name", "?"),
+                )
+            return []
         fields = inst.__dict__.get("_settings_fields")
         if fields is None:
             fields = plugin_settings.normalize_schema(

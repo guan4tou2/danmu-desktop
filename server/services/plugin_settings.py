@@ -43,11 +43,10 @@ _LABEL_MAX = 200
 _HELP_MAX = 500
 _LANGS = ("zh", "en", "ja", "ko")
 _TYPES = ("text", "textarea", "number", "bool", "select", "color")
-_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
-_COLOR_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
+_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}\Z")
+_COLOR_RE = re.compile(r"^#?([0-9A-Fa-f]{6})\Z")
 # Control characters other than tab/newline; a textarea may keep newlines.
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
-_MAX_PLUGINS = 200
 _NAME_MAX = 100
 
 
@@ -82,7 +81,11 @@ def _text(raw: Any, limit: int) -> Any:
 def _finite(raw: Any) -> Optional[float]:
     if isinstance(raw, bool) or not isinstance(raw, (int, float)):
         return None
-    return float(raw) if math.isfinite(raw) else None
+    try:
+        num = float(raw)  # an int too large for a float raises OverflowError
+    except OverflowError:
+        return None
+    return num if math.isfinite(num) else None
 
 
 def _fallback_default(field: Dict[str, Any]) -> Any:
@@ -135,6 +138,8 @@ def _normalize_field(item: Any) -> Dict[str, Any]:
         if integer:
             low = math.ceil(low) if low is not None else None
             high = math.floor(high) if high is not None else None
+            if low is not None and high is not None and low > high:
+                raise ValueError(f"{key}: no whole number between min and max")
         field["integer"] = integer
         if low is not None:
             field["min"] = low
@@ -182,7 +187,7 @@ def normalize_schema(raw: Any, plugin_name: str = "?") -> List[Dict[str, Any]]:
     for item in list(raw)[:MAX_FIELDS]:
         try:
             field = _normalize_field(item)
-        except ValueError as exc:
+        except Exception as exc:  # plugin-supplied data: never break the page
             logger.warning("[plugin_settings] %s: field dropped: %s", plugin_name, exc)
             continue
         if field["key"] in seen:
@@ -263,7 +268,7 @@ def _normalize_state(raw: Any) -> Dict[str, Any]:
     if not isinstance(plugins, dict):
         raise ValueError("plugins must be an object")
     out: Dict[str, Dict[str, Any]] = {}
-    for name, values in list(plugins.items())[:_MAX_PLUGINS]:
+    for name, values in plugins.items():
         if (
             not isinstance(name, str)
             or not name
@@ -320,10 +325,25 @@ def save(name: str, schema: List[Dict[str, Any]], submitted: Any) -> Dict[str, A
         for field in schema:
             if field["key"] in submitted:
                 values[field["key"]] = coerce_value(field, submitted[field["key"]])
+        if not name or len(name) > _NAME_MAX:
+            raise SettingError("", "name", "plugin name too long to store settings for")
+        # Store only what differs from the default: a plugin that later changes
+        # a default reaches every install that never touched that field.
+        changed = {
+            f["key"]: values[f["key"]] for f in schema if not _same(values[f["key"]], f["default"])
+        }
         plugins = dict(_state.get()["plugins"])
-        plugins[name] = values
+        if changed:
+            plugins[name] = changed
+        else:
+            plugins.pop(name, None)
         _state.replace(lambda: {"plugins": plugins})
     return values
+
+
+def _same(a: Any, b: Any) -> bool:
+    """Equal and of the same type (True == 1 in Python, but not here)."""
+    return type(a) is type(b) and a == b
 
 
 def reset(name: str) -> None:

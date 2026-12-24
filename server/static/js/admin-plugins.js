@@ -239,8 +239,10 @@
           return;
         }
 
+        const reopenNames = window.AdminPluginSettings.openPanels(listEl);
         listEl.innerHTML = plugins.map(renderPlugin).join("");
         bindToggleListeners(listEl);
+        window.AdminPluginSettings.reopen(listEl, reopenNames);
         renderPluginsStats(plugins);
       } catch (err) {
         console.error("Failed to load plugins:", err);
@@ -297,7 +299,7 @@
       const { name, version, description, priority, enabled, is_user: isUser, file: filename, has_settings: hasSettings } = plugin;
       // 插件宣告了 settings_schema 才有「設定」按鈕；面板在列的下方展開
       // （admin-plugin-settings.js）。
-      const panelId = "plugin-settings-" + String(name).replace(/[^A-Za-z0-9_-]/g, "_");
+      const panelId = window.AdminPluginSettings.panelId(name);
       const settingsBtn = hasSettings
         ? `<button type="button" class="admin-ui-action admin-plugins-settings-btn"
             data-plugin-name="${escapeHtml(name)}" aria-expanded="false" aria-controls="${escapeHtml(panelId)}">${ServerI18n.t("pluginsSettingsBtn")}</button>`

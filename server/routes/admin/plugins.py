@@ -447,7 +447,9 @@ def save_plugin_settings(name):
     from ...services.plugin_manager import plugin_manager
     from ...services.plugin_settings import SettingError
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return _json_response({"error": "body must be an object", "code": "invalid_setting"}, 400)
     reset = data.get("reset") is True
     values = None if reset else data.get("values")
     if not reset and not isinstance(values, dict):

@@ -97,7 +97,10 @@ describe("AdminPluginSettings", () => {
     expect(posts[0]).toEqual(["/admin/plugins/p%3C1/settings", {
       values: { reply: "yo", delay: 2.5, loud: true, mode: "a", color: "00FF88", notes: "" },
     }]);
+    await new Promise((r) => setTimeout(r, 80)); // 狀態字晚一拍填，螢幕閱讀器才念得到
     expect(document.querySelector("[data-ps-status]").textContent).toBe("pluginsSettingsSaved");
+    // 表單重畫後焦點回到「儲存」
+    expect(document.activeElement).toBe(document.querySelector('#panel button[type="submit"]'));
   });
 
   test("a rejected field is marked and focused, nothing else changes", async () => {
@@ -130,5 +133,39 @@ describe("AdminPluginSettings", () => {
     await open();
     window.AdminPluginSettings.toggle(document.querySelector(".admin-plugins-settings-btn"));
     expect(document.getElementById("panel").hidden).toBe(true);
+  });
+
+  test("labels, help, options and values from plugin code are escaped", () => {
+    const html = window.AdminPluginSettings.renderField(
+      { key: "x", type: "select", label: '<img src=x onerror=alert(1)>', help: '"><script>1</script>',
+        options: [{ value: '"><b>', label: "<i>o</i>" }] },
+      '"><b>', "f");
+    const box = document.createElement("div");
+    box.innerHTML = html;
+    expect(box.querySelector("img, script, b, i")).toBeNull();
+    expect(box.querySelector("label").textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(box.querySelector("option").value).toBe('"><b>');
+    const text = window.AdminPluginSettings.renderField({ key: "t", type: "text", label: "T", max_length: 5 }, '" autofocus x="', "f");
+    box.innerHTML = text;
+    expect(box.querySelector("input").value).toBe('" autofocus x="');
+    expect(box.querySelector("input").hasAttribute("autofocus")).toBe(false);
+  });
+
+  test("panel ids differ for names that only differ in punctuation", () => {
+    const id = window.AdminPluginSettings.panelId;
+    expect(id("a.b")).not.toBe(id("a_b"));
+    expect(id("a.b")).toMatch(/^plugin-settings-[0-9a-f-]+$/);
+  });
+
+  test("a re-rendered list reopens the panels that were open", async () => {
+    await open();
+    const list = document.body;
+    const names = window.AdminPluginSettings.openPanels(list);
+    expect(names).toEqual(["p<1"]);
+    document.body.innerHTML = `
+      <button type="button" class="admin-plugins-settings-btn" data-plugin-name="p&lt;1" aria-expanded="false" aria-controls="panel"></button>
+      <div class="admin-plugins-settings" id="panel" data-plugin-name="p<1" hidden></div>`;
+    window.AdminPluginSettings.reopen(document.body, names);
+    expect(document.getElementById("panel").hidden).toBe(false);
   });
 });

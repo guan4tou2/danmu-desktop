@@ -49,8 +49,8 @@
     return formId + "-f-" + key;
   }
 
-  function _control(field, value, id, errId) {
-    const common = `id="${esc(id)}" name="${esc(field.key)}" data-ps-key="${esc(field.key)}" aria-describedby="${esc(errId)}"`;
+  function _control(field, value, id, describedBy) {
+    const common = `id="${esc(id)}" name="${esc(field.key)}" data-ps-key="${esc(field.key)}" aria-describedby="${esc(describedBy)}"`;
     switch (field.type) {
       case "textarea":
         return `<textarea ${common} class="admin-ui-input admin-ps-textarea" rows="3" maxlength="${field.max_length}">${esc(value)}</textarea>`;
@@ -60,7 +60,7 @@
           field.max != null ? `max="${field.max}"` : "",
           `step="${field.step != null ? field.step : (field.integer ? 1 : "any")}"`,
         ].join(" ");
-        return `<input ${common} type="number" inputmode="decimal" class="admin-ui-input admin-ps-number" value="${esc(value)}" ${attrs} />`;
+        return `<input ${common} type="number" class="admin-ui-input admin-ps-number" value="${esc(value)}" ${attrs} />`;
       }
       case "bool":
         return `<input ${common} type="checkbox" class="admin-ui-checkbox admin-ps-check" ${value ? "checked" : ""} />`;
@@ -78,14 +78,15 @@
   function renderField(field, value, formId) {
     const id = _fieldId(formId, field.key);
     const errId = id + "-err";
+    const helpId = id + "-help";
     const label = esc(pickText(field.label, _lang()) || field.key);
     const help = pickText(field.help, _lang());
     const isBool = field.type === "bool";
     return `
       <div class="admin-ps-field${isBool ? " is-bool" : ""}" data-ps-field="${esc(field.key)}">
         <label class="admin-ps-label" for="${esc(id)}">${label}</label>
-        <div class="admin-ps-control">${_control(field, value, id, errId)}</div>
-        ${help ? `<p class="admin-ps-help">${esc(help)}</p>` : ""}
+        <div class="admin-ps-control">${_control(field, value, id, help ? helpId + " " + errId : errId)}</div>
+        ${help ? `<p class="admin-ps-help" id="${esc(helpId)}">${esc(help)}</p>` : ""}
         <p class="admin-ps-err" id="${esc(errId)}" aria-live="polite"></p>
       </div>`;
   }
@@ -174,7 +175,9 @@
       try {
         const r = await _send(name, body);
         if (r.ok) {
-          await load(panel, name, body.reset ? t("pluginsSettingsResetDone") : t("pluginsSettingsSaved"));
+          // 表單重畫後焦點回到剛按的那顆按鈕，不會掉到頁面最上面。
+          await load(panel, name, body.reset ? t("pluginsSettingsResetDone") : t("pluginsSettingsSaved"),
+            body.reset ? "[data-ps-reset]" : 'button[type="submit"]');
           return;
         }
         if (r.data && r.data.code === "invalid_setting" && r.data.field) {
@@ -203,8 +206,9 @@
     form.querySelector("[data-ps-reset]").addEventListener("click", () => submit({ reset: true }));
   }
 
-  // 讀設定、畫表單。statusText：畫好後顯示在按鈕旁（例如「已儲存」）。
-  async function load(panel, name, statusText) {
+  // 讀設定、畫表單。statusText：畫好後顯示在按鈕旁（例如「已儲存」）；
+  // focusSel：畫好後把焦點放回哪個元素。
+  async function load(panel, name, statusText, focusSel) {
     const formId = panel.id || "ps";
     try {
       const res = await fetch(settingsUrl(name), { credentials: "same-origin" });
@@ -212,7 +216,10 @@
       const data = await res.json();
       panel.innerHTML = renderForm(name, data, formId);
       _bind(panel, name, data);
-      if (statusText) _status(panel.querySelector("form"), statusText, true);
+      const form = panel.querySelector("form");
+      if (focusSel) { const el = form.querySelector(focusSel); if (el) el.focus(); }
+      // 狀態列是跟表單一起新插入的；晚一拍再填字，螢幕閱讀器才會念出來。
+      if (statusText) setTimeout(() => _status(form, statusText, true), 50);
     } catch (_) {
       panel.innerHTML = `<p class="admin-ps-loadfail" role="alert">${esc(t("pluginsSettingsLoadFailed"))}</p>`;
     }
@@ -240,5 +247,27 @@
     });
   });
 
-  window.AdminPluginSettings = { pickText, readForm, errorText, renderField, settingsUrl, toggle, toColorInput };
+  // 面板 id：插件名稱逐字元轉成十六進位，不同名稱不會撞到同一個 id。
+  function panelId(name) {
+    return "plugin-settings-" + Array.from(String(name))
+      .map((c) => c.codePointAt(0).toString(16)).join("-");
+  }
+
+  // 插件列表整個重畫（重新載入、解除安裝、重新展開）時，把原本開著的面板再打開。
+  function openPanels(container) {
+    return [...container.querySelectorAll(".admin-plugins-settings:not([hidden])")]
+      .map((p) => p.dataset.pluginName);
+  }
+  function reopen(container, names) {
+    (names || []).forEach((name) => {
+      const btn = [...container.querySelectorAll(".admin-plugins-settings-btn")]
+        .find((b) => b.dataset.pluginName === name);
+      if (btn && btn.getAttribute("aria-expanded") !== "true") toggle(btn);
+    });
+  }
+
+  window.AdminPluginSettings = {
+    pickText, readForm, errorText, renderField, settingsUrl, toggle, toColorInput,
+    panelId, openPanels, reopen,
+  };
 })();

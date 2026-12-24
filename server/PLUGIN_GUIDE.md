@@ -148,15 +148,23 @@ it in `on_startup`, or later changes will not reach the plugin.
 - `label` and `help`: a string, or a dict with any of `zh`, `en`, `ja`, `ko`. The
   admin shows the interface language, else `en`, else the first one given.
 - A field that does not fit these rules is left out of the form and logged;
-  a `default` that does not fit falls back to empty / 0 / `False` / the first
-  option / `FFFFFF`. At most 30 fields.
+  a `default` that does not fit falls back to empty text, the number 0 (or
+  `min` when `min` is above 0), `False`, the first option, or `FFFFFF`.
+  At most 30 fields.
 - Values are saved in `server/runtime/plugin_settings.json` (included in backups).
-  If you change the schema later, a saved value that no longer fits is ignored
+  Only values that differ from the default are saved, so a default you change
+  in a later version reaches every install that never touched that field. If
+  you change the schema later, a saved value that no longer fits is ignored
   and the default used.
+- Do not define your own `settings` attribute (or assign `self.settings`) in a
+  plugin that has `settings_schema`: the plugin would never see the form's
+  values, so the admin does not offer the form for it.
 - The admin's save is checked against the schema first; a value that does not
   fit is refused with the field named, and nothing is saved.
 - `on_settings_changed` runs like a hook: 3-second limit, output goes to the
-  plugin console, an exception is logged and does not undo the save.
+  plugin console, an exception is logged and does not undo the save. It runs
+  even while the plugin is disabled, so the plugin starts with the new values
+  when it is turned on.
 - Saves are written to the audit log with the keys that changed, not the values.
 
 ## Sending Danmu from Plugins
@@ -250,4 +258,4 @@ See `server/plugins/` for working examples:
 | `example_logger.py` | Logs all danmu to console |
 | `example_auto_reply.py` | Replies to greetings with a welcome message (settings form: trigger words, reply, colour, delay) |
 | `example_word_counter.py` | Announces every Nth danmu (settings form: interval, text, colour) |
-| `example_color_by_mood.py` | Changes danmu color based on sentiment (settings form: the three colours) |
+| `example_color_by_mood.py` | Changes danmu color based on sentiment (settings form: the three colours, and whether to recolour colours viewers chose) |
