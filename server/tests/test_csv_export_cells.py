@@ -25,30 +25,38 @@ def _cells(text, column):
     return [row[column] for row in csv.DictReader(io.StringIO(text))]
 
 
-def test_timeline_csv_neutralizes_formula_cells():
-    records = [{"offset_ms": 0, "text": t, "color": "#FFFFFF"} for t in FORMULA_LIKE]
-    out = history_route._timeline_to_csv({"records": records})
-    assert _cells(out, "text") == ["'" + t for t in FORMULA_LIKE]
+def test_record_csv_neutralizes_formula_cells():
+    records = [{"timestamp": "2026-01-01T00:00:00+00:00", "text": t} for t in FORMULA_LIKE]
+    out = history_route._records_csv(records, include_pii=False)
+    assert _cells(out.lstrip("\ufeff"), "text") == ["'" + t for t in FORMULA_LIKE]
 
 
-def test_rows_csv_neutralizes_formula_cells_in_every_column():
-    rows = [{"text": "=1", "delivery_reason": "+n", "fingerprint": "@f", "clientIp": "-ip"}]
-    out = history_route._rows_to_csv(rows, include_pii=True)
-    row = next(csv.DictReader(io.StringIO(out)))
+def test_record_csv_neutralizes_formula_cells_in_every_column():
+    rows = [
+        {
+            "text": "=1",
+            "nickname": "-n",
+            "delivery_reason": "+n",
+            "fingerprint": "@f",
+            "clientIp": "-ip",
+        }
+    ]
+    out = history_route._records_csv(rows, include_pii=True)
+    row = next(csv.DictReader(io.StringIO(out.lstrip("\ufeff"))))
     assert row["text"] == "'=1"
+    assert row["nickname"] == "'-n"
     assert row["delivery_reason"] == "'+n"
     assert row["fingerprint"] == "'@f"
     assert row["clientIp"] == "'-ip"
 
 
 def test_ordinary_csv_content_is_unchanged():
-    records = [{"offset_ms": 5, "text": t, "color": "#FFFFFF", "size": 50} for t in PLAIN]
-    out = history_route._timeline_to_csv({"records": records})
+    records = [{"text": t, "color": "#FFFFFF", "size": 50, "opacity": -3} for t in PLAIN]
+    out = history_route._records_csv(records, include_pii=False).lstrip("\ufeff")
     assert _cells(out, "text") == PLAIN
-    assert _cells(out, "offset_ms") == ["5"] * len(PLAIN)
+    assert _cells(out, "size") == ["50"] * len(PLAIN)
     # Numbers are not strings, so even a negative one is left alone.
-    neg = history_route._timeline_to_csv({"records": [{"offset_ms": -3, "text": "x"}]})
-    assert _cells(neg, "offset_ms") == ["-3"]
+    assert _cells(out, "opacity") == ["-3"] * len(PLAIN)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node")

@@ -9,10 +9,10 @@ import logging
 import tarfile
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, Iterable, List, Optional, Union
 
 from .. import atomic_file
-from .areas import _Area, _areas, _check_member
+from .areas import EXPORT_OPTIONS, _Area, _areas, _check_member
 from .credentials import (
     _ARC_KINDS,
     _CREDENTIAL_ARCS,
@@ -32,9 +32,10 @@ logger = logging.getLogger(__package__)
 _BACKUP_VERSION = "1"
 
 
-def _iter_export_files():
+def _iter_export_files(options: Iterable[str] = ()):
     """Yield (area, path, arc_name, credential kind or None) for every file
-    an export contains.
+    an export contains. An area with an ``option`` is included only when that
+    option is in *options*.
 
     Each credential store appears once, under its archive name. A runtime
     file that is a store, or that has a store's archive name without being
@@ -46,6 +47,8 @@ def _iter_export_files():
     for area in _areas():
         if area.label == "runtime" and runtime is None:
             runtime = area
+        if area.option and area.option not in options:
+            continue
         if not area.src_dir.is_dir():
             continue
         walker = area.src_dir.rglob("*") if area.nested else area.src_dir.glob("*")
@@ -59,6 +62,14 @@ def _iter_export_files():
                 continue
             if area.label == "runtime" and (arc_name in _ARC_KINDS or _store_kind(f, stores)):
                 continue
+            if area.max_size:
+                try:
+                    if f.stat().st_size > area.max_size:
+                        # A restore would refuse it; say so here instead.
+                        logger.warning("backup pack skip %s: over %d bytes", f, area.max_size)
+                        continue
+                except OSError:
+                    continue
             yield area, f, arc_name, None
     if runtime is None:
         return
@@ -67,15 +78,18 @@ def _iter_export_files():
             yield runtime, store, _CREDENTIAL_ARCS[kind], kind
 
 
-def inventory() -> List[Dict[str, Any]]:
-    """What an export would contain right now (label, path, size)."""
+def inventory(options: Iterable[str] = EXPORT_OPTIONS) -> List[Dict[str, Any]]:
+    """What an export would contain right now (label, path, size, option).
+
+    By default every option is counted, so the admin page can show the size
+    of the optional parts next to their checkbox."""
     files = []
-    for area, f, arc_name, _kind in _iter_export_files():
+    for area, f, arc_name, _kind in _iter_export_files(options):
         try:
             size = f.stat().st_size
         except OSError:
             continue
-        files.append({"label": area.label, "path": arc_name, "size": size})
+        files.append({"label": area.label, "path": arc_name, "size": size, "option": area.option})
     return files
 
 
@@ -83,13 +97,16 @@ def _sha256(buf: bytes) -> str:
     return hashlib.sha256(buf).hexdigest()
 
 
-def _build_manifest(included: List[Dict[str, Any]], include_credentials: bool) -> Dict[str, Any]:
+def _build_manifest(
+    included: List[Dict[str, Any]], include_credentials: bool, options: Iterable[str] = ()
+) -> Dict[str, Any]:
     return {
         "version": _BACKUP_VERSION,
         "generated_at": int(time.time()),
         "tool": "danmu-fire backup",
         # Backups made before this key existed always carried credentials.
         "credentials": CREDENTIALS_INCLUDED if include_credentials else CREDENTIALS_OMITTED,
+        "options": sorted(set(options) & set(EXPORT_OPTIONS)),
         "files": included,
         "file_count": len(included),
         "total_bytes": sum(f.get("size", 0) for f in included),
@@ -107,7 +124,10 @@ def _add_member(tar: tarfile.TarFile, name: str, data: bytes, mtime: int) -> Non
 
 
 def pack(
-    target_path: Optional[Union[str, Path]] = None, *, include_credentials: bool = False
+    target_path: Optional[Union[str, Path]] = None,
+    *,
+    include_credentials: bool = False,
+    options: Iterable[str] = (),
 ) -> bytes:
     """Produce a `.tar.gz` snapshot of operator-managed state.
 
@@ -117,12 +137,15 @@ def pack(
 
     Connection credentials (see _CREDENTIAL_KINDS) are left out unless
     ``include_credentials`` is set — the option for moving a whole site.
+    Optional areas (see ``EXPORT_OPTIONS``) are included when named in
+    ``options``.
     """
+    options = tuple(options)
     buf = io.BytesIO()
     included: List[Dict[str, Any]] = []
 
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for area, f, arc_name, kind in _iter_export_files():
+        for area, f, arc_name, kind in _iter_export_files(options):
             try:
                 data = f.read_bytes()
                 mtime = int(f.stat().st_mtime)
@@ -162,7 +185,7 @@ def pack(
             )
 
         # Manifest goes last so its hash reflects the full inventory.
-        manifest = _build_manifest(included, include_credentials)
+        manifest = _build_manifest(included, include_credentials, options)
         manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
         _add_member(tar, "manifest.json", manifest_bytes, int(time.time()))
 

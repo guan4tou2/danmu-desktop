@@ -9,7 +9,18 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import (
+    Any,
+    Dict,
+    FrozenSet,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Pattern,
+    Tuple,
+    Union,
+)
 
 from server import config as config_module
 from server.config import Config
@@ -29,24 +40,81 @@ _USER_PLUGINS_DIR = _SERVER_ROOT / "user_plugins"
 _SEGMENT_RE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$")
 
 
+_IMAGE_MIME = {
+    ".png": frozenset({"image/png"}),
+    ".jpg": frozenset({"image/jpeg"}),
+    ".jpeg": frozenset({"image/jpeg"}),
+    ".webp": frozenset({"image/webp"}),
+    ".svg": frozenset({"image/svg+xml"}),
+}
+
+# Optional content: exported only when the operator asks for it.
+OPTION_RECORDS = "records"
+EXPORT_OPTIONS = (OPTION_RECORDS,)
+
+_MB = 1024 * 1024
+
+
 class _Area(NamedTuple):
     """One directory a backup covers, and the files in it that belong to it."""
 
     label: str
     src_dir: Path
     prefix: str
-    suffix: str  # the only extension exported / restored
+    suffix: Union[str, Tuple[str, ...]]  # the only extensions exported / restored
     nested: bool  # subdirectories allowed (runtime/stickers/packs.json)
     code: bool  # Python the server imports — gated by ALLOW_PLUGIN_UPLOAD
+    # Exact number of path segments under the area (0 = any). Poll images
+    # live one directory down: polls/<poll_id>/<question_id>.png.
+    depth: int = 0
+    # The file name must match this in full (logo and records are single,
+    # named files inside the runtime directory).
+    name_re: Optional[Pattern[str]] = None
+    # Content sniffed by libmagic must be one of these, per extension — the
+    # same check the matching upload makes.
+    mime: Optional[Mapping[str, FrozenSet[str]]] = None
+    max_size: int = 0  # per file; 0 = only the archive-wide caps
+    option: str = ""  # exported only when this export option is asked for
 
 
 # Per-label rules. The plugin manager imports top-level *.py from plugins/
 # and user_plugins/; effects are top-level *.dme; runtime state is JSON.
-_RULES: Dict[str, Tuple[str, bool, bool]] = {
+_RULES: Dict[str, Tuple[Any, ...]] = {
     "runtime": (".json", True, False),
     "effects": (".dme", False, False),
     "plugins": (".py", False, True),
     "user_plugins": (".py", False, True),
+    # Custom themes (services/themes.py rescans by mtime, so a restore is live).
+    "themes": ((".yaml", ".yml"), False, False, 0, None, None, 256 * 1024),
+    # The event logo; restored through event_logo.replace so a logo of
+    # another type does not linger beside it.
+    "logo": (
+        (".png", ".jpg", ".jpeg", ".svg"),
+        False,
+        False,
+        0,
+        re.compile(r"event_logo\.(png|jpg|jpeg|svg)"),
+        _IMAGE_MIME,
+        2 * _MB,
+    ),
+    # Poll question images (routes/admin/poll.py: ≤2 MB, JPG/PNG/WebP).
+    "polls": ((".jpg", ".png", ".webp"), True, False, 2, None, _IMAGE_MIME, 2 * _MB),
+    # Uploaded fonts (.ttf only, as the upload accepts). Checked by the sfnt
+    # signature rather than libmagic, whose answer for TrueType differs
+    # between versions (see restore._content_refusal).
+    "fonts": (".ttf", False, False, 0, None, None, 15 * _MB),
+    # Danmu history, the session archive and the audit log. They carry viewer
+    # IPs and device fingerprints, so they travel only when asked for.
+    "records": (
+        (".jsonl", ".log"),
+        False,
+        False,
+        0,
+        re.compile(r"danmu_history\.jsonl|sessions_archive\.jsonl|audit\.log"),
+        None,
+        64 * _MB,
+        OPTION_RECORDS,
+    ),
 }
 
 
@@ -56,9 +124,18 @@ def _build_areas(
     effects: Union[str, Path] = _EFFECTS_DIR,
     plugins: Union[str, Path] = _PLUGINS_DIR,
     user_plugins: Union[str, Path] = _USER_PLUGINS_DIR,
+    fonts: Optional[Union[str, Path]] = None,
 ) -> List[_Area]:
+    runtime = Path(runtime)
     dirs = {"runtime": runtime, "effects": effects, "plugins": plugins}
     dirs["user_plugins"] = user_plugins
+    # The rest hang off the runtime directory, so a test that points runtime at
+    # a temp dir never reads the real themes, logo or records.
+    dirs["themes"] = runtime / "themes"
+    dirs["logo"] = runtime
+    dirs["polls"] = runtime / "polls"
+    dirs["fonts"] = fonts if fonts is not None else runtime.parent / "user_fonts"
+    dirs["records"] = runtime
     return [_Area(label, Path(d), label, *_RULES[label]) for label, d in dirs.items()]
 
 
@@ -87,6 +164,8 @@ SKIP_NOT_BACKUP_FILE = "not_backup_file"
 SKIP_ADMIN_PASSWORD = "admin_password"
 SKIP_READ_FAILED = "read_failed"
 SKIP_CODE_DISABLED = code_policy.UPLOAD_DISABLED_CODE
+SKIP_TOO_LARGE = "too_large"
+SKIP_BAD_CONTENT = "bad_content"
 
 
 def _skip(path: str, code: str, reason: str) -> Dict[str, str]:
@@ -145,6 +224,10 @@ def _check_member(name: str) -> Tuple[Optional[Tuple[_Area, Path]], Optional[Dic
     if area is None or not rel:
         return None, _skip(name, SKIP_NOT_BACKUP_FILE, "not part of a backup")
     if (len(rel) > 1 and not area.nested) or not rel[-1].endswith(area.suffix):
+        return None, _skip(name, SKIP_NOT_BACKUP_FILE, "not part of a backup")
+    if area.depth and len(rel) != area.depth:
+        return None, _skip(name, SKIP_NOT_BACKUP_FILE, "not part of a backup")
+    if area.name_re is not None and not area.name_re.fullmatch(rel[-1]):
         return None, _skip(name, SKIP_NOT_BACKUP_FILE, "not part of a backup")
 
     target = area.src_dir.joinpath(*rel)

@@ -297,19 +297,29 @@ def test_export_session_omits_pii_by_default(client):
 
     plain = client.get(f"/admin/sessions/{sid}/export?format=csv")
     assert plain.status_code == 200
-    body = plain.data.decode("utf-8")
-    original_fields = ["timestamp", "text", "color", "size", "speed", "opacity", "isImage"]
-    delivery_fields = ["message_id", "status", "delivery_updated_at", "delivery_reason"]
-    assert body.splitlines()[0].split(",") == original_fields + delivery_fields
+    body = plain.data.decode("utf-8-sig")
+    fields = [
+        "timestamp",
+        "nickname",
+        "text",
+        "color",
+        "size",
+        "speed",
+        "opacity",
+        "isImage",
+        "fontName",
+        "status",
+        "delivery_reason",
+        "message_id",
+    ]
+    assert body.splitlines()[0].split(",") == fields
     assert "10.1.2.3" not in body and "fp_abc" not in body
     assert "clientIp" not in body
 
     with_pii = client.get(f"/admin/sessions/{sid}/export?format=csv&include_pii=1")
     assert with_pii.status_code == 200
-    pii_body = with_pii.data.decode("utf-8")
-    assert pii_body.splitlines()[0].split(",") == (
-        original_fields + ["clientIp", "fingerprint"] + delivery_fields
-    )
+    pii_body = with_pii.data.decode("utf-8-sig")
+    assert pii_body.splitlines()[0].split(",") == fields + ["clientIp", "fingerprint"]
     assert "10.1.2.3" in pii_body and "fp_abc" in pii_body
 
 
@@ -334,107 +344,68 @@ def test_export_session_formats_and_404(client):
     assert client.get("/admin/sessions/sess_nope/export").status_code == 404
 
 
-def test_export_history_empty(client):
+def test_time_range_export_endpoint_is_gone(client):
+    """The sessions page's "last N hours" form and its endpoint were folded
+    into the backup page's danmu-record export (plan §3, 2026-12-24)."""
     login(client)
-    res = client.get("/admin/history/export?hours=1")
-    assert res.status_code == 200
-    data = json.loads(res.data)
-    assert data["version"] == 1
-    assert data["duration_ms"] == 0
-    assert data["records"] == []
+    assert client.get("/admin/history/export?hours=24").status_code == 404
 
 
-def test_export_history_returns_json_timeline(client):
-    login(client)
-    # Add some danmu records via the history service
-    from server.services import history as history_service
+def test_session_range_and_search_exports_give_the_same_file(client):
+    """D9: the same messages exported from a session row, the backup page's
+    time range and the search results come out identical."""
+    from datetime import datetime, timedelta, timezone
 
-    history_service.danmu_history.add(
-        {"text": "hello", "color": "ff0000", "size": "40", "speed": "5", "opacity": "100"}
-    )
-    history_service.danmu_history.add(
-        {"text": "world", "color": "00ff00", "size": "60", "speed": "3", "opacity": "80"}
-    )
-
-    res = client.get("/admin/history/export?hours=24")
-    assert res.status_code == 200
-    assert res.headers["Content-Type"] == "application/json"
-    assert "attachment" in res.headers.get("Content-Disposition", "")
-
-    data = json.loads(res.data)
-    assert data["version"] == 1
-    assert "duration_ms" in data
-    assert "count" in data
-    assert data["count"] == 2
-    assert len(data["records"]) == 2
-
-    # First record should have offset_ms == 0
-    assert data["records"][0]["offset_ms"] == 0
-    assert data["records"][0]["text"] in ("hello", "world")
-
-    # Each record should have required fields
-    for rec in data["records"]:
-        assert "offset_ms" in rec
-        assert "text" in rec
-        assert "color" in rec
-        assert "size" in rec
-        assert "speed" in rec
-        assert "opacity" in rec
-        assert "isImage" in rec
-
-
-def test_export_history_returns_csv(client):
     login(client)
     from server.services import history as history_service
 
     history_service.danmu_history.clear()
-    history_service.danmu_history.add(
-        {"text": "hello,csv", "color": "ff0000", "size": "40", "speed": "5", "opacity": "100"}
-    )
+    for i, text in enumerate(["alpha one", "=alpha two", "alpha, three"]):
+        history_service.danmu_history.add(
+            {
+                "text": text,
+                "color": "ff0000",
+                "nickname": f"n{i}",
+                "fingerprint": "fp_x",
+                "clientIp": "10.0.0.9",
+                "fontInfo": {"name": "NotoSansTC"},
+            }
+        )
+    sid = json.loads(client.get("/admin/sessions").data)["sessions"][0]["id"]
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(hours=1)).isoformat()
+    until = (now + timedelta(minutes=1)).isoformat()
+    bodies = {}
+    for fmt in ("csv", "json", "srt"):
+        session = client.get(f"/admin/sessions/{sid}/export?format={fmt}&include_pii=1")
+        ranged = client.get(
+            "/admin/history/selection",
+            query_string={"since": since, "until": until, "format": fmt, "metadata": "1"},
+        )
+        found = client.get(f"/admin/search?q=alpha&format={fmt}&include_pii=1")
+        assert session.status_code == ranged.status_code == found.status_code == 200, fmt
+        if fmt == "json":
+            assert json.loads(session.data)["records"] == json.loads(ranged.data)
+            assert json.loads(ranged.data) == json.loads(found.data)
+        else:
+            assert session.data == ranged.data == found.data, fmt
+        bodies[fmt] = found.data.decode("utf-8-sig")
+    csv_body = bodies["csv"]
+    assert "'=alpha two" in csv_body
+    assert "#FF0000" in csv_body and "NotoSansTC" in csv_body and "fp_x" in csv_body
+    assert csv_body.index("alpha one") < csv_body.index("alpha, three")  # oldest first
 
-    res = client.get("/admin/history/export?hours=24&format=csv")
-    assert res.status_code == 200
-    assert res.headers["Content-Type"].startswith("text/csv")
-    assert "danmu-timeline-24h.csv" in res.headers.get("Content-Disposition", "")
 
-    body = res.data.decode("utf-8")
-    assert "offset_ms,text,color,size,speed,opacity,isImage" in body
-    assert '"hello,csv"' in body
-
-
-def test_export_history_returns_srt(client):
+def test_search_export_without_pii_and_bad_format(client):
     login(client)
     from server.services import history as history_service
 
-    history_service.danmu_history.clear()
     history_service.danmu_history.add(
-        {"text": "hello srt", "color": "ffffff", "size": "50", "speed": "5", "opacity": "100"}
+        {"text": "beta", "clientIp": "10.0.0.7", "fingerprint": "fp_b"}
     )
-
-    res = client.get("/admin/history/export?hours=24&format=srt")
-    assert res.status_code == 200
-    assert res.headers["Content-Type"].startswith("application/x-subrip")
-    assert "danmu-timeline-24h.srt" in res.headers.get("Content-Disposition", "")
-
-    body = res.data.decode("utf-8")
-    assert "1\n" in body
-    assert "-->" in body
-    assert "hello srt" in body
-
-
-def test_export_history_requires_auth(client):
-    res = client.get("/admin/history/export")
-    assert res.status_code == 401
-
-
-def test_export_history_clamps_hours(client):
-    login(client)
-    # hours > 168 should be clamped
-    res = client.get("/admin/history/export?hours=9999")
-    assert res.status_code == 200
-    # Should not error out even with extreme hours value
-    data = json.loads(res.data)
-    assert data["version"] == 1
+    body = client.get("/admin/search?q=beta&format=csv").data.decode("utf-8-sig")
+    assert "beta" in body and "10.0.0.7" not in body and "fp_b" not in body
+    assert client.get("/admin/search?q=beta&format=xlsx").status_code == 400
 
 
 # ---------------------------------------------------------------------------
@@ -963,7 +934,8 @@ def test_filtered_history_downloads(client, monkeypatch):
         "last": "2026-01-01T00:02:00+00:00",
     }
     rows = get().get_json()
-    assert [r["text"] for r in rows] == ["B", "first"]
+    # Oldest first, like every record export.
+    assert [r["text"] for r in rows] == ["first", "B"]
     assert all("fingerprint" not in r and "clientIp" not in r for r in rows)
     assert "reviewed" in get(masked="1").get_data(as_text=True)
     csv = get(format="csv", polls="0").get_data(as_text=True)
