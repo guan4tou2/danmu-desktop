@@ -631,7 +631,7 @@
 
   function pillHtml(row) {
     const enabled = rowEnabled(row);
-    const label = escapeHtml(t(row.labelKey) + " · " + t("displayColAudience"));
+    const label = escapeHtml(window.AdminUtils.joinList([t(row.labelKey), t("displayColAudience")]));
     const text = escapeHtml(enabled ? t("displayCustomizable") : t("displayLocked"));
     // 後端沒有對應旗標的列：開關照現況顯示，但按不動（不偷偷改觀眾端行為）。
     const attrs = row.fixed
@@ -775,7 +775,7 @@
           <div class="admin-color-palette-stage">
             <div class="admin-color-palette-stage-head"><span>${escapeHtml(t("viewerPalettePreview"))}</span><span class="admin-color-palette-stage-dot" aria-hidden="true"></span></div>
             <div class="admin-color-palette-stage-content"><span data-palette-preview-text>${escapeHtml(t("viewerPreviewSample"))}</span></div>
-            <div class="admin-color-palette-stage-foot"><span data-palette-preview-code>${selected}</span><span aria-hidden="true">→</span></div>
+            <div class="admin-color-palette-stage-foot"><span data-palette-preview-code>${selected}</span></div>
           </div>
           <p class="admin-color-palette-note admin-color-palette-preview-hint">${escapeHtml(t("viewerPalettePreviewHint"))}</p>
           <label class="admin-color-palette-policy">
@@ -857,7 +857,7 @@
 
     stage.dataset.layout = layout;
 
-    if (footL) footL.textContent = `${layoutLabel(layout)} · ${fontSize}px · ${(+speed).toFixed(1)}×`;
+    if (footL) footL.textContent = window.AdminUtils.joinList([layoutLabel(layout), fontSize + "px", (+speed).toFixed(1) + "×"]);
     if (footR) footR.textContent = t("displayOpacitySuffix", { n: Math.round(opacity) });
   }
 

@@ -135,7 +135,7 @@
           </div>
           <div class="hud-stat-tile">
             <span class="hud-stat-tile-value is-crimson" data-rl-sum-locked>—</span>
-            <span class="hud-stat-tile-label">${t("ratelimitLoginLabel")} · ${t("ratelimitLockedHint")}</span>
+            <span class="hud-stat-tile-label">${t("ratelimitLoginLabel")}${ServerI18n.t("uiListSep")}${t("ratelimitLockedHint")}</span>
           </div>
           <div class="hud-stat-tile">
             <span class="hud-stat-tile-value is-cyan" data-rl-sum-black>—</span>

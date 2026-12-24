@@ -210,7 +210,7 @@
             <span class="idx">${i + 1}</span>
             <div class="info">
               <div class="text">${escapeHtml(q.text || ServerI18n.t("pollBuilderEmptyQuestionPlaceholder"))}</div>
-              <div class="meta">${ServerI18n.t("pollBuilderOptionsCount", { n: q.options.length })} · ${q.timer === 0 ? ServerI18n.t("pollBuilderNoTimeLimit") : q.timer + "s"} · ${hasImg ? ServerI18n.t("pollBuilderHasImage") : ServerI18n.t("pollBuilderPlainText")}</div>
+              <div class="meta">${ServerI18n.t("pollBuilderOptionsCount", { n: q.options.length })}${ServerI18n.t("uiListSep")}${q.timer === 0 ? ServerI18n.t("pollBuilderNoTimeLimit") : q.timer + "s"}${ServerI18n.t("uiListSep")}${hasImg ? ServerI18n.t("pollBuilderHasImage") : ServerI18n.t("pollBuilderPlainText")}</div>
             </div>
             ${sessionRunning ? '<span class="editing-chip" style="background:rgba(134,239,172,0.12);color: var(--color-ink-success)">● ' + ServerI18n.t("uiLive") + '</span>' : (q.id === activeId ? `<span class="editing-chip">${ServerI18n.t("pollBuilderEditingChip")}</span>` : "")}
           `;
@@ -373,7 +373,7 @@
             <div class="admin-polls-live-card">
               <div class="admin-polls-live-strip">
                 <span class="admin-polls-live-chip">
-                  <span class="dot"></span>${ServerI18n.t("uiLive")} · #${escapeHtml((pollState.poll_id || "").slice(-6))}
+                  <span class="dot"></span>${ServerI18n.t("uiLive")} #${escapeHtml((pollState.poll_id || "").slice(-6))}
                 </span>
                 <span class="admin-polls-live-progress">
                   ${ServerI18n.t("pollBuilderLiveQuestionProgress", { idx: `<strong>${idx + 1}</strong>`, total: total })}
@@ -535,7 +535,7 @@
               <div class="admin-polls-results-head">
                 <div class="meta">
                   <span class="admin-ui-chip admin-poll-result-state">${ServerI18n.t("pollStateEnded")}</span>
-                  <span>Q${safeIdx + 1}/${total} · ${ServerI18n.t("pollBuilderResultsMetaLine", { dur: fmtMmSs(durSec), n: totalVotes })}</span>
+                  <span>Q${safeIdx + 1}/${total}${ServerI18n.t("uiListSep")}${ServerI18n.t("pollBuilderResultsMetaLine", { dur: fmtMmSs(durSec), n: totalVotes })}</span>
                 </div>
                 <div class="text">${escapeHtml(q.text || "")}</div>
               </div>
@@ -544,19 +544,19 @@
                 ${leaders.length === 1 ? `<div class="badge">${escapeHtml(winner.key)}</div>
                 <div class="info">
                   <div class="lbl">${escapeHtml(winner.text || "—")}</div>
-                  <div class="sub">${ServerI18n.t("pollBuilderVoteCount", { n: winner.count })} · ${winnerPct.toFixed(1)}% ${runnerUp ? ServerI18n.t("pollBuilderLeadOverRunnerUp", { lead: lead }) : ''}</div>
+                  <div class="sub">${escapeHtml(window.AdminUtils.joinList([ServerI18n.t("pollBuilderVoteCount", { n: winner.count }), winnerPct.toFixed(1) + "%", runnerUp ? ServerI18n.t("pollBuilderLeadOverRunnerUp", { lead: lead }) : ""]))}</div>
                 </div>
                 <div class="pct">${winnerPct.toFixed(0)}<span>%</span></div>` : `
                 <div class="info">
                   <div class="lbl">${ServerI18n.t(leaders.length ? "pollResultsTie" : "pollResultsEmpty")}</div>
-                  ${leaders.length ? `<div class="sub">${leaders.map(o => escapeHtml(o.key)).join(" · ")}</div>` : ""}
+                  ${leaders.length ? `<div class="sub">${escapeHtml(window.AdminUtils.joinList(leaders.map(o => o.key)))}</div>` : ""}
                 </div>`}
               </div>
 
               <div class="admin-polls-results-list">
                 <div class="admin-poll-card-head">
                   <span class="title">${ServerI18n.t("pollBuilderFullResultsTitle")}</span>
-                  <span class="poll-caption">${ServerI18n.t("uiResults")} · ${ServerI18n.t("pollBuilderVoteCount", { n: totalVotes })}</span>
+                  <span class="poll-caption">${ServerI18n.t("uiResults")}${ServerI18n.t("uiListSep")}${ServerI18n.t("pollBuilderVoteCount", { n: totalVotes })}</span>
                 </div>
                 ${ranked.map(o => {
                   const pct = totalVotes > 0 ? (o.count / totalVotes) * 100 : 0;

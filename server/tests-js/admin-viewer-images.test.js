@@ -36,6 +36,7 @@ function bootPage() {
     patches.push({ body: JSON.parse(init.body), resolve: d.resolve });
     return d.promise;
   });
+  loadScript("admin-utils.js");
   loadScript("admin-display.js");
 }
 

@@ -140,7 +140,7 @@
         p.count > (p.expiring || 0) ? t("stageEstimate")+" "+p.seconds+" s" : "",
         p.expiring ? t("stageExpiring")+" "+p.expiring : "",
         t("stageActive")+" "+p.active+" / "+(p.cap||"∞")
-      ].filter(Boolean).join(" · ");
+      ].filter(Boolean).join(ServerI18n.t("uiListSep"));
       // 畫面太滿而沒上螢幕的則數（最近一分鐘）。主持人看得到才會去調上限。
       const lost = pressure.closest(".admin-broadcast-page")?.querySelector("[data-bc-lost]");
       if (lost) {
@@ -162,7 +162,7 @@
       el("[data-notice-note]").hidden = !note;
       el("[data-notice-note]").textContent = note;
       el('[data-summary="Board"]').textContent = s.questions_enabled ?
-        (s.spotlight ? t("stageOnAir") + " · " : "") + s.questions.length : ServerI18n.t("notifStateDisabled");
+        (s.spotlight ? t("stageOnAir") + ServerI18n.t("uiListSep") : "") + s.questions.length : ServerI18n.t("notifStateDisabled");
       el('[data-summary="Density"]').textContent = s.adaptive ? s.max_age + " s" : ServerI18n.t("notifStateDisabled");
       el('[data-stage="questions"]').checked = s.questions_enabled;
       el("[data-questions]").hidden = !s.questions_enabled;

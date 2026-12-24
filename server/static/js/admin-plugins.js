@@ -27,7 +27,7 @@
           </div>
 
           <div class="admin-ui-toolbar admin-plugins-toolbar">
-            <span class="admin-ui-monolabel">${ServerI18n.t("pluginsSectionLabel")} · <span data-plugins-count>0</span> ${ServerI18n.t("pluginsCountUnit")}</span>
+            <span class="admin-ui-monolabel">${ServerI18n.t("pluginsSectionLabel")} <span data-plugins-count>0</span> ${ServerI18n.t("pluginsCountUnit")}</span>
             <span class="admin-ui-spacer"></span>
             <button id="pluginsUploadBtn" class="admin-ui-action is-primary admin-plugins-toolbar-btn" type="button">${ServerI18n.t("pluginsUploadBtnLabel")}</button>
             <button id="pluginsReloadBtn" class="admin-ui-action admin-plugins-toolbar-btn" type="button">${ServerI18n.t("reloadBtn")}</button>
@@ -166,8 +166,8 @@
         : _consoleLines.filter((e) => (e.level || "INFO").toUpperCase() === _consoleFilter);
       if (filtered.length === 0) {
         const hint = _consoleFilter === "all"
-          ? "Console stream becomes live when plugins emit stdout/stderr."
-          : `No ${_consoleFilter} lines yet · waiting…`;
+          ? ServerI18n.t("pluginsConsoleEmptyAll")
+          : ServerI18n.t("pluginsConsoleEmptyLevel", { level: _consoleFilter });
         body.innerHTML = `
           <div class="admin-plugins-console-line">
             <span class="ts">—</span>
@@ -333,7 +333,7 @@
             ${settingsBtn}
           </div>
           <span class="admin-plugins-ver">${version ? "v" + escapeHtml(version) : "—"}</span>
-          <span class="admin-ui-pill admin-plugins-pill ${priorityCls}">${priority != null ? priority : "—"}${priorityLabel ? " · " + priorityLabel : ""}</span>
+          <span class="admin-ui-pill admin-plugins-pill ${priorityCls}">${window.AdminUtils.joinList([priority != null ? String(priority) : "—", priorityLabel])}</span>
           <span class="admin-ui-pill admin-plugins-pill is-lang ${langPillClass(lang)}">${lang}</span>
           <div class="admin-plugins-toggle-cell">
             ${uninstallBtn}

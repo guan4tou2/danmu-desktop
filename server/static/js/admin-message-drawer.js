@@ -252,8 +252,8 @@
           <div><div class="k">${ServerI18n.t("msgDrawerStatSensitiveHits")}</div><div class="v ${violations > 0 ? "warn" : "good"}">${violations}</div></div>
         </div>
         <div class="admin-msgd-v4__sender-meta">
-          IP · ${escapeHtml(d.ip || "—")}<br/>
-          UA · ${escapeHtml(d.user_agent || d.ua || "—")}
+          IP ${escapeHtml(d.ip || "—")}<br/>
+          UA ${escapeHtml(d.user_agent || d.ua || "—")}
         </div>
       </section>
 
@@ -338,7 +338,7 @@
     const choice = await window.AdminModeration.chooseFingerprintBan({
       fp,
       nick: d.nickname || ServerI18n.t("msgDrawerAnonymous"),
-      meta: "IP · " + (d.ip || "—") + " · " + (d.user_agent || d.ua || "—"),
+      meta: window.AdminUtils.joinList(["IP " + (d.ip || "—"), d.user_agent || d.ua || "—"]),
     });
     if (!choice) return;
     return _banFingerprint(choice.reason, choice.seconds, choice.label);

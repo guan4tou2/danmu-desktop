@@ -288,7 +288,7 @@
       if (w.type === "scoreboard") {
         head = (cfg.teams || [])
           .map((t) => `${t.name} ${t.score}`)
-          .join(" · ");
+          .join(ServerI18n.t("uiListSep"));
       } else if (w.type === "ticker") {
         head = (cfg.messages || [])[0] || "";
         if (head) head = `「${head}」`;
@@ -296,7 +296,7 @@
         head = cfg.text ? `「${cfg.text}」` : "";
       }
       const pos = _posLabel(w.position);
-      return head ? `${head} · ${pos}` : pos;
+      return window.AdminUtils.joinList([head, pos]);
     }
 
     function _kindLabel(type) {

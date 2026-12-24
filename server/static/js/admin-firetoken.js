@@ -44,7 +44,7 @@
               <div class="admin-ft-token-head">
                 <span class="admin-ft-token-icon">⚿</span>
                 <div class="admin-ft-token-title">
-                  <div class="name">Fire Token · ${ServerI18n.t("firetokenSharedSecretLabel")}</div>
+                  <div class="name">Fire Token${ServerI18n.t("uiListSep")}${ServerI18n.t("firetokenSharedSecretLabel")}</div>
                   <div class="meta">${ServerI18n.t("firetokenCardMeta")}<span data-ft-ceiling></span></div>
                 </div>
                 <span class="admin-ft-status" data-ft-status>${ServerI18n.t("firetokenStatusLoading")}</span>
@@ -78,7 +78,7 @@
             <!-- Audit log -->
             <section class="admin-ft-card">
               <div class="admin-ft-card-head">
-                <span class="admin-ft-meta">in-memory · ${ServerI18n.t("firetokenAuditMeta")}</span>
+                <span class="admin-ft-meta">${ServerI18n.t("firetokenAuditMeta")}</span>
               </div>
               <div class="admin-ft-audit" id="adminFtAudit">
                 <div class="admin-ft-audit-empty">${ServerI18n.t("firetokenNoEvents")}</div>
@@ -148,7 +148,7 @@
       const ceilingEl = document.querySelector("[data-ft-ceiling]");
       if (ceilingEl) {
         ceilingEl.textContent = _state.ceilingPerMin > 0
-          ? " · " + ServerI18n.t("firetokenCeilingPerMin", { n: _state.ceilingPerMin })
+          ? ServerI18n.t("uiListSep") + ServerI18n.t("firetokenCeilingPerMin", { n: _state.ceilingPerMin })
           : "";
       }
       _state.ips = Array.isArray(data.ips) ? data.ips : [];
@@ -383,8 +383,8 @@
       const label = KIND_LABEL[e.kind] || e.kind;
       const meta = e.meta || {};
       const detail = meta.prefix
-        ? ` · prefix=${escapeHtml(meta.prefix)}`
-        : (meta.enabled != null ? ` · enabled=${meta.enabled}` : "");
+        ? ServerI18n.t("uiListSep") + escapeHtml(meta.prefix)
+        : (meta.enabled != null ? ServerI18n.t("uiListSep") + ServerI18n.t(meta.enabled ? "uiOn" : "uiOff") : "");
       return `
         <div class="admin-ft-audit-row ${klass}">
           <span class="ts">${_fmtTime(e.ts)}</span>

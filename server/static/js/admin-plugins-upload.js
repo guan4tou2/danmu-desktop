@@ -223,7 +223,7 @@
       <div class="admin-pu-syntax-card">
         <div class="admin-pu-syntax-head">
           <span class="dot"></span>
-          <span>SyntaxError · Line ${line}</span>
+          <span>${ServerI18n.t("pluginsUploadSyntaxLine", { n: line })}</span>
         </div>
         <pre class="admin-pu-syntax-body">${escapeHtml(`>>> ${state.filename}\n${msg}`)}</pre>
       </div>
@@ -265,7 +265,7 @@
     if (priority == null) return `<span class="admin-ui-pill admin-pu-pill is-muted">—</span>`;
     const cls = _priorityPillClass(priority);
     const lbl = priority <= 10 ? "CRITICAL" : priority <= 50 ? "HIGH" : "NORMAL";
-    return `<span class="admin-ui-pill admin-pu-pill ${cls}">${priority} · ${lbl}</span>`;
+    return `<span class="admin-ui-pill admin-pu-pill ${cls}">${window.AdminUtils.joinList([priority, lbl])}</span>`;
   }
 
   function _renderManifestCard(m, v, state, depsBad) {

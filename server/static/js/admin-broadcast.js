@@ -117,7 +117,7 @@
     const devices = count == null ? ServerI18n.t("uiDisplayCountUnknown")
       : count === 0 ? ServerI18n.t("uiDisplayNoClients")
       : ServerI18n.t("setupWizardReadyDisplayOk", { n: count });
-    return ServerI18n.t(mode) + " · " + devices;
+    return window.AdminUtils.joinList([ServerI18n.t(mode), devices]);
   }
 
   // 主動作的字樣只有這一處決定。
@@ -139,7 +139,7 @@
       const choice = document.createElement("select");
       choice.className = "admin-ui-select";
       choice.setAttribute("aria-label",ServerI18n.t("stageWaiting"));
-      choice.add(new Option(ServerI18n.t("stageKeep")+" · "+waiting,"play"));
+      choice.add(new Option(window.AdminUtils.joinList([ServerI18n.t("stageKeep"), waiting]),"play"));
       choice.add(new Option(ServerI18n.t("stageDiscard"),"discard"));
       if (!await window.HudConfirm?.open({
         titleText:ServerI18n.t("stageResume"), body:waiting ? choice : ServerI18n.t("stageStopped"),

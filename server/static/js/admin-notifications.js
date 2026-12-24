@@ -96,7 +96,7 @@
         src: "Fire Token",
         ts: ts,
         title: title,
-        desc: ServerI18n.t("notifDescEventType", { kind: kind }) + (e.meta ? " · " + JSON.stringify(e.meta) : ""),
+        desc: ServerI18n.t("notifDescEventType", { kind: window.AdminUtils.auditEventLabel({ source: "fire_token", kind: kind }) }),
         raw: e,
       };
     });
@@ -161,11 +161,19 @@
         sev: sev,
         src: "Webhooks",
         ts: ts,
-        title: ServerI18n.t("notifTitleWebhookEvent", { kind: kind }),
-        desc: ServerI18n.t("notifDescWebhookEvent", { actor: e.actor || "system" }) + (e.meta ? " · " + JSON.stringify(e.meta) : ""),
+        title: window.AdminUtils.auditEventLabel(e),
+        desc: ServerI18n.t("notifDescWebhookEvent", { actor: _actor(e.actor) }),
         raw: e,
       };
     });
+  }
+
+  // 執行者照介面語言（auditActor_admin／system），外掛自訂的照原樣。
+  function _actor(actor) {
+    const a = String(actor || "system");
+    const key = "auditActor_" + a;
+    const text = ServerI18n.t(key);
+    return text !== key ? text : a;
   }
 
   async function _fetchSystemAudit() {
@@ -193,8 +201,11 @@
         ts: ts,
         title: mode === "live" ? ServerI18n.t("uiDisplayEnabled")
           : mode === "standby" ? ServerI18n.t("uiDisplayOff")
-          : ServerI18n.t("notifTitleSystemEvent", { kind: kind }),
-        desc: ServerI18n.t("notifDescSystemEvent", { source: e.source || "?", actor: e.actor || "system" }),
+          : window.AdminUtils.auditEventLabel(e),
+        desc: ServerI18n.t("notifDescSystemEvent", {
+          source: window.AdminUtils.auditSourceLabel(e.source),
+          actor: _actor(e.actor),
+        }),
         raw: e,
       };
     });
@@ -250,7 +261,7 @@
             '<li class="admin-notif__item" data-sev="' + escapeHtml(it.sev) + '">' +
             '<div class="admin-notif__text">' + escapeHtml(it.title) + "</div>" +
             '<div class="admin-notif__meta">' +
-              escapeHtml(_srcLabel(it.src)) + " · " + escapeHtml(_humanDelta(it.ts)) +
+              escapeHtml(window.AdminUtils.joinList([_srcLabel(it.src), _humanDelta(it.ts)])) +
             "</div>" +
             (m
               ? '<button type="button" class="admin-notif__action" data-notif-go="' +

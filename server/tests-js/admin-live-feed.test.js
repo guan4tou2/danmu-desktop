@@ -20,6 +20,7 @@ describe("live feed incremental rendering", () => {
     window.DANMU_CONFIG = { session: { logged_in: true } };
     window.ServerI18n = { t: key => key };
     window.AdminUtils = {
+      joinList: (parts) => parts.filter(Boolean).join(", "),
       escapeHtml: s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       })[c])

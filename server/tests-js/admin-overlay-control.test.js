@@ -24,6 +24,7 @@ describe("cockpit display card follows the shared display state", () => {
       return { ok: true, json: async () => ({ mode: serverMode }) };
     });
     // 沒有登入 → 兩支模組都不 boot，只留下共用 API 與事件監聽。
+    loadScript("admin-utils.js");
     loadScript("admin-broadcast.js");
     loadScript("admin-dashboard.js");
   });
@@ -45,12 +46,12 @@ describe("cockpit display card follows the shared display state", () => {
 
   test("pausing elsewhere updates the hidden card, which shows the new state when it becomes visible", async () => {
     document.dispatchEvent(new CustomEvent("admin-overlay-state", { detail: { live: true, count: 2 } }));
-    expect(status()).toBe('uiDisplayOn · setupWizardReadyDisplayOk:{"n":2}');
+    expect(status()).toBe('uiDisplayOnuiListSepsetupWizardReadyDisplayOk:{"n":2}');
 
     // jsdom has no layout: the card is "not visible" (offsetParent === null),
     // exactly like #/live while the host is on #/overlay.
     await window.AdminOverlayControl.setDisplay(false);
-    expect(status()).toBe('uiDisplayOff · setupWizardReadyDisplayOk:{"n":2}');
+    expect(status()).toBe('uiDisplayOffuiListSepsetupWizardReadyDisplayOk:{"n":2}');
     expect(toggle().dataset.i18n).toBe("broadcastBigResume");
     expect(toggle().dataset.next).toBe("live");
 
@@ -60,15 +61,15 @@ describe("cockpit display card follows the shared display state", () => {
       return this.parentElement;
     });
     document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route: "live" } }));
-    expect(status()).toBe('uiDisplayOff · setupWizardReadyDisplayOk:{"n":2}');
+    expect(status()).toBe('uiDisplayOffuiListSepsetupWizardReadyDisplayOk:{"n":2}');
     await flush();
-    expect(status()).toBe('uiDisplayOff · setupWizardReadyDisplayOk:{"n":1}');
+    expect(status()).toBe('uiDisplayOffuiListSepsetupWizardReadyDisplayOk:{"n":1}');
   });
 
   test("the top-bar pill follows the display state, on every page", async () => {
     // 膠囊每一頁都在；原本它讀的是排版設定，永遠顯示「開」。
     document.body.insertAdjacentHTML("beforeend",
-      '<button class="admin-dash-broadcast is-on" data-overlay-pill>顯示層 · <span data-overlay-pill-state>statusOn</span></button>');
+      '<button class="admin-dash-broadcast is-on" data-overlay-pill>顯示層 <span data-overlay-pill-state>statusOn</span></button>');
     const pill = document.querySelector("[data-overlay-pill]");
     const label = () => pill.querySelector("[data-overlay-pill-state]").textContent;
 
@@ -94,13 +95,13 @@ describe("cockpit display card follows the shared display state", () => {
     document.body.insertAdjacentHTML("beforeend", '<button data-overlay-pill><span data-overlay-pill-state></span></button>');
     overlayCount = 0;
     await window.AdminDashboard.refreshCockpitOverlay();
-    expect(status()).toBe("uiDisplayEnabled · uiDisplayNoClients");
+    expect(status()).toBe("uiDisplayEnableduiListSepuiDisplayNoClients");
     expect(document.querySelector("[data-overlay-pill-state]").textContent).toBe("uiDisplayDisconnected");
     expect(document.querySelector(".is-on")).toBeNull();
     expect(toggle().dataset.next).toBe("standby");
     overlayCount = undefined;
     await window.AdminDashboard.refreshCockpitOverlay();
-    expect(status()).toBe("uiDisplayEnabled · uiDisplayCountUnknown");
+    expect(status()).toBe("uiDisplayEnableduiListSepuiDisplayCountUnknown");
     overlayCount = 1;
     await window.AdminDashboard.refreshCockpitOverlay();
     expect(document.querySelector("[data-cockpit-overlay]").classList.contains("is-on")).toBe(true);
@@ -132,7 +133,7 @@ describe("cockpit display card follows the shared display state", () => {
     await flush();
     await flush();
 
-    expect(status()).toBe('uiDisplayOff · setupWizardReadyDisplayOk:{"n":2}');
+    expect(status()).toBe('uiDisplayOffuiListSepsetupWizardReadyDisplayOk:{"n":2}');
     expect(toggle().dataset.next).toBe("live");
   });
 
@@ -143,7 +144,7 @@ describe("cockpit display card follows the shared display state", () => {
     document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route: "live" } }));
     await flush();
     await flush();
-    expect(status()).toBe('uiDisplayOn · setupWizardReadyDisplayOk:{"n":2}');
+    expect(status()).toBe('uiDisplayOnuiListSepsetupWizardReadyDisplayOk:{"n":2}');
   });
 
   test("the shortcut pauses as soon as the mode is known, without waiting for the display count", async () => {
@@ -197,7 +198,7 @@ describe("cockpit display card follows the shared display state", () => {
   test("leaving for another route does not touch the card", () => {
     document.dispatchEvent(new CustomEvent("admin-overlay-state", { detail: { live: true, count: 3 } }));
     document.dispatchEvent(new CustomEvent("admin-route-applied", { detail: { route: "overlay" } }));
-    expect(status()).toBe('uiDisplayOn · setupWizardReadyDisplayOk:{"n":3}');
+    expect(status()).toBe('uiDisplayOnuiListSepsetupWizardReadyDisplayOk:{"n":3}');
     expect(window.fetch).not.toHaveBeenCalled();
   });
 });

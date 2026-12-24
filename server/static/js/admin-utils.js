@@ -231,8 +231,35 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
+  // 操作紀錄的事件代碼（source + kind，例如 auth / login_failed）照介面語言
+  // 顯示。沒有對照的代碼（外掛自訂的）照原樣，不吞掉。
+  function _tOr(key, fallback) {
+    const text = window.ServerI18n ? window.ServerI18n.t(key) : key;
+    return text && text !== key ? text : fallback;
+  }
+  function auditEventLabel(ev) {
+    const source = String((ev && ev.source) || "system");
+    const kind = String((ev && (ev.action || ev.kind)) || "");
+    if (!kind) return auditSourceLabel(source);
+    return _tOr("auditEvent_" + source + "_" + kind, source + "." + kind);
+  }
+  function auditSourceLabel(source) {
+    const s = String(source || "system");
+    return _tOr("auditSrc_" + s, s);
+  }
+
+  // 同一行並列幾項資訊時的分隔：照介面語言（zh「，」、ja「、」、en/ko「, 」），
+  // 不用中間點。
+  function joinList(parts) {
+    const sep = window.ServerI18n ? window.ServerI18n.t("uiListSep") : ", ";
+    return parts.filter(function (p) { return p !== null && p !== undefined && p !== ""; }).join(sep);
+  }
+
   window.AdminUtils = {
     downloadAuditJson: downloadAuditJson,
+    joinList: joinList,
+    auditEventLabel: auditEventLabel,
+    auditSourceLabel: auditSourceLabel,
     csvCell: csvCell,
     csvSafeText: csvSafeText,
     copyText: copyText,

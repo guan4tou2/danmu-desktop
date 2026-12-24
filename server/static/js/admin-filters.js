@@ -243,7 +243,7 @@
           <summary>${escapeHtml(t("blkMoreTitle"))}</summary>
           <div class="admin-block-more">
             <label class="admin-block-num">
-              <span>${escapeHtml(t("uiColPriority"))} · ${escapeHtml(t("fltPriorityTail"))}</span>
+              <span>${escapeHtml(window.AdminUtils.joinList([t("uiColPriority"), t("fltPriorityTail")]))}</span>
               <input type="number" id="blockRulePriority" class="admin-ui-input" value="0" min="0" max="9999" />
             </label>
             <div class="admin-mod-addrow">
@@ -869,7 +869,7 @@
       return `<div class="admin-filter-log-row" data-action="${escapeHtml(action)}">
         <span class="admin-filter-log-row__time">${escapeHtml(fmtLogTime(e.ts))}</span>
         <span class="admin-filter-log-row__action">${escapeHtml(actionLabel)}</span>
-        <span class="admin-filter-log-row__text">「${escapeHtml(e.text_excerpt || "")}」<span class="admin-filter-log-row__rule"> — ${escapeHtml(t("blkLogRule", { pattern: e.pattern || "" }))}${source ? " · " + escapeHtml(source) : ""}</span></span>
+        <span class="admin-filter-log-row__text">「${escapeHtml(e.text_excerpt || "")}」<span class="admin-filter-log-row__rule"> — ${escapeHtml(t("blkLogRule", { pattern: e.pattern || "" }))}${source ? escapeHtml(ServerI18n.t("uiListSep") + source) : ""}</span></span>
       </div>`;
     }).join("");
   }

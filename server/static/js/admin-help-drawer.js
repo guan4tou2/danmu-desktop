@@ -306,7 +306,7 @@
 
       </div>
       <footer class="admin-help__foot">
-        Danmu Fire ${version ? "v" + _esc(version) : ""} · ${ServerI18n.t("helpDrawerFooterHint")}
+        Danmu Fire ${version ? "v" + _esc(version) : ""}${ServerI18n.t("uiListSep")}${ServerI18n.t("helpDrawerFooterHint")}
       </footer>`;
   }
 

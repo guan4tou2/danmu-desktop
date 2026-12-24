@@ -117,7 +117,7 @@ beforeAll(() => {
     settingDefaults: settings(),
   };
   window.ServerI18n = { currentLang: "zh", t: (k) => k };
-  window.AdminUtils = { escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) };
+  window.AdminUtils = { joinList: (parts) => parts.filter(Boolean).join(", "), escapeHtml: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) };
   window.HudConfirm = { open: async () => true };
   jest.spyOn(console, "warn").mockImplementation(() => {});
 });

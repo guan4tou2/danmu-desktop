@@ -61,10 +61,9 @@
     return "info";
   }
 
+  // 事件類型照介面語言顯示（原本是 AUTH_LOGIN 這種大寫代碼）。
   function _typeName(ev) {
-    const src = ev.source || "system";
-    const action = ev.action || ev.kind || "";
-    return action ? `${src.toUpperCase()}_${action.toUpperCase()}` : src.toUpperCase();
+    return window.AdminUtils.auditEventLabel(ev);
   }
 
   function _formatTime(ts) {
@@ -84,7 +83,7 @@
       const keys = Object.keys(meta).slice(0, 3);
       for (const k of keys) parts.push(`${k}=${JSON.stringify(meta[k]).slice(0, 30)}`);
     }
-    return parts.length ? parts.join(" · ") : `${ev.source || "system"}.${ev.action || ev.kind || "?"}`;
+    return parts.length ? parts.join("，") : window.AdminUtils.auditSourceLabel(ev.source);
   }
 
   // ── HTML / render ───────────────────────────────────────────────────

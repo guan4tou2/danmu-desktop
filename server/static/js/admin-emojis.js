@@ -127,7 +127,7 @@
       `<span class="admin-em-v4__preview-pair"><code>:${escapeHtml(e.name)}:</code> → ` +
       `<img src="${escapeAttr(e.url)}" alt=":${escapeAttr(e.name)}:" /></span>`
     );
-    body.innerHTML = ServerI18n.t("emojisPreviewTyping", { pairs: parts.join(" · ") });
+    body.innerHTML = ServerI18n.t("emojisPreviewTyping", { pairs: window.AdminUtils.joinList(parts) });
   }
 
   function escapeAttr(s) {
