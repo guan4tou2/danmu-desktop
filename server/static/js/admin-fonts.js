@@ -149,8 +149,12 @@
   function fontRow(font, loggedIn) {
     const weight = font.weight || "—";
     const size = font.sizeLabel || "—";
-    const foundry = font.foundry || (font.type === "system" ? "System" : font.type === "default" ? "Google / Noto" : "Uploaded");
-    const fmt = font.format || "—";
+    // 伺服器給系統字型的來源是 "System"：跟格式欄一樣照介面語言寫。
+    const foundry = font.foundry === "System" || (!font.foundry && font.type === "system")
+      ? ServerI18n.t("fontsFoundrySystem")
+      : font.foundry || (font.type === "default" ? "Google / Noto" : ServerI18n.t("fontsFoundryUploaded"));
+    // 系統字型沒有檔案格式，伺服器回 "SYS"（services/fonts.py）：照介面語言寫「系統」。
+    const fmt = String(font.format || "").toUpperCase() === "SYS" ? ServerI18n.t("fontsFoundrySystem") : (font.format || "—");
     const status = font.status || font.type;
 
     const sampleStyle = `font-family: "${escapeHtml(font.name)}", sans-serif;`;
