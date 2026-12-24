@@ -1717,7 +1717,7 @@
   "aboutBtnWizard": "Reopen setup wizard",
   "aboutBtnOnboarding": "Replay onboarding tips",
   "aboutNeverChecked": "Never checked",
-  "aboutFullChangelog": "Full changelog →",
+  "aboutFullChangelog": "View on GitHub",
   "aboutCurrentVersion": "● Current version",
   "aboutIsLatestYes": "Yes",
   "aboutHasNewVersion": "▲ New version {v}",
@@ -2752,9 +2752,9 @@
   "uiLastCheck": "Last check",
   "uiServerUptime": "Uptime",
   "uiEnvironment": "Environment",
-  "uiWsPath": "WS path",
+  "uiWsPath": "WebSocket path",
   "uiAdminUrl": "Admin URL",
-  "uiSectionChangelog": "Recent releases",
+  "uiSectionChangelog": "Release notes",
   "uiSectionLicense": "License · open source",
   "uiLabel": "Label",
   "uiLevelInfo": "Info",
@@ -3115,5 +3115,6 @@
   "helpDrawerGlossaryFingerprintTerm": "Fingerprint",
   "helpDrawerResIssues": "Issues",
   "helpDrawerResChangelog": "Changelog",
-  "helpDrawerResPluginSdk": "Plugin examples"
+  "helpDrawerResPluginSdk": "Plugin examples",
+  "aboutChangelogNote": "What changed in each version is listed in the release notes on GitHub."
 }

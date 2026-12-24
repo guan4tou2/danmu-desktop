@@ -1717,7 +1717,7 @@
   "aboutBtnWizard": "セットアップウィザードを再表示",
   "aboutBtnOnboarding": "ヒントを再表示",
   "aboutNeverChecked": "未確認",
-  "aboutFullChangelog": "完全な履歴 →",
+  "aboutFullChangelog": "GitHub で見る",
   "aboutCurrentVersion": "● 現行バージョン",
   "aboutIsLatestYes": "はい",
   "aboutHasNewVersion": "▲ 新バージョン {v}",
@@ -2752,9 +2752,9 @@
   "uiLastCheck": "最終確認",
   "uiServerUptime": "稼働時間",
   "uiEnvironment": "実行環境",
-  "uiWsPath": "WS パス",
+  "uiWsPath": "WebSocket パス",
   "uiAdminUrl": "管理画面 URL",
-  "uiSectionChangelog": "最近のリリース",
+  "uiSectionChangelog": "リリースノート",
   "uiSectionLicense": "ライセンス · オープンソース",
   "uiLabel": "名前",
   "uiLevelInfo": "情報",
@@ -3115,5 +3115,6 @@
   "helpDrawerGlossaryFingerprintTerm": "指紋",
   "helpDrawerResIssues": "問題の報告",
   "helpDrawerResChangelog": "変更履歴",
-  "helpDrawerResPluginSdk": "プラグインの例"
+  "helpDrawerResPluginSdk": "プラグインの例",
+  "aboutChangelogNote": "各バージョンの変更点は GitHub のリリースノートにあります。"
 }

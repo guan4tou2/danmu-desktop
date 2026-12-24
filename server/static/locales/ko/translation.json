@@ -1717,7 +1717,7 @@
   "aboutBtnWizard": "설정 마법사 다시 열기",
   "aboutBtnOnboarding": "안내 다시 보기",
   "aboutNeverChecked": "확인한 적 없음",
-  "aboutFullChangelog": "전체 기록 →",
+  "aboutFullChangelog": "GitHub에서 보기",
   "aboutCurrentVersion": "● 현재 버전",
   "aboutIsLatestYes": "예",
   "aboutHasNewVersion": "▲ 새 버전 {v}",
@@ -2752,9 +2752,9 @@
   "uiLastCheck": "마지막 확인",
   "uiServerUptime": "가동 시간",
   "uiEnvironment": "실행 환경",
-  "uiWsPath": "WS 경로",
+  "uiWsPath": "WebSocket 경로",
   "uiAdminUrl": "관리자 URL",
-  "uiSectionChangelog": "최근 릴리스",
+  "uiSectionChangelog": "릴리스 노트",
   "uiSectionLicense": "라이선스 · 오픈소스",
   "uiLabel": "이름",
   "uiLevelInfo": "정보",
@@ -3115,5 +3115,6 @@
   "helpDrawerGlossaryFingerprintTerm": "지문",
   "helpDrawerResIssues": "문제 보고",
   "helpDrawerResChangelog": "변경 기록",
-  "helpDrawerResPluginSdk": "플러그인 예제"
+  "helpDrawerResPluginSdk": "플러그인 예제",
+  "aboutChangelogNote": "버전별 변경 사항은 GitHub 릴리스 노트에 있습니다."
 }

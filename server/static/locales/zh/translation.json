@@ -1717,7 +1717,7 @@
   "aboutBtnWizard": "重新開啟設定精靈",
   "aboutBtnOnboarding": "重新顯示提示",
   "aboutNeverChecked": "從未檢查",
-  "aboutFullChangelog": "完整紀錄 →",
+  "aboutFullChangelog": "在 GitHub 查看",
   "aboutCurrentVersion": "● 目前版本",
   "aboutIsLatestYes": "是",
   "aboutHasNewVersion": "▲ 有新版 {v}",
@@ -2752,9 +2752,9 @@
   "uiLastCheck": "上次檢查",
   "uiServerUptime": "已運行",
   "uiEnvironment": "執行環境",
-  "uiWsPath": "WS 路徑",
+  "uiWsPath": "WebSocket 路徑",
   "uiAdminUrl": "控制台網址",
-  "uiSectionChangelog": "最近的版本",
+  "uiSectionChangelog": "版本紀錄",
   "uiSectionLicense": "授權 · 開放原始碼",
   "uiLabel": "名稱",
   "uiLevelInfo": "資訊",
@@ -3115,5 +3115,6 @@
   "helpDrawerGlossaryFingerprintTerm": "指紋",
   "helpDrawerResIssues": "問題回報",
   "helpDrawerResChangelog": "版本紀錄",
-  "helpDrawerResPluginSdk": "插件範例"
+  "helpDrawerResPluginSdk": "插件範例",
+  "aboutChangelogNote": "每個版本改了什麼，寫在 GitHub 的版本紀錄裡。"
 }
