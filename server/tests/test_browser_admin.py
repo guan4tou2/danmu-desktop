@@ -975,7 +975,7 @@ def test_revoke_fire_token_shows_hud_panel_and_cancel_sends_nothing(admin_page, 
     assert "撤銷 Fire Token" in panel.inner_text()
     # 2026-09-08 設計稿 14「不用全大寫」：確認框副標從全大寫英文改成中文，
     # 並走 i18n（cfmSub* 系列）。這幾行原本釘的是英文原文。
-    assert "所有 extension 都會失效" in panel.inner_text()
+    assert "所有擴充程式都會失效" in panel.inner_text()
 
     try:
         admin_page.locator(".admin-hud-modal__btn--cancel").click()
