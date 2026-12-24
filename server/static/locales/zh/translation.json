@@ -14,7 +14,6 @@
   "viewerRetrySeconds": "請在 {n} 秒後再試。",
   "viewerRetryLater": "請稍後再試。",
   "mainTitle": "Danmu Fire",
-  "mainSubtitle": "把想說的話送上大螢幕",
   "connecting": "伺服器 · 連線中…",
   "connected": "伺服器 · 已連線",
   "disconnected": "伺服器 · 已斷線",

@@ -66,9 +66,6 @@
                    alt="" aria-hidden="true" class="viewer-topbar-wordmark is-on-light" width="540" height="96">
               {% endif %}
             </h1>
-            <p class="viewer-topbar-subtitle" data-i18n="mainSubtitle">
-              把想說的話送上大螢幕
-            </p>
           </div>
 
           <!-- 首次繪製就照伺服器知道的大螢幕狀態畫（screen_off），JS 開機時讀
@@ -76,7 +73,7 @@
           <span id="overlayStatus" class="viewer-screen-chip" role="status" aria-live="polite"
                 data-connected="{{ 'false' if screen_off else 'true' }}">
             <span class="viewer-screen-chip-dot {{ 'connection-dot--disconnected' if screen_off else 'connection-dot--connected' }}"></span>
-            <span class="viewer-screen-chip-value" id="overlayLabel" data-i18n="overlayNone">大螢幕未開</span>
+            <span class="viewer-screen-chip-value" id="overlayLabel" data-i18n="{{ 'overlayNone' if screen_off else 'overlayConnected' }}">{{ '大螢幕未開' if screen_off else '大螢幕顯示中' }}</span>
           </span>
           <!-- main.js 仍會寫入這裡（updateConnectionUI／離線橫幅的觸發點），
                但依設計稿 05 不再佔頂欄版位。 -->
