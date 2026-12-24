@@ -47,6 +47,10 @@ _ARCHIVE_FILE = _RUNTIME / "sessions_archive.jsonl"
 
 _lock = threading.RLock()
 _state: Optional[Dict[str, Any]] = None
+# 狀態檔在但讀不懂（壞 JSON、不是物件）：照樣當作沒有場次，但記下來，讓封鎖規則分得出
+# 「確定沒有場次」和「不知道有沒有」——後者不能把本場次規則當成上一場的丟掉。
+# 下一次成功寫檔（開場、收場）後清掉。
+_state_unreadable = False
 _write_failure_logged: bool = False
 
 # Messages accepted in the running session. Kept beside ``_state`` rather than
@@ -91,6 +95,8 @@ def _log_write_failure_once(exc: Exception) -> None:
 
 def _load_state() -> Dict[str, Any]:
     """Read state file or return idle default. Caller must hold _lock."""
+    global _state_unreadable
+    _state_unreadable = False
     if _STATE_FILE.exists():
         try:
             with open(_STATE_FILE, encoding="utf-8") as f:
@@ -111,12 +117,17 @@ def _load_state() -> Dict[str, Any]:
                 }
         except Exception as exc:
             logger.warning("active_session.json malformed (%s); resetting.", exc)
+            _state_unreadable = True
+        else:
+            if not isinstance(data, dict):
+                logger.warning("active_session.json is not an object; resetting.")
+                _state_unreadable = True
     return dict(_DEFAULT_STATE)
 
 
 def _persist() -> None:
     """Write _state (and the message count) to disk. Caller must hold _lock."""
-    global _count_saved_at
+    global _count_saved_at, _state_unreadable
     if _state is None:
         return
     payload = dict(_state)
@@ -127,6 +138,8 @@ def _persist() -> None:
         _atomic_write_json(_STATE_FILE, payload)
     except OSError as exc:
         _log_write_failure_once(exc)
+    else:
+        _state_unreadable = False
 
 
 def _load_message_count() -> Optional[int]:
@@ -168,6 +181,13 @@ def get_state() -> Dict[str, Any]:
     with _lock:
         _ensure_loaded()
         return dict(_state)  # type: ignore[arg-type]
+
+
+def state_unreadable() -> bool:
+    """狀態檔存在但讀不懂，而且之後還沒成功寫過檔。"""
+    with _lock:
+        _ensure_loaded()
+        return _state_unreadable
 
 
 def is_live() -> bool:
@@ -496,9 +516,10 @@ def get_archive(limit: int = 100) -> List[Dict[str, Any]]:
 
 def reset_for_tests() -> None:
     """Drop in-memory cache. Tests should patch _STATE_FILE first."""
-    global _state, _write_failure_logged, _message_count, _count_saved_at
+    global _state, _write_failure_logged, _message_count, _count_saved_at, _state_unreadable
     with _lock:
         _state = None
+        _state_unreadable = False
         _write_failure_logged = False
         _message_count = None
         _count_saved_at = 0.0

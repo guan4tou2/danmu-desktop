@@ -12,6 +12,7 @@ from . import _json_response, admin_bp, require_csrf, require_login, sanitize_lo
 _ADD_MESSAGES = {
     "added": "Keyword added",
     "enabled": "Keyword was disabled and is blocked again",
+    "upgraded": "Keyword was blocked for a limited time and is now blocked permanently",
     "exists": "Keyword already exists",
 }
 

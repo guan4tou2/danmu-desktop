@@ -344,6 +344,10 @@
   }
 
   let _refreshSeq = 0; // 每次抓清單加一：只有最新那一次的回應能換掉畫面上的清單
+  // 剛存好的規則 → 要等到第幾次（含）以後送出的清單套上畫面，畫面上才是存好的值。
+  // 存好後那次整理的回應若被更新的一次蓋過而丟掉，_savingIds 已經清掉，這段空檔
+  // 打開編輯會載入舊值；靠這張表擋到新清單真的套上為止。
+  const _staleUntil = new Map();
 
   async function refresh() {
     // 回應不一定照送出的順序回來。較早那次若比較晚到，不能蓋掉較新的清單
@@ -355,6 +359,7 @@
       const data = await resp.json();
       if (seq !== _refreshSeq) return;
       _rules = Array.isArray(data.rules) ? data.rules : [];
+      _staleUntil.forEach((need, id) => { if (seq >= need) _staleUntil.delete(id); });
       _sessionLive = data.session_live !== false;
     } catch (err) {
       if (seq !== _refreshSeq) return;
@@ -580,6 +585,7 @@
         return;
       }
       if (sameForm()) resetForm();
+      if (editing) _staleUntil.set(editing.id, _refreshSeq + 1);
       await refresh();
       if (editing) {
         window.showToast(t("blkUpdated"), true);
@@ -871,6 +877,8 @@
       const r = await fetch(`/admin/filters/events?since=${_logSeq}`, { credentials: "same-origin" });
       if (!r.ok) return;
       const data = await r.json();
+      // 場次在別的分頁或裝置開始／結束：重抓清單，期限選單與本場次規則跟著更新。
+      if (typeof data.session_live === "boolean" && data.session_live !== _sessionLive) refresh();
       if (!Array.isArray(data.events) || data.events.length === 0) return;
       // Server returns newest-first; merge into front, cap at LIVE_LOG_MAX.
       _log.unshift(...data.events);
@@ -944,7 +952,7 @@
         const rule = _rules.find((r) => r.id === edit.dataset.ruleId);
         // 這一條的儲存還在送：現在打開會載入送出前的舊值，再存一次就把剛才的修改蓋回去。
         // 等它回來（清單會重新整理）再編輯。
-        if (rule && !_savingIds.has(rule.id)) startEdit(rule);
+        if (rule && !_savingIds.has(rule.id) && !_staleUntil.has(rule.id)) startEdit(rule);
       }
     });
 

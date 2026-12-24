@@ -526,4 +526,57 @@ describe("block rule list", () => {
     expect(row.querySelector(".filter-toggle-cb").checked).toBe(false);
     expect(row.querySelector(".admin-filter-toggle-dot").classList.contains("is-off")).toBe(true);
   });
+  test("after a save, the rule stays locked until a list sent after it is on screen", async () => {
+    // 存好之後那次整理的回應被更新的一次蓋過而丟掉：_savingIds 已清，但畫面上還是舊值。
+    const gates = [];
+    respond = (url, body) => {
+      if (url === "/admin/filters/update") {
+        rules = rules.map((r) => (r.id === body.rule_id ? { ...r, pattern: body.updates.pattern } : r));
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (url !== "/admin/filters/list") return undefined;
+      const snapshot = rules;
+      return new Promise((resolve) => {
+        gates.push(() => resolve({ ok: true, json: async () => ({ rules: snapshot }) }));
+      });
+    };
+    editBtn("kw1").click();
+    pressEnter("changed");
+    await flush();
+    expect(gates).toHaveLength(1); // 存好後的那次整理
+    const newer = window.AdminBlockRules.refresh();
+    gates[0](); // 被較新的那次蓋過，丟掉
+    await flush();
+    editBtn("kw1").click();
+    expect(document.getElementById("blockRuleInput").value).toBe("");
+    gates[1]();
+    await newer;
+    await flush();
+    respond = null;
+    editBtn("kw1").click();
+    expect(document.getElementById("blockRuleInput").value).toBe("changed");
+  });
+
+  test("a session starting in another tab refetches the list", async () => {
+    sessionLive = false;
+    await window.AdminBlockRules.refresh();
+    const before = calls.filter((c) => c.url === "/admin/filters/list").length;
+    const original = window.fetch.getMockImplementation();
+    window.fetch.mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ events: [], latest_seq: 0, session_live: true }),
+    }));
+    sessionLive = true;
+    try {
+      const fold = document.getElementById("blockRuleLog");
+      fold.open = true; // 打開命中紀錄就輪詢一次
+      fold.setAttribute("open", "");
+      await flush();
+    } finally {
+      window.fetch.mockImplementation(original);
+    }
+    expect(calls.filter((c) => c.url === "/admin/filters/list").length).toBeGreaterThan(before);
+    const opt = document.querySelector('#blockRuleLifetime option[value="session"]');
+    expect(opt.hidden).toBe(false);
+  });
 });

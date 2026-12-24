@@ -831,6 +831,7 @@
   "backupApplyPackConfirmLabel": "Apply Backup",
   "backupApplyFailedHeader": "Apply failed",
   "backupPackAppliedRestartHint": "Applied {n} files · restart the server for the restored settings to take effect",
+  "backupSessionRulesNote": "This backup has {n} block rules set to “Until this session ends”. They apply as soon as they are restored, but ending the current session clears them; to keep them, change them to permanent or timed after restoring.",
   "backupPackApplied": "Applied {n} files",
   "backupApplyErrorToast": "Apply error: {msg}",
   "backupSelectAssetTarGzFirst": "Please select an asset .tar.gz file first",

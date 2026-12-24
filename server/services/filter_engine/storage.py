@@ -150,6 +150,7 @@ class RuleStorageMixin:
         Only migrates when self._path is the default (not a custom test path), so
         test isolation isn't broken by leaking the legacy host file.
         """
+        self._legacy_unsaved = None
         if not os.path.isfile(self._path):
             try:
                 from server.config import Config as _Cfg
@@ -185,6 +186,8 @@ class RuleStorageMixin:
             if not isinstance(raw, list):
                 raise ValueError("not a JSON array")
             backed_up = self._keep_legacy_copy(raw)
+            # 轉換前的原檔沒留成副本：記著，第一次寫檔前再試一次（_write）。
+            self._legacy_unsaved = None if backed_up else raw
             rules: list[FilterRule] = []
             converted = False
             skipped: list[str] = []
@@ -373,6 +376,17 @@ class RuleStorageMixin:
 
     def _write(self, rules: list[FilterRule]) -> None:
         """把 *rules* 原子地寫進規則檔；寫不進去時記警告並丟 RuleSaveError。"""
+        raw = getattr(self, "_legacy_unsaved", None)
+        if raw is not None:
+            # 讀檔時沒能留下轉換前（5.8 格式）的副本，這次寫檔會蓋掉原檔：先再試一次。
+            # 還是不行就照寫（不寫等於丟掉主持人這次的改動），但記一筆 error。
+            self._legacy_unsaved = None
+            if not self._keep_legacy_copy(raw):
+                logger.error(
+                    "Block rules: could not keep a copy of %s before overwriting it in the "
+                    "new format; downgrading to 5.8 will not find the old rules file.",
+                    self._path,
+                )
         data = [r.to_dict() for r in rules]
         try:
             payload = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")

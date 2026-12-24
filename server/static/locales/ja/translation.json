@@ -831,6 +831,7 @@
   "backupApplyPackConfirmLabel": "バックアップを適用",
   "backupApplyFailedHeader": "適用失敗",
   "backupPackAppliedRestartHint": "{n} ファイルを適用しました · 復元した設定を反映するにはサーバーを再起動してください",
+  "backupSessionRulesNote": "このバックアップには「このセッション終了まで」のブロックルールが {n} 件あります。復元するとすぐに有効になりますが、現在のセッションを終了すると一緒に消えます。残す場合は復元後に「永久」または期限付きに変更してください。",
   "backupPackApplied": "{n} ファイルを適用しました",
   "backupApplyErrorToast": "適用エラー：{msg}",
   "backupSelectAssetTarGzFirst": "まず素材の .tar.gz ファイルを選択してください",

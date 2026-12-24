@@ -70,6 +70,17 @@ def _is_block_rules_file(target: Path) -> bool:
     return _same_file(target, Path(rules.filter_engine.path))
 
 
+def _count_session_rules(data: bytes) -> int:
+    """封鎖規則檔裡期限是「到本場次結束」的條數；讀不懂就是 0（還原時會另外報錯）。"""
+    try:
+        parsed = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return 0
+    if not isinstance(parsed, list):
+        return 0
+    return sum(1 for e in parsed if isinstance(e, dict) and e.get("lifetime") == "session")
+
+
 def _restore_block_rules(data: bytes) -> None:
     """Hand the block rules file to the filter engine.
 
@@ -145,6 +156,7 @@ def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
         "errors": [],
         "reload_failed": [],
         "restart_required": False,
+        "session_rules": 0,
     }
 
     if len(tarball_bytes) > _MAX_IMPORT_SIZE:
@@ -330,6 +342,14 @@ def unpack(tarball_bytes: bytes, dry_run: bool = True) -> Dict[str, Any]:
         )
 
     tar.close()
+
+    # 備份裡「到本場次結束」的封鎖規則：還原後照樣生效，但目前這一場一結束就會跟著
+    # 被清掉（場次狀態要重啟才換成備份裡那份）。預覽與結果都告訴主持人有幾條。
+    out["session_rules"] = sum(
+        _count_session_rules(data)
+        for _m, target, data, _k, _i in safe_writes
+        if _is_block_rules_file(target)
+    )
 
     if dry_run:
         out["ok"] = len(out["errors"]) == 0
