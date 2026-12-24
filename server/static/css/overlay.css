@@ -145,6 +145,7 @@ body {
   color: var(--color-text-secondary);
 }
 .overlay-idle-topbar-brand { color: var(--color-primary); }
+.overlay-idle-topbar-join { margin-inline-start: var(--space-3); }
 .overlay-idle-topbar-state {
   margin-left: auto;
   display: inline-flex;

@@ -178,7 +178,7 @@ function applyState(t, showToast) {
     setBadge(
       true,
       tt(t, "updateAvailableTitle", "New version available") +
-        (version ? " · v" + version : "")
+        (version ? " (v" + version + ")" : "")
     );
   } else {
     setBadge(false);

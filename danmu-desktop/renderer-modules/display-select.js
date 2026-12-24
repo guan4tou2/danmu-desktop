@@ -17,8 +17,9 @@ function direction(bounds, primary) {
 
 /**
  * Build option descriptors from the sanitized display list.
- * Label format "主螢幕 · Built-in · 2560×1600" is a contract with
- * client-nav.js, which splits on " · " into chip name | meta.
+ * Label format "主螢幕 (Built-in, 2560×1600)" is a contract with
+ * client-nav.js, which reads the part before " (" as the chip name and the
+ * part inside the parentheses as its meta line.
  */
 function buildScreenOptions(displays) {
   const primary = displays.find(d => d.primary)?.bounds;
@@ -26,14 +27,14 @@ function buildScreenOptions(displays) {
   return displays.map((display, index) => {
     const res = `${display.size.width}×${display.size.height}`;
     let chipName;
+    let side = "";
     if (display.primary) {
       chipName = label("screenMain", "主螢幕");
     } else {
       secondaryIdx++;
       chipName = label("screenOther", "副螢幕");
       if (displays.length > 2) chipName += " " + secondaryIdx;
-      const side = direction(display.bounds, primary);
-      if (side) chipName += " · " + side;
+      side = direction(display.bounds, primary) || "";
     }
     const connector =
       display.label || (display.primary ? "Built-in" : `Display ${index + 1}`);
@@ -41,7 +42,7 @@ function buildScreenOptions(displays) {
       value: index,
       displayId: display.id,
       primary: !!display.primary,
-      label: `${chipName} · ${connector} · ${res}`,
+      label: `${chipName} (${[side, connector, res].filter(Boolean).join(", ")})`,
     };
   });
 }

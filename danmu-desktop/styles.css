@@ -1122,6 +1122,7 @@ body[data-os="mac"] .client-titlebar{
 }
 
 .client-group-note { color: var(--color-text-secondary); opacity: 0.8; }
+.client-group-note [data-client-about-platform] { margin-inline-start: var(--space-2); }
 .client-group-caret { color: var(--color-text-secondary); }
 
 .client-group-help {

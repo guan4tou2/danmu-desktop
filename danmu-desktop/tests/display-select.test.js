@@ -21,8 +21,8 @@ describe("buildScreenOptions", () => {
       display(1, { primary: true, label: "Built-in", w: 2560, h: 1600 }),
       display(2, { label: "HDMI" }),
     ]);
-    expect(opts[0].label).toBe("主螢幕 · Built-in · 2560×1600");
-    expect(opts[1].label).toBe("副螢幕 · HDMI · 1920×1080");
+    expect(opts[0].label).toBe("主螢幕 (Built-in, 2560×1600)");
+    expect(opts[1].label).toBe("副螢幕 (HDMI, 1920×1080)");
     expect(opts.map((o) => o.displayId)).toEqual([1, 2]);
     expect(opts.map((o) => o.value)).toEqual([0, 1]);
   });
@@ -42,17 +42,17 @@ describe("buildScreenOptions", () => {
       display(1, { primary: true }),
       display(2),
     ]);
-    expect(opts[0].label).toBe("主螢幕 · Built-in · 1920×1080");
-    expect(opts[1].label).toBe("副螢幕 · Display 2 · 1920×1080");
+    expect(opts[0].label).toBe("主螢幕 (Built-in, 1920×1080)");
+    expect(opts[1].label).toBe("副螢幕 (Display 2, 1920×1080)");
   });
 
-  test("labels are ·-joined — the client-nav chip split contract", () => {
+  test("label is 'name (details)' — the client-nav chip split contract", () => {
     const opts = buildScreenOptions([
       display(1, { primary: true, label: "Built-in", w: 2560, h: 1600 }),
     ]);
-    // client-nav splits on " · " → chip name | meta
-    const parts = opts[0].label.split(/\s·\s/);
-    expect(parts).toEqual(["主螢幕", "Built-in", "2560×1600"]);
+    // client-nav reads the name before " (" and the meta inside the parentheses
+    const m = opts[0].label.match(/^(.*?) \((.*)\)$/);
+    expect([m[1], m[2]]).toEqual(["主螢幕", "Built-in, 2560×1600"]);
   });
 });
 
@@ -134,7 +134,7 @@ describe("initDisplaySelect", () => {
 
     const opts = [...document.querySelectorAll("#screen-select option")];
     expect(opts.map((o) => o.dataset.displayId)).toEqual(["101", "202"]);
-    expect(opts[0].textContent).toBe("主螢幕 · Built-in · 2560×1600");
+    expect(opts[0].textContent).toBe("主螢幕 (Built-in, 2560×1600)");
     expect(api.setOverlayDisplayId).toHaveBeenCalledWith(101);
   });
 

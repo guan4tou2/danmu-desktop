@@ -37,11 +37,11 @@
     <span class="overlay-idle-corner is-bl" aria-hidden="true"></span>
     <span class="overlay-idle-corner is-br" aria-hidden="true"></span>
 
-    <!-- Top bar — Danmu Fire · 顯示層 | version | state chip -->
+    <!-- Top bar — Danmu Fire 顯示層 | version | state chip -->
     <div class="overlay-idle-topbar" aria-hidden="true">
-      <span class="overlay-idle-topbar-brand">Danmu Fire · 顯示層</span>
+      <span class="overlay-idle-topbar-brand">Danmu Fire 顯示層</span>
       <span class="overlay-idle-topbar-sep">|</span>
-      <span class="overlay-idle-topbar-meta">v{{ app_version }}{% if join_reachable %} · {{ join_label }}{% endif %}</span>
+      <span class="overlay-idle-topbar-meta">v{{ app_version }}{% if join_reachable %}<span class="overlay-idle-topbar-join">{{ join_label }}</span>{% endif %}</span>
       <span class="overlay-idle-topbar-state" id="overlayIdleTopbarState">
         <span class="overlay-idle-topbar-dot" aria-hidden="true"></span>
       </span>
@@ -86,7 +86,7 @@
       </div>
 
       <div class="overlay-idle-actions" id="overlayIdleActions">
-        <span class="overlay-idle-hint">⌥⌘C 複製配對碼 · ESC 進入設定</span>
+        <span class="overlay-idle-hint">⌥⌘C 複製配對碼，ESC 進入設定</span>
       </div>
     </div>
   </div>

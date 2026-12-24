@@ -255,7 +255,7 @@ app.whenReady().then(() => {
       hasOverlay && overlayVisible ? "顯示中" : "未開啟",
       overlayCount > 1 ? `${overlayCount} 個畫面` : "",
       trayServerUrl || trayStatusText,
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join("，");
 
     const template = [
       { label: `${statusDot} ${statusLine}`, enabled: false },

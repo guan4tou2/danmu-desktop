@@ -726,7 +726,7 @@ function initOverlayWs(config) {
             pollStatus.className = "overlay-poll-status";
             pollStatus.textContent =
               (data.state === "ended" ? "投票結果" : "投票進行中") +
-              " · " + (data.total_votes || 0) + " 票";
+              "：" + (data.total_votes || 0) + " 票";
             panel.appendChild(pollStatus);
 
             var rows = document.createElement("div");

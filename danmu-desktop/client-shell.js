@@ -143,10 +143,10 @@
     if (running) {
       var screen = targetScreenLabel(diagnostics);
       setText(statusText, !connected ? t("clientDiagConnecting", "等待連線")
-        : !diagnostics ? t("clientDiagLoading", "已連線 · 等待伺服器顯示狀態")
+        : !diagnostics ? t("clientDiagLoading", "已連線，等待伺服器顯示狀態")
         : holdReason(diagnostics) || (diagnostics.mode === "standby"
-          ? t("clientDisplayPausedCount", "已連線 · 顯示暫停 · {n} 則排隊").replace("{n}", diagnostics.queue_size)
-          : t("clientDisplayReady", "顯示已啟動 · {screen}").replace("{screen}", screen)));
+          ? t("clientDisplayPausedCount", "已連線，顯示暫停，{n} 則排隊").replace("{n}", diagnostics.queue_size)
+          : t("clientDisplayReady", "顯示已啟動：{screen}").replace("{screen}", screen)));
     } else if (!hasServer()) {
       setText(statusText, t("clientOverlayNoServer", "尚未設定伺服器"));
     } else {
