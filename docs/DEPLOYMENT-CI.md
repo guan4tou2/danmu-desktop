@@ -40,6 +40,6 @@ main 分支保護要求 PR 跟上 main（strict），所以 squash 合併後 mai
 1. 在本機 `ssh-keygen -t ed25519 -N "" -f deploy_key`。
 2. 在 VPS 的 `authorized_keys` 新增一行新的公鑰，`command=...` 前綴照抄舊的那行。舊的那行先留著。
 3. `gh secret set DEPLOY_SSH_KEY --env production < deploy_key`，然後刪掉本機的 `deploy_key`。
-4. 等下一次部署成功，或在本機用新金鑰傳一個 main 上的 SHA 測試，再刪掉 `authorized_keys` 裡舊的那行。
+4. 等更新 secret 之後啟動的第一次部署成功（這才證明 GitHub 上的新金鑰能用），再刪掉 `authorized_keys` 裡舊的那行。
 
 停用自動部署：刪掉 VPS `authorized_keys` 裡那一行。之後的 deploy 工作會失敗，其他工作不受影響。刪掉金鑰擋不住已經連上的那一次：先在 Actions 頁面確認沒有正在跑的 deploy 工作；若有，在 VPS 上用 `pgrep -af danmu-deploy.sh` 找出來，等它跑完（最多約 10 分鐘），或 `kill` 該程序後手動執行 `docker compose up -d server`。
