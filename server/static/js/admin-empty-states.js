@@ -90,7 +90,7 @@
 
   function renderCustom(opts) {
     const {
-      icon = "·", title = "", desc = "",
+      icon = "", title = "", desc = "",
       accent = T.cyan, ctaAccent, actionLabel, action, extra,
     } = opts || {};
     const card = document.createElement("div");
@@ -107,10 +107,12 @@
     // ctaAccent。
     if (ctaAccent) card.style.setProperty("--admin-empty-cta", ctaAccent);
 
-    const iconEl = document.createElement("div");
-    iconEl.className = "admin-empty__icon";
-    iconEl.textContent = icon;
-    card.appendChild(iconEl);
+    if (icon) {
+      const iconEl = document.createElement("div");
+      iconEl.className = "admin-empty__icon";
+      iconEl.textContent = icon;
+      card.appendChild(iconEl);
+    }
 
     if (title) {
       const t = document.createElement("div");

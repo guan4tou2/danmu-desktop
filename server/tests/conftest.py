@@ -11,6 +11,10 @@ import os
 os.environ.setdefault("SECRET_KEY", "test-secret-from-conftest")
 # 同理，.env.example 的佔位密碼會被拒絕啟動（CI 也是從範本複製 .env）。
 os.environ.setdefault("ADMIN_PASSWORD", "test")
+# 跟 .env.example 一樣只收 localhost。沒有 .env 的工作目錄（例如新開的 git
+# worktree）原本拿到 None，test_join_url.py 與 test_overlay.py 往清單加主機時就失敗；
+# CI 是從範本複製 .env，所以一直綠。
+os.environ.setdefault("TRUSTED_HOSTS", "localhost,127.0.0.1")
 
 # isort: split
 import logging

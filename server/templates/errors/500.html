@@ -7,7 +7,7 @@
 {% set retry_label = "重新整理" %}
 
 {% block foot %}
-  500 · <span data-err-ts></span>{% if event_id %} · ref {{ event_id }}{% endif %}
+  <span>500</span><span data-err-ts></span>{% if event_id %}<span>ref {{ event_id }}</span>{% endif %}
   <script {% if csp_nonce %}nonce="{{ csp_nonce }}"{% endif %}>
     (function () {
       var el = document.querySelector("[data-err-ts]");
