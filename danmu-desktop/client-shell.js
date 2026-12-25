@@ -345,9 +345,43 @@
       if (primaryAction) primaryAction.focus();
     }
 
-    function applyAndTest() {
+    var tokenBlock = $("[data-onboarding-token]");
+    var tokenField = $("#client-onboarding-token-input");
+    var testing = false;
+
+    function setStatus(text, isError) {
+      if (!status) return;
+      status.hidden = !text;
+      status.textContent = text || "";
+      status.classList.toggle("is-error", !!isError);
+    }
+
+    // 連線測試的錯誤碼 → 文案（與設定面板的測試結果同一組 key）。
+    var REASON_KEYS = {
+      unauthorized: "connErrUnauthorized",
+      "connection-refused": "connErrRefused",
+      "dns-failure": "connErrDns",
+      timeout: "connErrTimeout",
+      "tls-error": "connErrTls",
+      "invalid-input": "connErrInvalidInput",
+      rejected: "connErrRejected",
+      busy: "connErrBusy",
+    };
+
+    // 「測試並繼續」要真的等測試結果：原本固定 900ms 後就關掉精靈，連不上
+    // 或伺服器要連線密碼都照樣進主畫面，要到按「開啟」失敗才知道。
+    async function applyAndTest() {
+      if (testing) return;
       var v = input ? (input.value || "").trim() : "";
       if (!v) { finish(); return; }
+
+      // 密碼先放進設定面板的欄位，下面按「儲存」時會一起存起來。
+      var tokenInput = $("#ws-token-input");
+      if (tokenBlock && !tokenBlock.hidden && tokenField && tokenInput) {
+        tokenInput.value = (tokenField.value || "").trim();
+        tokenInput.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+
       // 把位址交給既有的連線編輯流程，精靈不自己解析 host/port。
       var editRow = $('[data-conn-display] [data-client-action="edit-conn"]');
       if (editRow) editRow.click();
@@ -357,26 +391,69 @@
         field.dispatchEvent(new Event("input", { bubbles: true }));
       }
       var save = $("[data-conn-edit-save]");
+      // 上一次輸入錯誤留下的標記：儲存只會在「這次錯」時設上，不會清掉，
+      // 而精靈裡的欄位不會失焦，不清的話改對了也一直顯示格式錯誤。
+      if (field) field.removeAttribute("aria-invalid");
       if (save) save.click();
-
-      if (status) {
-        status.hidden = false;
-        status.textContent = t("clientOnboardTesting", "測試中…");
+      if (field && field.getAttribute("aria-invalid") === "true") {
+        setStatus(t("connErrInvalidInput", "網址格式不正確"), true);
+        return;
       }
-      var test = $("[data-conn-test-btn]");
-      if (test) test.click();
-      setTimeout(finish, 900);
+
+      var hostEl = $("#host-input");
+      var portEl = $("#port-input");
+      var api = window.API;
+      if (!api || typeof api.testConnection !== "function" || !hostEl || !portEl) {
+        finish();
+        return;
+      }
+
+      testing = true;
+      if (contBtn) contBtn.disabled = true;
+      setStatus(t("clientOnboardTesting", "測試中…"), false);
+      var result;
+      try {
+        result = await api.testConnection({
+          host: hostEl.value,
+          port: Number(portEl.value),
+          token: tokenInput ? tokenInput.value : "",
+        });
+      } catch (e) {
+        result = { ok: false, error: "unknown" };
+      }
+      testing = false;
+      if (contBtn) contBtn.disabled = false;
+
+      if (result && result.ok) {
+        setStatus("", false);
+        finish();
+        return;
+      }
+      var code = (result && result.error) || "unknown";
+      if (code === "unauthorized" && tokenBlock && tokenField) {
+        var firstAsk = tokenBlock.hidden;
+        tokenBlock.hidden = false;
+        setStatus(firstAsk
+          ? t("clientOnboardNeedsToken", "這台伺服器需要連線密碼。請輸入主辦方給的連線密碼。")
+          : t("clientOnboardWrongToken", "連線密碼不對，請再確認一次。"), true);
+        try { tokenField.focus(); tokenField.select(); } catch (e) {}
+        return;
+      }
+      var reason = t(REASON_KEYS[code] || "statusConnectionFailed", "連線失敗");
+      setStatus(t("clientOnboardFailed", "連不上（{reason}）。確認網址後再試一次，或先按「稍後設定」。")
+        .replace("{reason}", reason), true);
     }
 
     var contBtn = $("[data-onboarding-continue]");
     if (contBtn) contBtn.addEventListener("click", applyAndTest);
     var skipOnboard = $("[data-onboarding-skip]");
     if (skipOnboard) skipOnboard.addEventListener("click", finish);
-    if (input) {
-      input.addEventListener("keydown", function (e) {
+    [input, tokenField].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener("keydown", function (e) {
         if (e.key === "Enter") { e.preventDefault(); applyAndTest(); }
       });
-    }
+    });
   }
 
   // ── 快速鍵標籤依平台（設計稿 17：Windows 以 Ctrl 取代 ⌘）────────

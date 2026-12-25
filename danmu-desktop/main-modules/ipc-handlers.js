@@ -552,12 +552,45 @@ function setupIpcHandlers(getMainWindow, childWindows) {
   //
   // Granular error vocabulary documented for the UI's chip:
   //   timeout / unauthorized / connection-refused / dns-failure /
-  //   tls-error / unknown / invalid-input
+  //   tls-error / rejected / busy / unknown / invalid-input
   // The browser WebSocket API masks most network errors; for v1 the
   // handler distinguishes timeout and `unauthorized` (close 1008) and
   // pattern-matches error.message for the rest. Future hardening: switch
   // to Electron's net module for direct ECONNREFUSED / ENOTFOUND / CERT_*
   // signals.
+  // 同一個 host:port 同時有幾個測試在跑。儲存位址會自動測一次，首次設定精靈
+  // 也會測：兩個測試重疊時，先失敗的那個若把暫時信任撤掉，後面那個的自簽
+  // 憑證就被拒，回報成「安全連線失敗」。暫時信任要等最後一個測試結束才撤。
+  const _pendingTrust = new Map(); // key → { count, keep }
+
+  // TCP 層的連線結果：open／connection-refused／dns-failure／timeout／unknown。
+  function probeTcp(host, port) {
+    return new Promise((resolve) => {
+      let socket;
+      const done = (reason) => {
+        if (socket) socket.destroy();
+        resolve(reason);
+      };
+      try {
+        socket = net.connect({ host, port });
+      } catch (_) {
+        resolve("unknown");
+        return;
+      }
+      socket.setTimeout(3000, () => done("timeout"));
+      socket.once("connect", () => done("open"));
+      socket.once("error", (err) => {
+        const code = err && err.code;
+        if (code === "ECONNREFUSED") return done("connection-refused");
+        if (code === "ENOTFOUND" || code === "EAI_AGAIN") return done("dns-failure");
+        if (code === "ETIMEDOUT" || code === "EHOSTUNREACH" || code === "ENETUNREACH") {
+          return done("timeout");
+        }
+        return done("unknown");
+      });
+    });
+  }
+
   ipcMain.handle("conn:test", async (event, payload) => {
     const mainWindow = getMainWindow();
     if (!isFromMainWindow(event, mainWindow)) {
@@ -571,8 +604,15 @@ function setupIpcHandlers(getMainWindow, childWindows) {
     }
     const token = payload && typeof payload.token === "string" ? payload.token : "";
 
-    const trustedBefore = trustedWssHosts.has(host, portNum);
-    if (!trustedBefore) trustedWssHosts.add(host, portNum);
+    const trustKey = `${host.toLowerCase()}:${portNum}`;
+    let pending = _pendingTrust.get(trustKey);
+    if (!pending) {
+      // 第一個測試決定這個位址原本是否已被信任（使用者連過）。
+      pending = { count: 0, keep: trustedWssHosts.has(host, portNum) };
+      _pendingTrust.set(trustKey, pending);
+      if (!pending.keep) trustedWssHosts.add(host, portNum);
+    }
+    pending.count += 1;
 
     const tokenQuery = token ? `?token=${encodeURIComponent(token)}` : "";
     const url = `wss://${host}:${portNum}/ws${tokenQuery}`;
@@ -607,13 +647,26 @@ function setupIpcHandlers(getMainWindow, childWindows) {
               const start = Date.now();
               let done = false;
               const ws = new WebSocket(${JSON.stringify(url)});
-              ws.onopen = () => {
+              // 伺服器先接受 WebSocket，才檢查連線密碼、不對就用 1008 關掉；
+              // 所以 onopen 還不算成功。通過驗證後伺服器會立刻送顯示層狀態，
+              // 收到第一筆訊息才算連上。舊版伺服器不送訊息：開著 1.5 秒沒被
+              // 關掉也算成功。延遲用握手完成的時間。
+              let latencyMs = 0;
+              let quiet = null;
+              let opened = false;
+              const succeed = () => {
                 if (done) return;
                 done = true;
-                const latencyMs = Date.now() - start;
+                clearTimeout(quiet);
                 try { ws.close(1000); } catch (_) {}
                 resolveJs({ ok: true, latencyMs });
               };
+              ws.onopen = () => {
+                opened = true;
+                latencyMs = Date.now() - start;
+                quiet = setTimeout(succeed, 1500);
+              };
+              ws.onmessage = succeed;
               ws.onerror = () => {
                 // The browser API gives us no useful detail here; let
                 // onclose handle the actual close code mapping.
@@ -621,7 +674,8 @@ function setupIpcHandlers(getMainWindow, childWindows) {
               ws.onclose = (e) => {
                 if (done) return;
                 done = true;
-                resolveJs({ ok: false, error: 'wsclose', closeCode: e.code });
+                clearTimeout(quiet);
+                resolveJs({ ok: false, error: 'wsclose', closeCode: e.code, reason: String(e.reason || ''), opened });
               };
             })`,
             true
@@ -636,10 +690,21 @@ function setupIpcHandlers(getMainWindow, childWindows) {
             return finish({ ok: true, latencyMs: Number(jsResult.latencyMs) || 0 });
           }
           const closeCode = Number(jsResult.closeCode);
-          if (closeCode === 1008) return finish({ ok: false, error: "unauthorized" });
-          // close codes 1006 / 1015 (TLS handshake) / 1011 etc. all fall
-          // through. Browser WS doesn't expose ECONNREFUSED / ENOTFOUND.
-          return finish({ ok: false, error: "unknown" });
+          // 1008 有兩種：連線密碼不對（reason "unauthorized"），或這台電腦的
+          // 來源不在伺服器允許清單（"origin not allowed"）。後者叫使用者重打
+          // 密碼沒有用。
+          if (closeCode === 1008) {
+            return finish({ ok: false, error: jsResult.reason === "unauthorized" ? "unauthorized" : "rejected" });
+          }
+          // 握手成功後才被關：網路與 TLS 都沒問題。1013 是伺服器連線數已滿。
+          if (jsResult.opened) {
+            return finish({ ok: false, error: closeCode === 1013 ? "busy" : "unknown" });
+          }
+          // 瀏覽器的 WebSocket 不說為什麼失敗（1006）。用一次 TCP 連線問出
+          // 是拒絕連線、找不到網址，還是 TCP 通了但 TLS／WebSocket 握手失敗。
+          return probeTcp(host, portNum).then((reason) =>
+            finish({ ok: false, error: reason === "open" ? "tls-error" : reason })
+          );
         })
         .catch((err) => {
           clearTimeout(timeoutId);
@@ -656,10 +721,12 @@ function setupIpcHandlers(getMainWindow, childWindows) {
     });
 
     if (!testWindow.isDestroyed()) testWindow.destroy();
-    if (!result.ok && !trustedBefore) {
-      // Test was negative for a host we hadn't previously trusted —
-      // pull it back out so the set doesn't accumulate stale trust.
-      trustedWssHosts.remove(host, portNum);
+    if (result.ok) pending.keep = true;
+    pending.count -= 1;
+    if (pending.count === 0) {
+      _pendingTrust.delete(trustKey);
+      // 沒有任何一次成功、原本也沒信任：撤掉，信任清單不累積用不到的位址。
+      if (!pending.keep) trustedWssHosts.remove(host, portNum);
     }
     return result;
   });
@@ -725,6 +792,9 @@ function setupIpcHandlers(getMainWindow, childWindows) {
       // ever connected to.
       trustedWssHosts.clear();
       trustedWssHosts.add(normalizedIp, portNum);
+      // 同一個位址還有連線測試在跑：測試失敗時不要撤掉投影剛加的信任。
+      const pendingTest = _pendingTrust.get(`${String(normalizedIp).toLowerCase()}:${portNum}`);
+      if (pendingTest) pendingTest.keep = true;
 
       if (_overlaySession) _overlaySession.active = false;
       // Clear existing child windows (copy array to avoid splice-during-iteration)

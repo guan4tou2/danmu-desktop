@@ -15,6 +15,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { test, expect, chromium } = require("@playwright/test");
+const { launchSystemBrowser, openOverlay } = require("./helpers/system-browser");
 
 const SERVER = process.env.DANMU_E2E_SERVER || "";
 const ADMIN_PASSWORD = process.env.DANMU_E2E_ADMIN_PASSWORD || "test";
@@ -83,7 +84,7 @@ test.describe("場前佈置 · 內容管理（真 UI 操作）", () => {
   }
 
   test.beforeAll(async () => {
-    browser = await chromium.launch();
+    browser = await launchSystemBrowser();
     admin = await browser.newPage();
     await admin.goto(new URL("/admin/", SERVER).toString());
     await admin.waitForSelector("#password", { timeout: 10000 });
@@ -360,12 +361,14 @@ test.describe("場前佈置 · 內容管理（真 UI 操作）", () => {
   // ─── Widgets #/widgets ───────────────────────────────────────────────
 
   test("Widgets：UI 新增分數板 → 改標題 → 加分 → UI 刪除 → 清單復原", async () => {
-    await gotoRoute("#/widgets", "#widget-add-scoreboard");
+    await gotoRoute("#/widgets", "#widget-add");
     const listIds = async () =>
       (await adminApi("/admin/widgets/list")).body.widgets.map((w) => w.id);
     const before = await listIds();
 
-    await admin.locator("#widget-add-scoreboard").click();
+    // 2026-09-06 設計稿 08：三顆並排的新增鈕收成「新增小工具」加一個選單。
+    await admin.locator("#widget-add").click();
+    await admin.locator('[data-ow-add="scoreboard"]').click();
 
     /** @type {string|null} */
     let newId = null;
@@ -381,6 +384,10 @@ test.describe("場前佈置 · 內容管理（真 UI 操作）", () => {
       // 卡片依 list 順序渲染，新的在最後（services/widgets 用 dict 插入序）
       const card = admin.locator(".admin-widget-card").last();
       await expect(card).toBeVisible();
+      // 卡片預設收合成一列摘要，點開才看得到設定。
+      if (!(await card.locator(".admin-widget-card-body").isVisible())) {
+        await card.locator(".admin-widget-summary").click();
+      }
 
       // ① 改標題（TITLE 是 body 內第一個 .admin-widget-row 的 input；
       //    隊伍名稱的 input 在 .admin-widget-team 裡，不會撞到）
@@ -436,6 +443,7 @@ test.describe("場前佈置 · 內容管理（真 UI 操作）", () => {
     const chip = admin.locator(`[data-chip-key="FontSize"][data-chip-value="${target}"]`);
     await expect(chip).toBeVisible();
 
+    const ov = await openOverlay(admin, SERVER); // 有大螢幕觀眾頁才顯示留言框
     const viewer = await browser.newPage();
     try {
       await chip.click();
@@ -455,6 +463,7 @@ test.describe("場前佈置 · 內容管理（真 UI 操作）", () => {
         .toBe(target);
     } finally {
       await viewer.close();
+      await ov.close();
       const back = admin.locator(`[data-chip-key="FontSize"][data-chip-value="${original}"]`);
       if (await back.count()) await back.click();
     }

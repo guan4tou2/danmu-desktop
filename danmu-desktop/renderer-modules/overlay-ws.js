@@ -87,10 +87,18 @@ function initOverlayWs(config) {
   let reconnectAttempts = 0;
   let reconnectTimer = null;
   let policyRejected = false;
-  const maxReconnectAttempts = 10;
-  // Exponential backoff: base 3s, doubles each attempt, cap at 30s, +jitter
-  const reconnectBaseDelay = 3000;
-  const reconnectMaxDelay = 30000;
+  // 第一次就連不上（位址錯、伺服器沒開）或被伺服器拒絕時，不再重試，交給
+  // 主視窗顯示錯誤。連上過之後斷線則一直重試：大螢幕通常沒人盯著，伺服器
+  // 重啟或網路恢復後要自己接回來。
+  let reconnectStopped = false;
+  // 開場動畫只在這個視窗第一次連上時播；不能看 reconnectAttempts（主動重連會
+  // 把它歸零，見 checkAlive）。
+  let hasConnected = false;
+  // 退避 1→2→4→8→10 秒，之後每 10 秒一次，±20% 抖動。原本 3→6→12→24→30 秒、
+  // 10 次後放棄：伺服器重啟 25 秒，實測恢復後還要再等 19 秒才接回；斷超過
+  // 約 3.7 分鐘就要有人手動重開（2026-12-25 實測，owner 決定改）。
+  const reconnectBaseDelay = 1000;
+  const reconnectMaxDelay = 10000;
   let heartbeatInterval = null;
   let lastHeartbeatResponse = Date.now();
   const heartbeatTimeout = 30000;
@@ -117,7 +125,7 @@ function initOverlayWs(config) {
   }
 
   function getReconnectDelay(attempt) {
-    const exponential = reconnectBaseDelay * Math.pow(2, attempt);
+    const exponential = reconnectBaseDelay * Math.pow(2, Math.min(attempt, 10));
     const capped = Math.min(exponential, reconnectMaxDelay);
     // Add ±20% jitter to avoid thundering herd when multiple windows reconnect
     const jitter = capped * 0.2 * (Math.random() * 2 - 1);
@@ -147,6 +155,55 @@ function initOverlayWs(config) {
     }, 200);
   }
 
+  // 判定連線已死時直接走斷線流程，不等 onclose：TCP 已經靜默斷掉時，瀏覽器
+  // 送出關閉訊框後要等很久才放棄，這段時間大螢幕什麼都不做。
+  function dropSocket(reason) {
+    const dead = ws;
+    if (!dead || dead.readyState === WebSocket.CLOSED) return;
+    const onclose = dead.onclose;
+    dead.onclose = null;
+    dead.onerror = null;
+    dead.onmessage = null;
+    try {
+      dead.close();
+    } catch (_) {
+      // already closing
+    }
+    console.log("Dropping connection:", reason);
+    if (typeof onclose === "function") onclose.call(dead, { code: 1006, reason });
+  }
+
+  // 主動確認連線還活著（2026-12-25，參考 alma PM-267）：睡眠喚醒、換網路後
+  // 連線常常已經死了卻還是 OPEN，原本要等心跳逾時（30～45 秒）才發現。
+  // 送一次心跳，5 秒內沒有任何訊息就判定斷線。已經斷線、正在退避的就立刻重試。
+  const probeTimeout = 5000;
+  let probeTimer = null;
+  function checkAlive(trigger) {
+    if (policyRejected) return;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      if (probeTimer) return;
+      const probed = ws;
+      const sentAt = Date.now();
+      try {
+        probed.send(JSON.stringify({ type: "heartbeat", timestamp: sentAt }));
+      } catch (_) {
+        dropSocket(`${trigger}: send failed`);
+        return;
+      }
+      probeTimer = setTimeout(() => {
+        probeTimer = null;
+        if (ws === probed && probed.readyState === WebSocket.OPEN && lastHeartbeatResponse < sentAt) {
+          connectionLost = true;
+          dropSocket(`${trigger}: no reply in ${probeTimeout / 1000}s`);
+        }
+      }, probeTimeout);
+    } else if (!ws || ws.readyState === WebSocket.CLOSED) {
+      // 等待中的重連提早做；退避從頭算。
+      reconnectAttempts = 0;
+      connect();
+    }
+  }
+
   function startHeartbeat() {
     clearInterval(heartbeatInterval);
     lastHeartbeatResponse = Date.now();
@@ -161,7 +218,7 @@ function initOverlayWs(config) {
             clearInterval(heartbeatInterval);
             if (ws.readyState === WebSocket.OPEN) {
               connectionLost = true;
-              ws.close();
+              dropSocket("heartbeat timeout");
             }
           }
         } catch (error) {
@@ -180,6 +237,8 @@ function initOverlayWs(config) {
     let nextEffect = null;
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
+    clearTimeout(probeTimer);
+    probeTimer = null;
 
     if (connectionTimeout) {
       clearTimeout(connectionTimeout);
@@ -196,8 +255,16 @@ function initOverlayWs(config) {
             // Connection might already be closed
           }
           sendConnectionStatus("connection-failed");
-          reconnectAttempts = maxReconnectAttempts;
+          reconnectStopped = true;
         }
+      }, connectionTimeoutDuration);
+    } else {
+      // 重連的每一次嘗試也要有上限（參考 alma 的 REGISTER_TIMEOUT）：被吞掉的
+      // 連線（換網路途中、封包被丟）既不成功也不失敗，要等作業系統的 TCP
+      // 逾時才輪到下一次。
+      connectionTimeout = setTimeout(() => {
+        connectionTimeout = null;
+        if (ws && ws.readyState === WebSocket.CONNECTING) dropSocket("connect timeout");
       }, connectionTimeoutDuration);
     }
 
@@ -209,10 +276,15 @@ function initOverlayWs(config) {
         connectionTimeout = null;
       }
       isFirstConnectionAttempt = false;
+      // 喚醒螢幕重連成功後，之後的斷線要照常重試（1008 另由 policyRejected 擋）。
+      reconnectStopped = false;
 
       console.log("Connection opened");
-      const isFirstConnection = reconnectAttempts === 0;
-      reconnectAttempts = 0;
+      const isFirstConnection = !hasConnected;
+      hasConnected = true;
+      // 退避計數不在這裡歸零：伺服器會先完成握手、再用 1013（連線數已滿）之類
+      // 關掉，在這裡歸零的話退避永遠停在第一格，變成每秒重試。收到第一則
+      // 伺服器訊息（見 onmessage）才算真的連上。
       connectionLost = false;
       lastHeartbeatResponse = Date.now();
       startHeartbeat();
@@ -528,30 +600,24 @@ function initOverlayWs(config) {
           undefined,
           event.reason === "unauthorized" ? "unauthorized" : "rejected"
         );
-        reconnectAttempts = maxReconnectAttempts;
+        reconnectStopped = true;
         return;
       }
 
+      if (reconnectStopped) return;
       if (isFirstConnectionAttempt && reconnectAttempts === 0) {
         sendConnectionStatus("connection-failed");
-        reconnectAttempts = maxReconnectAttempts;
+        reconnectStopped = true;
         return;
       }
 
       const nextAttempt = reconnectAttempts + 1;
-      sendConnectionStatus("disconnected", nextAttempt, maxReconnectAttempts);
+      sendConnectionStatus("disconnected", nextAttempt);
 
-      if (reconnectAttempts < maxReconnectAttempts) {
-        const delay = getReconnectDelay(reconnectAttempts);
-        console.log(
-          `Attempting to reconnect in ${(delay / 1000).toFixed(1)}s (attempt ${nextAttempt}/${maxReconnectAttempts})...`
-        );
-        reconnectTimer = setTimeout(connect, delay);
-        reconnectAttempts++;
-      } else {
-        console.log("Max reconnection attempts reached, stopping reconnection");
-        sendConnectionStatus("connection-failed");
-      }
+      const delay = getReconnectDelay(reconnectAttempts);
+      console.log(`Attempting to reconnect in ${(delay / 1000).toFixed(1)}s (attempt ${nextAttempt})...`);
+      reconnectTimer = setTimeout(connect, delay);
+      reconnectAttempts++;
     };
 
     ws.onerror = (error) => {
@@ -564,6 +630,7 @@ function initOverlayWs(config) {
 
     ws.onmessage = (event) => {
       lastHeartbeatResponse = Date.now();
+      reconnectAttempts = 0;
 
       let txt = event.data;
 
@@ -818,10 +885,16 @@ function initOverlayWs(config) {
 
   document.addEventListener("visibilitychange", () => {
     // Waking the display can recover from network loss even after automatic retries stop.
-    if (document.visibilityState === "visible" && ws?.readyState === WebSocket.CLOSED && !policyRejected) {
-      connect();
-    }
+    if (document.visibilityState === "visible") checkAlive("visible");
   });
+  window.addEventListener("online", () => checkAlive("online"));
+  // 電腦睡眠時計時器停擺：醒來後兩次 tick 的間隔遠大於 5 秒，就當作剛喚醒。
+  let lastTick = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    if (now - lastTick > 20000) checkAlive("wake");
+    lastTick = now;
+  }, 5000);
 
   // v5.0.0+: real "clear" — drop currently-rendering danmu without
   // disconnecting WS. Main broadcasts overlay-clear via webContents.send;

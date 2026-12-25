@@ -49,12 +49,18 @@ test("paused → queue → session start → render → reconnect, on desktop an
     expect(await main.evaluate(() => typeof window.showdanmu)).toBe("undefined");
     const skip = main.locator("[data-onboarding-skip]");
     if (await skip.isVisible()) await skip.click();
-    await main.evaluate(port => {
+    // 全新的伺服器預設要求連線密碼（ws_auth 首次啟動會產生一組），沒帶就被
+    // 1008 拒絕，投影永遠連不上。照伺服器現況填。
+    const wsAuth = await (await fetch(`${SERVER}/admin/ws-auth`, { headers: { Cookie: cookie } })).json();
+    await main.evaluate(({ port, token }) => {
       document.getElementById("host-input").value = "127.0.0.1";
       document.getElementById("port-input").value = String(port);
+      const tokenInput = document.getElementById("ws-token-input");
+      tokenInput.value = token;
+      tokenInput.dispatchEvent(new Event("input", { bubbles: true }));
       localStorage.setItem("danmu-startup-animation", JSON.stringify({ enabled: false }));
       window.OverlayControl.start();
-    }, proxy.port);
+    }, { port: proxy.port, token: wsAuth.require_token ? wsAuth.token : "" });
     await expect(main.locator("#client-display-banner")).toBeVisible();
     await expect(main.locator('[data-diag="display"]')).toContainText(/暫停|Paused/i);
     const overlay = app.windows().find(p => p !== main);

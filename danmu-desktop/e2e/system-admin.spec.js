@@ -8,6 +8,7 @@
 // 涵蓋：admin 登入、彈幕預設值下發 viewer、觀眾自訂欄位開關、黑名單攔截、
 // 速率限制即時套用、場次生命週期、overlay 清空指令、歷史紀錄。
 const { test, expect, chromium } = require("@playwright/test");
+const { launchSystemBrowser, openOverlay } = require("./helpers/system-browser");
 
 const SERVER = process.env.DANMU_E2E_SERVER || "";
 const ADMIN_PASSWORD = process.env.DANMU_E2E_ADMIN_PASSWORD || "test";
@@ -38,8 +39,12 @@ test.describe("Server 前後台系統互動", () => {
     );
   }
 
+  /** 大螢幕（觀眾頁要有大螢幕連著才顯示留言框）。 */
+  let overlayPage;
+
   /** 開一個乾淨的 viewer 分頁。 */
   async function openViewer() {
+    if (!overlayPage || overlayPage.isClosed()) overlayPage = await openOverlay(admin, SERVER);
     const page = await browser.newPage();
     await page.goto(SERVER);
     await page.waitForSelector("#danmuText", { timeout: 10000 });
@@ -47,7 +52,7 @@ test.describe("Server 前後台系統互動", () => {
   }
 
   test.beforeAll(async () => {
-    browser = await chromium.launch();
+    browser = await launchSystemBrowser();
     admin = await browser.newPage();
     await admin.goto(new URL("/admin/", SERVER).toString());
     await admin.waitForSelector("#password", { timeout: 10000 });
@@ -79,12 +84,16 @@ test.describe("Server 前後台系統互動", () => {
 
   // ─── 登入與 shell ────────────────────────────────────────────────────
 
-  test("admin 登入後 shell 與側欄渲染（v7 IA：15 列）", async () => {
+  // 側欄的順序與分組由 pytest 的 test_admin_sidebar_ia.py 鎖住；這裡只驗
+  // 真的瀏覽器裡渲染出來的列數，數字跟著那份測試的 EXPECTED_NAV_ORDER。
+  const SIDEBAR_ROWS = 10;
+
+  test("admin 登入後 shell 與側欄渲染（10 列，全部可見）", async () => {
     await expect(admin.locator(".admin-dash-grid")).toBeVisible();
     const rows = admin.locator(".admin-dash-nav-row[data-route]");
-    await expect(rows).toHaveCount(15);
-    // 開發擴充群組預設收合 → 可見僅 11 列
-    await expect(admin.locator(".admin-dash-nav-row[data-route]:visible")).toHaveCount(11);
+    await expect(rows).toHaveCount(SIDEBAR_ROWS);
+    // 2026-11-14 側欄收斂後沒有預設收合的群組了。
+    await expect(admin.locator(".admin-dash-nav-row[data-route]:visible")).toHaveCount(SIDEBAR_ROWS);
   });
 
   test("未登入的 admin API 會被擋（401）", async () => {
@@ -248,7 +257,7 @@ test.describe("Server 前後台系統互動", () => {
     const routes = await admin.$$eval(".admin-dash-nav-row[data-route]", (els) =>
       els.map((e) => e.dataset.route),
     );
-    expect(routes.length).toBe(15);
+    expect(routes.length).toBe(SIDEBAR_ROWS);
 
     for (const route of routes) {
       await admin.evaluate((r) => {
@@ -259,7 +268,8 @@ test.describe("Server 前後台系統互動", () => {
         const host = document.querySelector(".admin-dash-main") || document.body;
         return (host.innerText || "").trim().length;
       });
-      expect(visibleChars, `路由 ${route} 的主內容區是空的`).toBeGreaterThan(120);
+      // 顯示層頁在沒有大螢幕時約 100 字；門檻是「不是空殼」。
+      expect(visibleChars, `路由 ${route} 的主內容區是空的`).toBeGreaterThan(60);
     }
 
     expect(errors, `後台巡覽出現 console error：${errors.join(" | ")}`).toEqual([]);

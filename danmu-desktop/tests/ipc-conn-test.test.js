@@ -84,7 +84,8 @@ describe("conn:test IPC handler", () => {
       "utf8"
     );
     expect(src).toMatch(/error:\s*["']timeout["']/);
-    expect(src).toMatch(/error:\s*["']unauthorized["']/);
+    expect(src).toMatch(/["']unauthorized["']\s*\?\s*["']unauthorized["']\s*:\s*["']rejected["']/);
+    expect(src).toMatch(/["']busy["']/);
     expect(src).toMatch(/error:\s*["']connection-refused["']/);
     expect(src).toMatch(/error:\s*["']dns-failure["']/);
     expect(src).toMatch(/error:\s*["']tls-error["']/);

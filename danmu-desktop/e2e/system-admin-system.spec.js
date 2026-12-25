@@ -12,6 +12,7 @@
 //   #/system/backup 設定快照下載、#/history 五個 tab ＋ 搜尋 ＋ 匯出精靈、
 //   #/system/api-tokens 建立/撤銷。
 const { test, expect, chromium } = require("@playwright/test");
+const { launchSystemBrowser, openOverlay } = require("./helpers/system-browser");
 const fs = require("fs");
 
 const SERVER = process.env.DANMU_E2E_SERVER || "";
@@ -79,19 +80,8 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
    *  overlay（server 自帶的 /overlay browser-source 頁就是一個合法 WS client）。
    *  收場後 overlay 連線會自己斷掉，不會殘留影響別的 spec。 */
   async function seedDanmu(text) {
-    const ov = await browser.newPage();
+    const ov = await openOverlay(admin, SERVER);
     try {
-      await ov.goto(new URL("/overlay", SERVER).toString());
-      await expect
-        .poll(
-          async () => {
-            const r = await ov.request.get(new URL("/overlay_status", SERVER).toString());
-            const j = await r.json();
-            return j.overlay_count;
-          },
-          { timeout: 15000 },
-        )
-        .toBeGreaterThanOrEqual(1);
       const fired = await ov.request.post(new URL("/fire", SERVER).toString(), {
         data: { text },
       });
@@ -113,7 +103,7 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
   }
 
   test.beforeAll(async () => {
-    browser = await chromium.launch();
+    browser = await launchSystemBrowser();
     admin = await browser.newPage();
     await admin.goto(new URL("/admin/", SERVER).toString());
     await admin.waitForSelector("#password", { timeout: 10000 });
@@ -144,13 +134,16 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
 
   // ─── #/system 六個 tab ────────────────────────────────────────────────
 
-  test("系統 #/system 六個 tab 逐一切換，每個都渲染出實質內容", async () => {
-    // [tab slug, 該 tab 的 section 容器 id]。id 是實地探測出來的，
+  test("系統 #/system 七個 tab 逐一切換，每個都渲染出實質內容", async () => {
+    // [tab slug, 該 tab 的主要 section 容器 id]。id 是實地探測出來的，
     // 不是照 `sec-<tab>` 規則猜的 —— admin 的元素 id 有五種產生方式。
+    // 2026-11-14 側欄收斂：安全、備份、擴充併進系統頁；定時發送（scheduler）
+    // 是「擴充」裡預設收合的一塊，不再是分頁（admin-tabs.js）。
     const TABS = [
       ["overview", "sec-system-overview"],
-      ["scheduler", "sec-scheduler"],
       ["security", "admin-security-v2-page"],
+      ["backup", "admin-backup-v2-page"],
+      ["integrations", "sec-extensions-overview"],
       ["firetoken", "sec-firetoken-overview"],
       ["wcag", "sec-wcag-overview"],
       ["about", "sec-about-overview"],
@@ -165,7 +158,8 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
       });
       // 「不是空殼」：容器內真的有文字，而且不是只有標題那兩行。
       const chars = await section.evaluate((el) => (el.innerText || "").trim().length);
-      expect(chars, `system/${tab} 的 #${sectionId} 內容過少（${chars} 字）`).toBeGreaterThan(150);
+      // 備份頁的細項收在 <details> 裡，打開時約 135 字；門檻是「不是空殼」。
+      expect(chars, `system/${tab} 的 #${sectionId} 內容過少（${chars} 字）`).toBeGreaterThan(100);
       // 上一個 tab 的 section 要被收掉（tab 是真的切換，不是全部疊著）
       const visibleSections = await admin.evaluate(
         (ids) => ids.filter((id) => {
@@ -283,7 +277,9 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
     await gotoRoute("system/backup");
     await expect(admin.locator("#admin-backup-v2-page")).toBeVisible({ timeout: 10000 });
 
-    const btn = admin.locator("#bk2-settings-download");
+    // 匯出與備份合一後，設定快照是「備份種類」選單裡的一項，用同一顆下載鈕。
+    await admin.locator("#bk2-kind").selectOption("settings");
+    const btn = admin.locator("#bk2-download");
     await expect(btn).toBeVisible();
     const [download] = await Promise.all([
       admin.waitForEvent("download", { timeout: 15000 }),
@@ -328,6 +324,11 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
       await expect(section, `history/${tab} 的 section #${sectionId} 沒渲染`).toBeVisible({
         timeout: 10000,
       });
+      // 搜尋分頁在查詢前只有標題和輸入框，用輸入框判斷它真的渲染了。
+      if (tab === "search") {
+        await expect(admin.locator("#admin-search-input")).toBeVisible();
+        continue;
+      }
       const chars = await section.evaluate((el) => (el.innerText || "").trim().length);
       expect(chars, `history/${tab} 的 #${sectionId} 內容過少（${chars} 字）`).toBeGreaterThan(60);
     }
@@ -345,9 +346,10 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
     // ① 命中：搜剛剛塞進去的 marker
     await input.fill(marker);
     await input.press("Enter");
-    await expect(admin.locator(".admin-search-result-card")).toHaveCount(1, { timeout: 10000 });
-    await expect(admin.locator(".admin-search-result-card").first()).toContainText(marker);
-    await expect(admin.locator("#admin-search-results-head")).toContainText("1 筆結果");
+    // 結果是一列一則（.admin-search-row），筆數在搜尋列右邊。
+    await expect(admin.locator(".admin-search-row")).toHaveCount(1, { timeout: 10000 });
+    await expect(admin.locator(".admin-search-row").first()).toContainText(marker);
+    await expect(admin.locator("#admin-search-count")).toHaveText("1 則");
     await expect(admin.locator("#admin-search-empty-state")).toBeHidden();
     // UI 顯示的筆數要跟 server 對得起來
     const server = await adminApi(`/admin/search?q=${encodeURIComponent(marker)}&hours=168`);
@@ -359,38 +361,28 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
     await input.press("Enter");
     await expect(admin.locator("#admin-search-empty-state")).toBeVisible({ timeout: 10000 });
     await expect(admin.locator("#admin-search-empty-state")).toHaveText("找不到符合的彈幕");
-    await expect(admin.locator(".admin-search-result-card")).toHaveCount(0);
+    await expect(admin.locator(".admin-search-row")).toHaveCount(0);
   });
 
   test("匯出精靈：選 JSON 格式並下載，檔案是合法 JSON 且含剛送出的彈幕", async () => {
     const marker = `E2E匯出標的${Date.now()}`;
     await seedDanmu(marker);
 
-    // 2026-09-07 設計稿 08 · H1：匯出精靈搬到「備份與還原」
-    // （#sec-timeline-export）。它取代了那頁原本那列較陽春的「彈幕紀錄」
-    // 匯出——時間選項更多、有內容篩選、有大小預估。
+    // 2026-12-24 匯出與備份合一：彈幕紀錄是「匯出與備份」分頁的一種，
+    // 選了種類才露出時間範圍與格式，用同一顆下載鈕。
     await gotoRoute("system/backup");
-
-    await expect(
-      admin.locator("#sec-timeline-export"),
-      "匯出精靈沒渲染（#sec-timeline-export 不可見）",
-    ).toBeVisible({ timeout: 10000 });
-
-    // 舊的那列不該還在（同一頁兩個匯出等於說兩次話）
-    await expect(admin.locator("#bk2-hist-download")).toHaveCount(0);
+    await expect(admin.locator("#admin-backup-v2-page")).toBeVisible({ timeout: 10000 });
+    await admin.locator("#bk2-kind").selectOption("records");
 
     // ① 時間範圍：近 24 小時（marker 是剛剛送的，一定在範圍內）
-    const range24 = admin.locator('[data-histv2-range="24h"]');
-    await range24.click();
-    await expect(range24).toHaveClass(/is-active/);
+    const range = admin.locator("#bk2-rec-range");
+    await expect(range).toBeVisible();
+    await range.selectOption("24h");
 
-    // ③ 輸出格式選 JSON（預設就是 JSON，仍然真的點一次確認選取狀態）
-    const jsonFmt = admin.locator('[data-histv2-fmt="JSON"]');
-    await expect(jsonFmt).toBeVisible();
-    await jsonFmt.click();
-    await expect(jsonFmt).toHaveClass(/is-selected/);
+    // ② 輸出格式選 JSON
+    await admin.locator("#bk2-rec-format").selectOption("json");
 
-    const go = admin.locator("#histv2-go");
+    const go = admin.locator("#bk2-download");
     await expect(go).toBeEnabled();
     const [download] = await Promise.all([
       admin.waitForEvent("download", { timeout: 20000 }),
@@ -405,8 +397,8 @@ test.describe("系統維運後台（真實 UI 操作）", () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.map((r) => r.text)).toContain(marker);
     expect(rows[0]).toHaveProperty("timestamp");
-    // 匯出完成後精靈會回報實際筆數
-    await expect(admin.locator("#histv2-estimate")).toContainText(`${rows.length} 筆訊息`);
+    // 匯出完成後回報實際筆數
+    await expect(admin.locator("#bk2-export-status")).toContainText(`已匯出 ${rows.length} 筆`);
   });
 
   // 2026-09-07（設計稿 08 · H1）：這裡原本有一條「舊 tabstrip 子分頁互斥切換」

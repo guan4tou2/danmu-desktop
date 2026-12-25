@@ -306,6 +306,10 @@
       return type;
     }
 
+    // 展開中的卡片。改任何欄位都會重抓清單、整張重畫；不記住的話，改完標題
+    // 卡片就收起來，要再點開一次才能加分。
+    const _openIds = new Set();
+
     function _renderCard(w) {
       const card = document.createElement("div");
       card.className = "admin-widget-card";
@@ -330,11 +334,14 @@
       body.className = "admin-widget-card-body";
       body.hidden = true;
 
-      row.addEventListener("click", () => {
-        body.hidden = !body.hidden;
-        row.setAttribute("aria-expanded", body.hidden ? "false" : "true");
-        card.classList.toggle("is-open", !body.hidden);
-      });
+      const setOpen = (open) => {
+        body.hidden = !open;
+        row.setAttribute("aria-expanded", open ? "true" : "false");
+        card.classList.toggle("is-open", open);
+        if (open) _openIds.add(w.id);
+        else _openIds.delete(w.id);
+      };
+      row.addEventListener("click", () => setOpen(body.hidden));
 
       const posRow = _selectRow(
         i18n("widgetPosition"),
@@ -367,6 +374,7 @@
 
       body.appendChild(actions);
       card.appendChild(body);
+      if (_openIds.has(w.id)) setOpen(true);
       return card;
     }
 
