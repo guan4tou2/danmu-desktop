@@ -391,10 +391,14 @@
         field.dispatchEvent(new Event("input", { bubbles: true }));
       }
       var save = $("[data-conn-edit-save]");
+      var savedTest = null;
+      var onSaved = function (e) { savedTest = e.detail && e.detail.test; };
+      document.addEventListener("conn:saved", onSaved);
       // 上一次輸入錯誤留下的標記：儲存只會在「這次錯」時設上，不會清掉，
       // 而精靈裡的欄位不會失焦，不清的話改對了也一直顯示格式錯誤。
       if (field) field.removeAttribute("aria-invalid");
       if (save) save.click();
+      document.removeEventListener("conn:saved", onSaved);
       if (field && field.getAttribute("aria-invalid") === "true") {
         setStatus(t("connErrInvalidInput", "網址格式不正確"), true);
         return;
@@ -403,7 +407,7 @@
       var hostEl = $("#host-input");
       var portEl = $("#port-input");
       var api = window.API;
-      if (!api || typeof api.testConnection !== "function" || !hostEl || !portEl) {
+      if (!savedTest && (!api || typeof api.testConnection !== "function" || !hostEl || !portEl)) {
         finish();
         return;
       }
@@ -413,11 +417,11 @@
       setStatus(t("clientOnboardTesting", "測試中…"), false);
       var result;
       try {
-        result = await api.testConnection({
+        result = await (savedTest || api.testConnection({
           host: hostEl.value,
           port: Number(portEl.value),
           token: tokenInput ? tokenInput.value : "",
-        });
+        }));
       } catch (e) {
         result = { ok: false, error: "unknown" };
       }

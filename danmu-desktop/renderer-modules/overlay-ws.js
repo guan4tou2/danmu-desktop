@@ -178,21 +178,24 @@ function initOverlayWs(config) {
   // 送一次心跳，5 秒內沒有任何訊息就判定斷線。已經斷線、正在退避的就立刻重試。
   const probeTimeout = 5000;
   let probeTimer = null;
+  // 收到的訊息數：探測用計數判斷「送出後有沒有收到東西」，不比時間戳——同
+  // 一毫秒內收到的上一則訊息會讓時間戳比較誤判。
+  let messagesReceived = 0;
   function checkAlive(trigger) {
     if (policyRejected) return;
     if (ws && ws.readyState === WebSocket.OPEN) {
       if (probeTimer) return;
       const probed = ws;
-      const sentAt = Date.now();
+      const seenBefore = messagesReceived;
       try {
-        probed.send(JSON.stringify({ type: "heartbeat", timestamp: sentAt }));
+        probed.send(JSON.stringify({ type: "heartbeat", timestamp: Date.now() }));
       } catch (_) {
         dropSocket(`${trigger}: send failed`);
         return;
       }
       probeTimer = setTimeout(() => {
         probeTimer = null;
-        if (ws === probed && probed.readyState === WebSocket.OPEN && lastHeartbeatResponse < sentAt) {
+        if (ws === probed && probed.readyState === WebSocket.OPEN && messagesReceived === seenBefore) {
           connectionLost = true;
           dropSocket(`${trigger}: no reply in ${probeTimeout / 1000}s`);
         }
@@ -630,6 +633,7 @@ function initOverlayWs(config) {
 
     ws.onmessage = (event) => {
       lastHeartbeatResponse = Date.now();
+      messagesReceived++;
       reconnectAttempts = 0;
 
       let txt = event.data;

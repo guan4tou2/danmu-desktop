@@ -598,15 +598,23 @@ def serve_user_font(filename):
     return send_from_directory(state.USER_FONTS_DIR, filename)
 
 
-def settings_version() -> str:
-    """Short fingerprint of what GET /get_settings returns right now."""
-    body = json.dumps(get_options(), sort_keys=True, ensure_ascii=False, default=str)
+def settings_version(options=None) -> str:
+    """Short fingerprint of what GET /get_settings returns (now, or for ``options``)."""
+    if options is None:
+        options = get_options()
+    body = json.dumps(options, sort_keys=True, ensure_ascii=False, default=str)
     return format(zlib.crc32(body.encode("utf-8")), "08x")
 
 
 @api_bp.route("/get_settings", methods=["GET"])
 def get_settings():
-    return _json_response(get_options(), 200)
+    # 版本跟內容出自同一份快照：觀眾頁記下這個版本，之後 /session/public-state
+    # 的版本相同就不再抓。用 /session/public-state 那一刻的版本配這裡的內容，
+    # 中間若剛好有人改設定，兩邊會對不上。
+    options = get_options()
+    response = _json_response(options, 200)
+    response.headers["X-Settings-Version"] = settings_version(options)
+    return response
 
 
 @api_bp.route("/display-layer", methods=["GET"])

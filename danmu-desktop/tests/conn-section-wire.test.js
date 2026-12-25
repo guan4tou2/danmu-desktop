@@ -149,6 +149,30 @@ describe("initConnSection", () => {
     );
   });
 
+  test("a cleared password field is saved as empty, not replaced by the old password", () => {
+    const { initConnSection } = require("../renderer-modules/conn-section-wire");
+    initConnSection();
+    document.getElementById("ws-token-input").value = "";
+    document.getElementById("conn-server-input").value = "127.0.0.1:14443";
+    document.querySelector("[data-conn-edit-save]").click();
+    expect(mockSaveSettings).toHaveBeenLastCalledWith("127.0.0.1", "14443", 2, true, "");
+  });
+
+  test("saving announces the connection test it started", () => {
+    const { initConnSection } = require("../renderer-modules/conn-section-wire");
+    initConnSection();
+    const started = Promise.resolve({ ok: true });
+    mockConnTestStart.mockReturnValueOnce(started);
+    const seen = [];
+    const onSaved = (e) => seen.push(e.detail.test);
+    document.addEventListener("conn:saved", onSaved);
+    document.getElementById("conn-server-input").value = "127.0.0.1:14443";
+    document.querySelector("[data-conn-edit-save]").click();
+    document.removeEventListener("conn:saved", onSaved);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toBe(started);
+  });
+
   test("ESC in edit mode reverts the unsaved value and closes the editor (F10a)", () => {
     const { initConnSection } = require("../renderer-modules/conn-section-wire");
     const api = initConnSection();

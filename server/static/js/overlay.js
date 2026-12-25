@@ -420,20 +420,22 @@
   var CONNECT_TIMEOUT = 10000;
   var probeTimer = null;
   var connectTimer = null;
+  // 收到的訊息數（探測用計數判斷，不比時間戳；見 overlay-ws.js）。
+  var messagesReceived = 0;
   function checkAlive(trigger) {
     if (ws && ws.readyState === WebSocket.OPEN) {
       if (probeTimer) return;
       var probed = ws;
-      var sentAt = Date.now();
+      var seenBefore = messagesReceived;
       try {
-        probed.send(JSON.stringify({ type: "heartbeat", timestamp: sentAt }));
+        probed.send(JSON.stringify({ type: "heartbeat", timestamp: Date.now() }));
       } catch (_) {
         dropSocket(trigger + ": send failed");
         return;
       }
       probeTimer = setTimeout(function () {
         probeTimer = null;
-        if (ws === probed && probed.readyState === WebSocket.OPEN && lastHeartbeatResponse < sentAt) {
+        if (ws === probed && probed.readyState === WebSocket.OPEN && messagesReceived === seenBefore) {
           dropSocket(trigger + ": no reply in " + PROBE_TIMEOUT / 1000 + "s");
         }
       }, PROBE_TIMEOUT);
@@ -531,6 +533,7 @@
 
     ws.onmessage = function (event) {
       lastHeartbeatResponse = Date.now();
+      messagesReceived++;
       reconnectAttempts = 0;
       // Hide CONNECTING state on the first real message (beats the 500ms timer).
       if (!connectingDidHide) hideConnecting();

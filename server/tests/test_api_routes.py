@@ -44,6 +44,14 @@ def test_public_state_settings_version_tracks_settings(client):
     assert client.get("/session/public-state").get_json()["settings_version"] == first
 
 
+def test_get_settings_carries_its_own_version(client):
+    """版本標頭跟內容出自同一份快照，與 /session/public-state 的版本同一套算法。"""
+    res = client.get("/get_settings")
+    version = res.headers.get("X-Settings-Version")
+    assert re.fullmatch(r"[0-9a-f]{8}", version)
+    assert client.get("/session/public-state").get_json()["settings_version"] == version
+
+
 # ---------------------------------------------------------------------------
 # /fonts and /api/fonts
 # ---------------------------------------------------------------------------

@@ -2574,6 +2574,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const _getJson = (url) => fetch(url, { credentials: "same-origin" })
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null);
+  // 設定內容與它自己的版本（回應標頭，跟內容出自同一份快照）。
+  const _getSettings = () => fetch("/get_settings", { credentials: "same-origin" })
+    .then((r) => (r.ok
+      ? r.json().then((body) => ({ body, version: r.headers.get("X-Settings-Version") }))
+      : null))
+    .catch(() => null);
   async function _pollViewerState() {
     const seq = ++pollSequence;
     const sessionFetch = _getJson("/session/public-state");
@@ -2583,9 +2589,11 @@ document.addEventListener("DOMContentLoaded", () => {
     const settingsFetch = sessionFetch.then((s) => {
       const version = s && s.settings_version;
       if (version && version === _settingsVersion) return null; // 沒變
-      return _getJson("/get_settings").then((settings) => {
-        if (settings && version) fetchedVersion = version;
-        return settings;
+      return _getSettings().then((got) => {
+        if (!got) return null;
+        // 舊伺服器沒有這個標頭：不記版本，下一輪照舊再抓。
+        if (got.version) fetchedVersion = got.version;
+        return got.body;
       });
     });
     const fetches = [

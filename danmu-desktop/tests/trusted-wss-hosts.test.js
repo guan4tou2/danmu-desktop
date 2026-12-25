@@ -55,6 +55,15 @@ describe("trustedWssHosts", () => {
   test("trims surrounding whitespace from host before storing", () => {
     trustedWssHosts.add("  a.example  ", 443);
     expect(trustedWssHosts.has("a.example", 443)).toBe(true);
-    expect(trustedWssHosts.has("  a.example  ", 443)).toBe(false);
+    // 查詢也用同一個正規化，前後空白不影響結果。
+    expect(trustedWssHosts.has("  a.example  ", 443)).toBe(true);
+  });
+
+  test("host names are case-insensitive for add, has and remove", () => {
+    trustedWssHosts.add("Example.COM", 443);
+    expect(trustedWssHosts.has("example.com", 443)).toBe(true);
+    expect(trustedWssHosts.snapshot()).toEqual(["example.com:443"]);
+    trustedWssHosts.remove("EXAMPLE.com", 443);
+    expect(trustedWssHosts.snapshot()).toEqual([]);
   });
 });

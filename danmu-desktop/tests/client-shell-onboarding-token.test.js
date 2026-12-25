@@ -126,3 +126,16 @@ test("fixing an invalid address clears the format error", async () => {
   expect(calls).toHaveLength(1);
   expect(dialog().hidden).toBe(true);
 });
+
+test("waits for the test the save button started instead of testing twice", async () => {
+  mountShell();
+  // 真的儲存流程會廣播它啟動的測試；精靈要等那一個，不再自己呼叫 testConnection。
+  document.querySelector("[data-conn-edit-save]").addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("conn:saved", {
+      detail: { test: Promise.resolve({ ok: false, error: "unauthorized" }) },
+    }));
+  });
+  await submit("danmu.example.com:4000");
+  expect(calls).toHaveLength(0);
+  expect(tokenBlock().hidden).toBe(false);
+});
