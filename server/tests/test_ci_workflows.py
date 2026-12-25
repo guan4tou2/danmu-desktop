@@ -285,13 +285,129 @@ def test_desktop_release_attests_and_verifies_all_files_before_upload():
 
 
 def test_browser_tests_run_in_their_own_job_and_still_gate_releases():
-    """瀏覽器模組拆到 browser-test 工作平行跑（2026-12-22，CI 時間減半）。
-    拆開後兩件事不能漏：主測試工作不重跑它們，而且兩個發行工作仍要等它通過。"""
+    """瀏覽器模組分組平行跑（2026-12-25）。三件事不能漏：主測試工作不重跑它們、
+    矩陣恰好涵蓋 test_browser_isolated.py 的每個模組一次、發行工作仍要等 browser-test。"""
+    from tests.test_browser_isolated import _BROWSER_MODULES
+
     jobs = workflow_jobs("test")
-    main_run = "\n".join(step.get("run", "") for step in jobs["test"]["steps"])
-    browser_run = "\n".join(step.get("run", "") for step in jobs["browser-test"]["steps"])
-    assert "--ignore=tests/test_browser_isolated.py" in main_run
-    assert "tests/test_browser_isolated.py" in browser_run
-    assert "playwright install" in browser_run
+    shard_run = "\n".join(step.get("run", "") for step in jobs["pytest-shard"]["steps"])
+    assert "grep -v '^tests/test_browser_'" in shard_run
+    module_job = jobs["browser-module"]
+    groups = module_job["strategy"]["matrix"]["module"]
+    listed = [module for group in groups for module in group.split()]
+    assert sorted(listed) == sorted(_BROWSER_MODULES)
+    assert len(listed) == len(set(listed))
+    assert module_job["strategy"]["fail-fast"] is False
+    module_run = "\n".join(step.get("run", "") for step in module_job["steps"])
+    assert "playwright install" in module_run
+    assert "for module in ${{ matrix.module }}" in module_run
+    assert 'pytest -v "$module"' in module_run
+    gate = jobs["browser-test"]
+    assert gate["if"] == "always()"
+    assert set(gate["needs"]) == {"plan", "browser-module"}
+    assert 'PLAN" == success' in gate["steps"][0]["run"]
     for release in ("desktop-release", "server-release"):
         assert "browser-test" in jobs[release]["needs"], release
+
+
+REQUIRED_CHECKS = ("test", "browser-test", "js-test", "e2e", "pre-commit", "pip-audit")
+
+
+def test_required_checks_always_report():
+    """沒有 paths 篩選：被篩掉的 workflow 不回報必過檢查，純文件 PR 就合不了。
+    改由 plan 工作決定要不要跑；必過檢查的工作名稱不能改。"""
+    on = yaml.safe_load((REPO_ROOT / ".github/workflows/test.yml").read_text(encoding="utf-8"))[
+        True
+    ]
+    for event in ("push", "pull_request"):
+        assert "paths" not in on[event], event
+    jobs = workflow_jobs("test")
+    for name in REQUIRED_CHECKS:
+        assert name in jobs, name
+    for name in ("pytest-shard", "browser-module", "js-test", "e2e"):
+        assert jobs[name]["if"] == "needs.plan.outputs.run_tests == 'true'", name
+    plan = (REPO_ROOT / "scripts/ci-plan.sh").read_text(encoding="utf-8")
+    assert "REQUIRED_CHECKS=(test browser-test js-test e2e pre-commit)" in plan
+    assert 'run_tests=true\nreason="default"' in plan.replace("\r", "")
+
+
+def test_releases_tolerate_skipped_tests_but_not_failed_ones():
+    jobs = workflow_jobs("test")
+    for release, output in (("desktop-release", "desktop"), ("server-release", "image")):
+        condition = jobs[release]["if"]
+        assert "!cancelled()" in condition
+        assert "!contains(needs.*.result, 'failure')" in condition
+        assert "!contains(needs.*.result, 'cancelled')" in condition
+        assert f"needs.publish-plan.outputs.{output} == 'true'" in condition
+        for need in ("plan", "test", "browser-test", "js-test", "e2e", "pre-commit", "pip-audit"):
+            assert need in jobs[release]["needs"], (release, need)
+
+
+def test_system_e2e_runs_in_ci_against_a_real_server():
+    steps = workflow_jobs("test")["e2e"]["steps"]
+    (system,) = [s for s in steps if "system-*.spec.js" in s.get("run", "")]
+    assert system["env"]["DANMU_E2E_SERVER"] == "http://127.0.0.1:4000"
+    assert "ADMIN_PASSWORD=test PORT=4000" in system["run"]
+    assert "xvfb-run" in system["run"]
+
+
+def test_deploy_needs_approval_and_never_fires_on_production():
+    deploy = workflow_jobs("test")["deploy"]
+    assert deploy["environment"]["name"] == "production"
+    assert "server-release" in deploy["needs"]
+    assert deploy["concurrency"]["cancel-in-progress"] is False
+    run = "\n".join(step.get("run", "") for step in deploy["steps"])
+    assert "StrictHostKeyChecking=yes" in run
+    assert "scripts/smoke-prod.sh" in run
+    smoke = (REPO_ROOT / "scripts/smoke-prod.sh").read_text(encoding="utf-8")
+    code = "\n".join(line for line in smoke.splitlines() if not line.lstrip().startswith("#"))
+    assert "/fire" not in code
+    assert "-X" not in code and "--data" not in code
+
+
+def test_pytest_shards_cover_every_test_file_once_and_keep_the_coverage_floor():
+    import re
+
+    jobs = workflow_jobs("test")
+    shard = jobs["pytest-shard"]
+    shards = shard["strategy"]["matrix"]["shard"]
+    run = next(s["run"] for s in shard["steps"] if "pytest" in s.get("run", ""))
+    n = int(re.search(r"-v n=(\d+)", run).group(1))
+    assert shards == list(range(1, n + 1))
+    assert "--cov-fail-under=0" in run
+    tests_dir = REPO_ROOT / "server" / "tests"
+    files = sorted(
+        f"tests/{p.name}"
+        for p in tests_dir.glob("test_*.py")
+        if not p.name.startswith("test_browser_")
+    )
+    split = [[f for i, f in enumerate(files) if i % n == k - 1] for k in shards]
+    assert sorted(sum(split, [])) == files
+    assert all(split)
+    gate = jobs["test"]
+    assert gate["if"] == "always()"
+    assert set(gate["needs"]) == {"plan", "pytest-shard"}
+    gate_run = "\n".join(s.get("run", "") for s in gate["steps"])
+    assert "coverage combine" in gate_run
+    assert "uv run coverage report\n" in gate_run
+    assert "black --check" in gate_run and "flake8" in gate_run
+
+
+def test_docs_the_tests_read_are_not_treated_as_documentation_only():
+    """純文件的變更會略過測試；測試會讀的文件改了卻不跑測試，壞掉也不會被發現。
+    每個測試打開的根目錄 .md 都要列在 ci-plan.sh 的 TESTED_DOCS。"""
+    import re
+
+    plan = (REPO_ROOT / "scripts/ci-plan.sh").read_text(encoding="utf-8")
+    tested = re.search(r"^TESTED_DOCS='(.+)'$", plan, re.M).group(1)
+    pattern = re.compile(tested)
+    tests_dir = REPO_ROOT / "server" / "tests"
+    names = set()
+    for path in tests_dir.glob("*.py"):
+        names.update(
+            re.findall(r"[\"']([A-Za-z0-9_-]+\.md)[\"']", path.read_text(encoding="utf-8"))
+        )
+    read = {name for name in names if (REPO_ROOT / name).is_file()} | {"docs/FEATURES.md"}
+    assert read, "expected the tests to read some root documentation"
+    for name in sorted(read):
+        assert pattern.match(name), f"{name} is read by a test but not in TESTED_DOCS"

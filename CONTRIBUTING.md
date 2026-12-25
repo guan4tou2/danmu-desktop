@@ -41,7 +41,9 @@ Python 使用 Black、isort、flake8。JavaScript 依同目錄的模組形式與
 
 ## 測試 / Testing
 
-從下表挑選與改動相符的檢查。指令由根目錄執行。
+推送前執行 `make preflight`，約 2 分鐘，跑的是 CI 會擋的檢查：pre-commit、flake8、產生檔是否過期、CSS token、兩邊的 jest，以及 CHANGELOG。`make preflight FULL=1` 會加跑 pytest 與瀏覽器測試，約 10 分鐘。產生檔過期時，preflight 會直接重建，提交重建後的檔案即可。
+
+只想跑單一範圍時，從下表挑選。指令由根目錄執行。
 
 | 範圍 | 指令 |
 |---|---|
@@ -52,6 +54,7 @@ Python 使用 Black、isort、flake8。JavaScript 依同目錄的模組形式與
 | Electron 視窗 | `(cd danmu-desktop && npm run build:webpack && npm run test:e2e -- e2e/visual-quality.spec.js)` |
 | CSS 設計 token | `make lint-css` |
 | Python 格式 | `(cd server && uv run black --check . && uv run isort --check-only . && uv run flake8 .)` |
+| 系統 e2e（Electron、瀏覽器、真伺服器） | 另開終端機執行 `ADMIN_PASSWORD=test PORT=4000 make run`，再執行 `(cd danmu-desktop && npm run build:webpack && npm run test:system)` |
 
 要安裝專案的提交前檢查，可執行 `uv tool install pre-commit`，再執行 `pre-commit install`。跨端測試會操作場次、發送訊息或變更設定，請使用獨立測試環境，詳見[開發指南](docs/DEVELOPMENT.md)。
 
@@ -115,8 +118,8 @@ cd server && npm run build:admin-js
   3. `git commit -m "feat: ..."`
   4. `git push` & 開 PR
 - PR checklist / 檢查：
-  - 測試通過
-  - pre-commit 無錯
+  - `make preflight` 通過
+  - 改到使用者、維運者或插件作者會察覺的行為時，在 `CHANGELOG.md` 的 `## [Unreleased]` 加一行。CI 的 Changelog 檢查會擋下改了產品程式碼卻沒加的 PR；只改測試、CI 或重構時，替 PR 加上 `no-changelog` 標籤，本機則用 `SKIP_LABEL=true make preflight`
   - 文件同步更新
   - Commit 訊息符合規範
 

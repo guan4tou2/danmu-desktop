@@ -93,6 +93,10 @@ def viewer_page(browser_session, live_url):
     context = browser_session.new_context(locale="zh-TW")
     page = context.new_page()
     yield page, live_url
+    # 測試裡的攔截函式會呼叫 route.fetch()。頁面關閉時它若還在等回應，會丟
+    # "Response has been disposed"，在收尾階段算成 ERROR（CI 偶發）。先撤掉
+    # 所有攔截，並忽略正在進行中那一筆的錯誤。
+    page.unroute_all(behavior="ignoreErrors")
     page.close()
     context.close()
 
