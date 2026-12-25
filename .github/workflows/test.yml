@@ -412,6 +412,18 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: 1
         run: xvfb-run --auto-servernum npx playwright test
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-node-${{ runner.os }}-${{ hashFiles('danmu-desktop/package-lock.json') }}
+
+      - name: Install Playwright Chromium
+        # The system specs drive a browser next to Electron (admin, viewer,
+        # overlay); the Electron-only specs above do not need it.
+        working-directory: danmu-desktop
+        run: npx playwright install --with-deps chromium
+
       - name: Run system e2e (Electron, browser and a real server)
         # e2e/system-*.spec.js skip without DANMU_E2E_SERVER, so the step above
         # does not run them. Without this step 19 of them broke unnoticed.
