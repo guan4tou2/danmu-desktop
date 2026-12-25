@@ -528,3 +528,27 @@ def test_factory_reset_endpoint_applies_runtime_reset(client, tmp_path, monkeypa
     assert "webhooks.json" in body["removed"]
     assert not (runtime / "webhooks.json").exists()
     assert (runtime / "keep.png").exists()
+
+
+def test_manifest_names_files_an_export_leaves_out_for_size(
+    client, isolated_backup_dirs, monkeypatch
+):
+    """超過單檔上限的檔案不會進備份；清單要說出是哪幾個，管理頁才能提醒。"""
+    areas = backup_svc.areas
+    effects = isolated_backup_dirs["effects"]
+    (effects / "huge.dme").write_text("x" * 200, encoding="utf-8")
+    small = areas._Area("effects", effects, "effects", *areas._RULES["effects"])._replace(
+        max_size=100
+    )
+    monkeypatch.setattr(
+        areas,
+        "_INCLUDE_DIRS",
+        [small if e[0] == "effects" else e for e in areas._INCLUDE_DIRS],
+    )
+    login(client)
+    body = client.get("/admin/backup/manifest").get_json()
+    paths = {f["path"] for f in body["files"]}
+    assert "effects/demo.dme" in paths and "effects/huge.dme" not in paths
+    assert body["oversized"] == [
+        {"label": "effects", "path": "effects/huge.dme", "size": 200, "limit": 100, "option": ""}
+    ]

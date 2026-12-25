@@ -33,6 +33,10 @@
   var _state = {
     sessions: [],
     total: 0,
+    // 封存場次一次抓幾場；「全部顯示」會調高。archiveTotal 是封存總數。
+    archiveLimit: 100,
+    archiveShown: 0,
+    archiveTotal: 0,
     // 匯出面板：開著的場次 id、選的格式、個資開關（預設關）
     exportId: null,
     exportExtra: null,
@@ -138,7 +142,18 @@
         + '</div>';
     }).join("");
 
-    bodyEl.innerHTML = _buildTableHead() + rows;
+    // 封存超過一次抓的場數時說清楚，並給一顆「全部顯示」：原本更早的場次
+    // 在列表上完全找不到。
+    var more = "";
+    // 已經是一次能抓的上限（1000）就不再給按鈕：再按也是同一批。
+    if (_state.archiveTotal > _state.archiveShown && _state.archiveLimit < 1000) {
+      more = '<div class="admin-sessions-more">'
+        + '<span>' + _escHtml(ServerI18n.t("sessionsShowingRecent", { n: _state.archiveShown, total: _state.archiveTotal })) + '</span>'
+        + '<button type="button" class="admin-ui-action" data-sessions-show-all>'
+        +   _escHtml(ServerI18n.t("sessionsShowAll")) + '</button>'
+        + '</div>';
+    }
+    bodyEl.innerHTML = _buildTableHead() + rows + more;
   }
 
   // ── 匯出面板（設計稿 08 · H1）────────────────────────────────────────────
@@ -286,16 +301,21 @@
       // Fetch both the explicit archive (managed lifecycle) and the
       // history-derived sessions (fallback for older data before lifecycle was added).
       var [archiveRes, derivedRes] = await Promise.all([
-        fetch("/admin/session/archive?limit=100", { credentials: "same-origin" }),
+        fetch("/admin/session/archive?limit=" + _state.archiveLimit, { credentials: "same-origin" }),
         fetch("/admin/sessions?hours=168", { credentials: "same-origin" }),
       ]);
 
       var archiveSessions = [];
       var derivedSessions = [];
+      // 封存抓失敗就不要沿用上一次的「共 N 場」。
+      _state.archiveShown = 0;
+      _state.archiveTotal = 0;
 
       if (archiveRes.ok) {
         var archiveData = await archiveRes.json();
         archiveSessions = Array.isArray(archiveData.sessions) ? archiveData.sessions : [];
+        _state.archiveShown = archiveSessions.length;
+        _state.archiveTotal = Number(archiveData.total) || archiveSessions.length;
         // Mark archive sessions as explicitly managed
         archiveSessions.forEach(function (s) { s._explicit = true; });
       }
@@ -401,6 +421,11 @@
     if (!page) return;
 
     page.addEventListener("click", function (e) {
+      if (e.target.closest("[data-sessions-show-all]")) {
+        _state.archiveLimit = 1000;
+        _fetchSessions();
+        return;
+      }
       var openBtn = e.target.closest("[data-sessions-export-open]");
       if (openBtn) {
         e.stopPropagation();

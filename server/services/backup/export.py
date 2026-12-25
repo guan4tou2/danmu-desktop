@@ -32,7 +32,9 @@ logger = logging.getLogger(__package__)
 _BACKUP_VERSION = "1"
 
 
-def _iter_export_files(options: Iterable[str] = ()):
+def _iter_export_files(
+    options: Iterable[str] = (), oversized: Optional[List[Dict[str, Any]]] = None
+):
     """Yield (area, path, arc_name, credential kind or None) for every file
     an export contains. An area with an ``option`` is included only when that
     option is in *options*.
@@ -64,9 +66,20 @@ def _iter_export_files(options: Iterable[str] = ()):
                 continue
             if area.max_size:
                 try:
-                    if f.stat().st_size > area.max_size:
+                    file_size = f.stat().st_size
+                    if file_size > area.max_size:
                         # A restore would refuse it; say so here instead.
                         logger.warning("backup pack skip %s: over %d bytes", f, area.max_size)
+                        if oversized is not None:
+                            oversized.append(
+                                {
+                                    "label": area.label,
+                                    "path": arc_name,
+                                    "size": file_size,
+                                    "limit": area.max_size,
+                                    "option": area.option,
+                                }
+                            )
                         continue
                 except OSError:
                     continue
@@ -91,6 +104,16 @@ def inventory(options: Iterable[str] = EXPORT_OPTIONS) -> List[Dict[str, Any]]:
             continue
         files.append({"label": area.label, "path": arc_name, "size": size, "option": area.option})
     return files
+
+
+def oversized_files(options: Iterable[str] = EXPORT_OPTIONS) -> List[Dict[str, Any]]:
+    """Files an export leaves out because they are over their area's per-file
+    limit (label, path, size, limit, option), so the admin page can name them
+    instead of only the server log."""
+    found: List[Dict[str, Any]] = []
+    for _ in _iter_export_files(options, oversized=found):
+        pass
+    return found
 
 
 def _sha256(buf: bytes) -> str:

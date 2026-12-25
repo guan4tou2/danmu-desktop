@@ -135,10 +135,15 @@ def test_send_reports_status_without_raising(mod):
             seen["source"] = self.headers.get("X-Fire-Source")
             seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             code = 401 if self.headers.get("X-Fire-Token") == "bad" else 200
+            # 待機中的伺服器回 200，但訊息只是排隊，還沒上螢幕。
+            body = {
+                "standby": b'{"status": "queued", "reason": "broadcast_standby"}',
+                "full": b'{"status": "queued"}',
+            }.get(seen["body"]["text"], b"{}")
             self.send_response(code)
-            self.send_header("Content-Length", "2")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(b"{}")
+            self.wfile.write(body)
 
         def log_message(self, *a):
             pass
@@ -150,6 +155,9 @@ def test_send_reports_status_without_raising(mod):
         assert mod.send(mod.build_request(base, "good", "hi")) == (200, "sent")
         assert seen["source"] == mod.SOURCE and seen["body"]["text"] == "hi"
         assert mod.send(mod.build_request(base, "bad", "hi"))[0] == 401
+        status, reason = mod.send(mod.build_request(base, "good", "standby"))
+        assert status == 200 and reason == mod.QUEUED_STANDBY
+        assert mod.send(mod.build_request(base, "good", "full")) == (200, mod.QUEUED_FULL)
     finally:
         srv.shutdown()
         srv.server_close()

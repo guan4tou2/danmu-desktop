@@ -257,7 +257,12 @@
       }
       packManifest = await r.json();
       renderPackSummary();
-      if (recEl) recEl.textContent = t("backupSizeOnly", { size: size((packManifest.options || {}).records) });
+      if (recEl) {
+        recEl.textContent = t("backupSizeOnly", { size: size((packManifest.options || {}).records) });
+        // 超過單檔上限的紀錄不會進備份；原本只寫在伺服器記錄裡，勾了還以為有帶到。
+        const left = oversizedNote((packManifest.oversized || []).filter((f) => f.option === "records"));
+        if (left) recEl.textContent += " " + left;
+      }
     } catch (_) {
       el.textContent = t("backupPreviewFailedNetwork");
     }
@@ -274,7 +279,18 @@
     const total = (j.total_bytes || 0) + (withRecords ? (j.options || {}).records || 0 : 0);
     let text = t("backupPackSizeSummary", { count: j.file_count || 0, size: size(total) });
     if (total > MAX_PACK_BYTES) text += " " + t("backupPackOverRestoreLimit");
+    const left = oversizedNote((j.oversized || []).filter((f) => !f.option));
+    if (left) text += " " + left;
     el.textContent = text;
+  }
+
+  // 「不會放進備份（超過單檔上限）：danmu_history.jsonl（70.0 MB）」
+  function oversizedNote(files) {
+    if (!files.length) return "";
+    const names = files.map((f) =>
+      window.AdminUtils.withNote(String(f.path || "").split("/").pop(), size(f.size))
+    );
+    return t("backupOversizedSkipped", { files: window.AdminUtils.joinList(names) });
   }
 
   async function fetchAssetPackSummary() {

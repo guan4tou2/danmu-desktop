@@ -37,10 +37,9 @@
     <span class="overlay-idle-corner is-bl" aria-hidden="true"></span>
     <span class="overlay-idle-corner is-br" aria-hidden="true"></span>
 
-    <!-- Top bar — Danmu Fire 顯示層 | version | state chip -->
+    <!-- Top bar: Danmu Fire 顯示層, version, state chip (spacing from CSS) -->
     <div class="overlay-idle-topbar" aria-hidden="true">
       <span class="overlay-idle-topbar-brand">Danmu Fire 顯示層</span>
-      <span class="overlay-idle-topbar-sep">|</span>
       <span class="overlay-idle-topbar-meta">v{{ app_version }}{% if join_reachable %}<span class="overlay-idle-topbar-join">{{ join_label }}</span>{% endif %}</span>
       <span class="overlay-idle-topbar-state" id="overlayIdleTopbarState">
         <span class="overlay-idle-topbar-dot" aria-hidden="true"></span>
@@ -82,7 +81,7 @@
       {% endif %}
 
       <div class="overlay-idle-note" id="overlayIdleNote">
-        或輸入 6 碼連線碼: <span class="overlay-idle-pair-code" id="overlayIdlePairCode" style="font-family: var(--font-mono, ui-monospace, monospace);">··-··-··</span>
+        或輸入 6 碼連線碼：<span class="overlay-idle-pair-code" id="overlayIdlePairCode" style="font-family: var(--font-mono, ui-monospace, monospace);">··-··-··</span>
       </div>
 
       <div class="overlay-idle-actions" id="overlayIdleActions">

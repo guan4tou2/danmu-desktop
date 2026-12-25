@@ -124,7 +124,7 @@ function initOverlayWs(config) {
     return Math.round(capped + jitter);
   }
 
-  function sendConnectionStatus(status, attempt, maxAttempts) {
+  function sendConnectionStatus(status, attempt, maxAttempts, reason) {
     if (statusSendTimeout) {
       clearTimeout(statusSendTimeout);
       statusSendTimeout = null;
@@ -135,13 +135,13 @@ function initOverlayWs(config) {
     statusSendTimeout = setTimeout(() => {
       if (window.API && typeof window.API.sendConnectionStatus === "function") {
         try {
-          window.API.sendConnectionStatus(status, attempt, maxAttempts);
+          window.API.sendConnectionStatus(status, attempt, maxAttempts, reason);
           lastSentStatus = status;
         } catch (e) {
           console.error("Error sending connection status:", e.message);
         }
       } else {
-        setTimeout(() => sendConnectionStatus(status, attempt, maxAttempts), 100);
+        setTimeout(() => sendConnectionStatus(status, attempt, maxAttempts, reason), 100);
       }
       statusSendTimeout = null;
     }, 200);
@@ -520,7 +520,14 @@ function initOverlayWs(config) {
       if (event.code === 1008) {
         policyRejected = true;
         console.error("WebSocket rejected by server (1008):", event.reason);
-        sendConnectionStatus("connection-failed");
+        // 伺服器關閉時寫明原因：連線密碼不對是 "unauthorized"，其餘（例如
+        // Origin 不在允許清單）都算被拒絕。主視窗依此換掉「請確認位址」的說明。
+        sendConnectionStatus(
+          "connection-failed",
+          undefined,
+          undefined,
+          event.reason === "unauthorized" ? "unauthorized" : "rejected"
+        );
         reconnectAttempts = maxReconnectAttempts;
         return;
       }

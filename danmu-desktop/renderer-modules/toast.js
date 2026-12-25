@@ -39,7 +39,8 @@ function showToast(message, type = "info", duration) {
   const textWrapper = document.createElement("div");
   textWrapper.className = "flex-1";
   const p = document.createElement("p");
-  p.className = "text-sm font-medium text-slate-100";
+  // 文字色跟著主題（桌面版是淺色底；原本寫死 slate-100，淺底上幾乎看不見）。
+  p.className = "toast-text text-sm font-medium";
   p.textContent = message; // 使用 textContent，確保 message 不被解析為 HTML
   textWrapper.appendChild(p);
 
@@ -71,6 +72,7 @@ function showToast(message, type = "info", duration) {
     toast.classList.add("opacity-0", "translate-x-full");
     setTimeout(() => toast.remove(), 300);
   }, lifespanMs);
+  return toast;
 }
 
 module.exports = { showToast };

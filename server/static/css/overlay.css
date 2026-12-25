@@ -686,3 +686,43 @@ body.is-light-stage .danmu-wrapper > span.is-dark-ink {
   -webkit-text-stroke: 0 !important;
   text-shadow: var(--stage-dark-ink-glow) !important;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * 斷線提示：重連失敗 3 次以上時左下角的小卡片（overlay.js _showSilentMode）。
+ * 只佔角落，其餘保持透明：OBS 瀏覽器來源也用這一頁，不能把直播蓋黑。
+ * ══════════════════════════════════════════════════════════════════════ */
+.overlay-silent {
+  position: fixed;
+  left: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 9090;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: min(420px, calc(100vw - 2 * var(--space-4)));
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--hud-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--hud-bg1);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui, system-ui);
+  font-size: var(--text-caption);
+  pointer-events: none;
+}
+.overlay-silent__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body);
+}
+.overlay-silent__dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hud-amber);
+}
+.overlay-silent__line {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}

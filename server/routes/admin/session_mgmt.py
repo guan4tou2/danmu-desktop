@@ -126,13 +126,15 @@ def session_settings():
 @require_login
 def session_archive():
     """Return archived (closed) sessions newest-first."""
-    limit = max(1, min(request.args.get("limit", 50, type=int), 200))
-    records = session_service.get_archive(limit=limit)
+    limit = max(1, min(request.args.get("limit", 50, type=int), 1000))
+    every = session_service.get_archive(limit=None)
+    records = every[:limit]
     # 列表只要數量；完整的投票結果與提問在單一場次的端點。
     for rec in records:
         rec["poll_count"] = len(rec.pop("polls", None) or [])
         rec["question_count"] = len(rec.pop("questions", None) or [])
-    return _json_response({"sessions": records, "total": len(records)})
+    # total 是封存的總場次，不是這一頁的筆數：列表要能說「共 N 場」。
+    return _json_response({"sessions": records, "total": len(every)})
 
 
 @admin_bp.route("/session/archive/<session_id>", methods=["GET"])
@@ -165,7 +167,8 @@ def session_archive_detail(session_id):
         return _json_response({"session": sess, "records": [], "density": []})
 
     # 2. Search closed archive
-    records = session_service.get_archive(limit=500)
+    # 整份封存都找：原本只看最近 500 場，更早的場次連直接開網址都 404。
+    records = session_service.get_archive(limit=None)
     sess = next((r for r in records if r.get("id") == session_id), None)
     if not sess:
         return _json_response({"error": "Session not found"}, 404)

@@ -228,6 +228,8 @@ def backup_manifest():
                 for opt in backup_svc.EXPORT_OPTIONS
             },
             "files": included,
+            # Over the per-file limit, so left out of the export.
+            "oversized": backup_svc.oversized_files(),
         }
     )
 

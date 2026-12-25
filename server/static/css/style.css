@@ -5086,128 +5086,6 @@ body.admin-rcb-exhausted .admin-app-shell { opacity: 0.3; }
 }
 .admin-eoff__home:hover { text-decoration: underline; }
 
-/* ─── Overlay Silent Mode (design v4-r6 OverlaySilentMode) ──────────
-   Full-screen chrome that takes over the overlay after 3 failed WS
-   reconnect attempts. Concentric pulsing rings + dim Danmu Fire brand
-   + attempt counter + last-connected + target WS URL. */
-.overlay-silent {
-  position: fixed; inset: 0; z-index: 9090;
-  background: #000;
-  color: var(--color-text-primary);
-  font-family: var(--font-ui, system-ui);
-  overflow: hidden;
-}
-.overlay-silent::before {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  opacity: 0.025;
-  background-image: repeating-linear-gradient(0deg,
-    color-mix(in srgb, var(--color-white) 10%, transparent) 0,
-    color-mix(in srgb, var(--color-white) 10%, transparent) 1px,
-    transparent 1px,
-    transparent 3px);
-}
-.overlay-silent::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  opacity: 0.04;
-  background-image:
-    linear-gradient(rgba(56, 189, 248, 0.45) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 189, 248, 0.45) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, transparent 60%);
-  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 0%, transparent 60%);
-}
-.overlay-silent__chrome {
-  position: absolute; top: 16px; left: 20px; right: 20px;
-  display: flex; align-items: center; gap: var(--space-3);
-}
-.overlay-silent__brand {
-  font-family: var(--font-display);
-  font-size: var(--text-title2);
-  color: rgba(125, 211, 252, 0.21);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.overlay-silent__mode {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 1.5px;
-  color: rgba(148, 163, 184, 0.33);
-}
-.overlay-silent__pill {
-  padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm);
-  background: rgba(255, 77, 79, 0.08);
-  border: 1px solid rgba(255, 77, 79, 0.15);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption);
-  color: rgba(255, 77, 79, 0.67);
-  letter-spacing: 1px;
-  display: flex; align-items: center; gap: var(--space-1);
-}
-.overlay-silent__pill-dot {
-  width: 6px; height: 6px; border-radius: 50%;
-  background: rgba(255, 77, 79, 0.53);
-}
-.overlay-silent__center {
-  position: absolute; top: 50%; left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-}
-.overlay-silent__ring {
-  border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
-  margin: 0 auto;
-}
-.overlay-silent__ring--outer {
-  width: 80px; height: 80px;
-  border: 2px solid rgba(255, 77, 79, 0.21);
-}
-.overlay-silent__ring--inner {
-  width: 48px; height: 48px;
-  border: 1.5px solid rgba(255, 77, 79, 0.33);
-}
-.overlay-silent__core {
-  width: 12px; height: 12px; border-radius: 50%;
-  background: rgba(255, 77, 79, 0.40);
-}
-.overlay-silent__title {
-  font-size: var(--text-footnote); font-weight: 600; margin-top: var(--space-5);
-  color: rgba(241, 245, 249, 0.33);
-}
-.overlay-silent__sub {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 0.5px; margin-top: var(--space-1);
-  color: rgba(148, 163, 184, 0.33);
-}
-.overlay-silent__note {
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 1.2px;
-  color: rgba(148, 163, 184, 0.27);
-  margin-top: var(--space-2);
-}
-.overlay-silent__attempt {
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  margin-top: var(--space-4);
-  padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill);
-  background: rgba(24, 34, 57, 0.53);
-  border: 1px solid var(--color-border-soft);
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 0.5px;
-  color: rgba(148, 163, 184, 0.40);
-}
-.overlay-silent__last,
-.overlay-silent__target {
-  position: absolute; bottom: 16px;
-  font-family: var(--font-mono);
-  font-size: var(--text-caption); letter-spacing: 0.5px;
-  color: rgba(148, 163, 184, 0.20);
-}
-.overlay-silent__last { left: 20px; }
-.overlay-silent__target { right: 20px; }
-@media (prefers-reduced-motion: reduce) {
-  .overlay-silent__pill-dot,
-  .overlay-silent__core { animation: none; }
-}
-
 /* ─── Dropzone 3-state (design v4-r6 DropzoneStates) ────────────────
    Lifts admin-emojis upload zone to the documented spec.
    Resting: 1.5px dashed line + bg2 + ↑ dim
@@ -8565,6 +8443,15 @@ body[data-message-drawer-open="1"] .admin-msgd-overlay { pointer-events: auto; }
    之前是依日期收合的 bucket 清單＋右側 320px 預覽欄。稿上只有一張表加一個
    匯出面板：主持人來這一頁的目的是把某一場的資料拿出去，不是回顧活動。 */
 .admin-sessions-table { display: flex; flex-direction: column; }
+.admin-sessions-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
 .admin-sessions-th,
 .admin-sessions-tr {
   display: grid;

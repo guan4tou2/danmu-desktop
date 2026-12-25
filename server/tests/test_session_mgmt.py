@@ -590,3 +590,34 @@ def test_session_end_webhook_does_not_carry_poll_results_or_questions(client, mo
     payload = next(p for e, p in sent if e == "on_session_end")
     assert payload["name"] == "Hooked"
     assert "polls" not in payload and "questions" not in payload
+
+
+# ─── /admin/session/archive：一百場以後 ──────────────────────────────────────
+
+
+def _seed_archive(n):
+    with open(session_service._ARCHIVE_FILE, "a", encoding="utf-8") as f:
+        for i in range(1, n + 1):
+            rec = {
+                "id": f"s-{i:04d}",
+                "name": f"#{i}",
+                "started_at": 1000.0 + i,
+                "ended_at": 2000.0 + i,
+            }
+            f.write(json.dumps(rec) + "\n")
+
+
+def test_archive_total_counts_every_session_not_just_the_page(client):
+    _login_csrf(client)
+    _seed_archive(120)
+    body = client.get("/admin/session/archive?limit=100").get_json()
+    assert len(body["sessions"]) == 100 and body["total"] == 120
+    assert body["sessions"][0]["id"] == "s-0120"  # newest first
+    assert len(client.get("/admin/session/archive?limit=1000").get_json()["sessions"]) == 120
+
+
+def test_the_oldest_archived_session_is_still_reachable(client):
+    _login_csrf(client)
+    _seed_archive(600)  # past the old 500-session search window
+    assert client.get("/admin/session/archive/s-0001").status_code == 200
+    assert client.get("/admin/sessions/s-0001/export?format=csv").status_code == 200

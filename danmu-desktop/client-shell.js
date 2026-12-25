@@ -252,6 +252,15 @@
         var fallback = retries > 0
           ? "無法連線到 {host}。已重試 {n} 次。請確認伺服器已啟動、網路相同，或位址是否正確。"
           : "無法連線到 {host}。請確認伺服器已啟動、網路相同，或位址是否正確。";
+        // 連得到但被伺服器拒絕時，叫人檢查位址是誤導：講真正的原因。
+        var why = document.body.dataset.connFailReason;
+        if (why === "unauthorized") {
+          key = "clientConnFailUnauthorized";
+          fallback = "{host} 拒絕連線：連線密碼錯誤或沒有填。請在「伺服器」設定輸入主辦方給的連線密碼。";
+        } else if (why === "rejected") {
+          key = "clientConnFailRejected";
+          fallback = "{host} 拒絕了這台電腦的連線。請聯絡主辦方確認伺服器設定。";
+        }
         connBannerText.textContent = t(key, fallback)
           .replace("{host}", currentHost())
           .replace("{n}", String(retries));

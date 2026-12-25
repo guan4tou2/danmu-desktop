@@ -141,9 +141,10 @@ button:disabled,
 
 /* Toast notification styles */
 
+/* 右下角：視窗只有 560px 寬，放右上角會蓋住主卡的「開啟／關閉」與連線橫幅的按鈕。 */
 #toast-container{
   position: fixed;
-  top: 1rem;
+  bottom: 1rem;
   right: 1rem;
   z-index: 9999;
   display: flex;
@@ -151,6 +152,8 @@ button:disabled,
   gap: 0.75rem;
   pointer-events: none;
 }
+
+.toast-text{ color: var(--color-text-primary); }
 
 .toast{
   pointer-events: auto;
