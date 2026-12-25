@@ -3,7 +3,7 @@
         docker-up-server docker-up-https docker-up-https-redis \
         docker-up-traefik docker-up-traefik-redis \
         docker-down docker-logs docker-restart docker-clean docker-pull \
-        gen-certs setup-env clean lint lint-css format copy-tokens
+        gen-certs setup-env clean lint lint-css format copy-tokens preflight
 
 help: ## 顯示此幫助訊息
 	@echo "可用指令："
@@ -97,6 +97,9 @@ clean: ## 清理暫存檔案
 
 lint: ## 執行程式碼檢查
 	cd server && uv run flake8 . --exclude=.venv,__pycache__,*.pyc
+
+preflight: ## 推送前跑 CI 的檢查（約 2 分鐘）；FULL=1 加跑 pytest 與瀏覽器測試
+	scripts/preflight.sh
 
 lint-css: ## 檢查 CSS token 紀律：裸 hex / 可 token 化 px / 裸 rgba / 離格間距 / 主題盲色（對照 scripts/css-token-baseline.json）
 	node scripts/check-css-tokens.test.mjs

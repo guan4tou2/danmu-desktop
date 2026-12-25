@@ -1,0 +1,29 @@
+name: Changelog
+
+# A PR that changes the product has to add a line under `## [Unreleased]` in
+# CHANGELOG.md. #286-#288 merged without one and the release had to rebuild
+# the notes from commit messages. Label a PR `no-changelog` when it changes
+# nothing a user, operator or plugin author would notice (tests, CI, refactors).
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SKIP_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: scripts/check-changelog.sh

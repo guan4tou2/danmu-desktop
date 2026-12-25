@@ -11,36 +11,22 @@ on:
   # synchronize / reopened. Without this, the only ways to get a run were to
   # close-and-reopen the PR or to push a throwaway commit.
   #
-  # Note: `paths` filters do not apply to manual runs, so this always runs the
-  # full suite regardless of what changed.
+  # A manual run always runs the full suite.
   workflow_dispatch:
     inputs:
       release:
         description: Publish an untagged desktop version after all checks (main only)
         type: boolean
         default: false
+  # No `paths` filter: a filtered-out workflow never reports the required
+  # checks, so documentation-only PRs could not merge without --admin. The
+  # `plan` job decides instead; jobs it skips report as passed.
   push:
     branches:
       - main
-    paths:
-      - "server/**"
-      - "danmu-desktop/**"
-      - "shared/**"
-      - "scripts/**"
-      - ".github/workflows/**"
-      - "docker-compose.yml"
-      - ".env.example"
   pull_request:
     branches:
       - main
-    paths:
-      - "server/**"
-      - "danmu-desktop/**"
-      - "shared/**"
-      - "scripts/**"
-      - ".github/workflows/**"
-      - "docker-compose.yml"
-      - ".env.example"
 
 permissions:
   contents: read
@@ -48,13 +34,47 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+concurrency:
+  # A new push to the same PR cancels the run it replaces. main is never
+  # cancelled: its runs publish releases.
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      run_tests: ${{ steps.plan.outputs.run_tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: scripts/ci-plan.sh
+
+  pytest-shard:
+    # pytest 的 329 秒平均分散在兩千多個測試上（最慢 30 個合計約 70 秒），
+    # 所以按檔案輪流分成三份平行跑。瀏覽器模組（test_browser_*）不在這裡，
+    # 由 browser-module 跑。覆蓋率在 test 工作合併後才檢查門檻。
+    needs: plan
+    if: needs.plan.outputs.run_tests == 'true'
     # 釘在 24.04：`ubuntu-latest` 開始滾到 26.04 之後，鎖定的 Python playwright
     # 1.58 會在安裝瀏覽器時直接失敗（"does not support chromium on
     # ubuntu26.04-x64"），而且同一個 commit 會依抽到的 runner 時綠時紅。
     # 等 playwright 升到支援 26.04 的版本再改回 ubuntu-latest。
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    name: pytest (${{ matrix.shard }}/3)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -85,27 +105,108 @@ jobs:
 
       - name: Run tests with coverage
         working-directory: server
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
-          # 瀏覽器模組在 browser-test 工作平行跑。
-          PYTHONPATH=.. uv run python -m pytest -v --ignore=tests/test_browser_isolated.py --cov=. --cov-report=term-missing --cov-report=xml:coverage.xml
-          echo "### Test Coverage" >> $GITHUB_STEP_SUMMARY
-          uv run coverage report --format=markdown >> $GITHUB_STEP_SUMMARY || true
+          files=$(LC_ALL=C ls tests/test_*.py | grep -v '^tests/test_browser_' | awk -v n=3 -v k="$SHARD" '(NR - 1) % n == k - 1')
+          echo "$(wc -l <<<"$files") files in shard $SHARD"
+          PYTHONPATH=.. uv run python -m pytest -v $files --cov=. --cov-report= --cov-fail-under=0
+          mv .coverage ".coverage.shard$SHARD"
 
-      - name: Check code formatting
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: server/.coverage.shard${{ matrix.shard }}
+          include-hidden-files: true
+          retention-days: 1
+
+  test:
+    # Required check: merges the shards' coverage, applies fail_under from
+    # pyproject.toml, and runs the formatters and flake8.
+    needs: [plan, pytest-shard]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Shard results
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SHARDS: ${{ needs.pytest-shard.result }}
+        run: |
+          echo "plan=$PLAN pytest-shard=$SHARDS"
+          [[ "$PLAN" == success && ( "$SHARDS" == success || "$SHARDS" == skipped ) ]]
+
+      - if: needs.pytest-shard.result == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - if: needs.pytest-shard.result == 'success'
+        name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - if: needs.pytest-shard.result == 'success'
+        name: Install uv
+        run: pip install uv
+
+      - if: needs.pytest-shard.result == 'success'
+        name: Cache uv dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: server/.venv
+          key: uv-${{ runner.os }}-py3.11-${{ hashFiles('server/uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-py3.11-
+
+      - if: needs.pytest-shard.result == 'success'
+        name: Install dependencies
+        working-directory: server
+        run: uv sync --group dev
+
+      - if: needs.pytest-shard.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: server
+          merge-multiple: true
+
+      - if: needs.pytest-shard.result == 'success'
+        name: Coverage
+        working-directory: server
+        run: |
+          uv run coverage combine .coverage.shard*
+          echo "### Test Coverage" >> "$GITHUB_STEP_SUMMARY"
+          uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY" || true
+          uv run coverage report
+
+      - if: needs.pytest-shard.result == 'success'
+        name: Check code formatting
         working-directory: server
         run: |
           uv run black --check .
           uv run isort --check-only .
 
-      - name: Lint with flake8
+      - if: needs.pytest-shard.result == 'success'
+        name: Lint with flake8
         working-directory: server
         run: uv run flake8 .
 
-  browser-test:
-    # 瀏覽器模組（tests/test_browser_isolated.py 逐一另開程序跑）跟其他
-    # 測試平行，不再排在同一個工作裡；它們不計入覆蓋率（另開的程序本來
-    # 就不回報），覆蓋率門檻的基準也是不含瀏覽器測試量的。
+  browser-module:
+    # 每個瀏覽器模組一個工作平行跑（原本六個依序跑要 4.5 分鐘）。各自另開
+    # 程序，跟 tests/test_browser_isolated.py 的做法一樣；清單要跟那支檔案的
+    # _BROWSER_MODULES 相同（test_ci_workflows.py 會檢查）。它們不計入覆蓋率。
+    needs: plan
+    if: needs.plan.outputs.run_tests == 'true'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - tests/test_browser_admin.py
+          - tests/test_browser_admin_routes.py
+          - tests/test_browser_fire_e2e.py
+          - tests/test_browser_overlay_render.py
+          - tests/test_browser_p3_pages.py
+          - tests/test_browser_viewer.py
+    name: browser (${{ matrix.module }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -124,6 +225,12 @@ jobs:
           key: uv-${{ runner.os }}-py3.11-${{ hashFiles('server/uv.lock') }}
           restore-keys: uv-${{ runner.os }}-py3.11-
 
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('server/uv.lock') }}
+
       - name: Set up environment
         # The template password is refused at startup; give CI its own.
         run: |
@@ -136,13 +243,34 @@ jobs:
 
       - name: Install Playwright browsers
         working-directory: server
+        # With a cache hit this only installs the system packages.
         run: uv run playwright install --with-deps chromium
 
       - name: Run browser tests
         working-directory: server
-        run: PYTHONPATH=.. uv run python -m pytest -v tests/test_browser_isolated.py
+        env:
+          DANMU_BROWSER_TEST_CHILD: "1"
+          ADMIN_PASSWORD: test
+          PYTHONPATH: ".."
+        run: uv run python -m pytest -v ${{ matrix.module }}
+
+  browser-test:
+    # Required check. Passes when every browser module passed, or when the
+    # plan skipped them all; fails when the plan itself failed.
+    needs: [plan, browser-module]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          MODULES: ${{ needs.browser-module.result }}
+        run: |
+          echo "plan=$PLAN browser-module=$MODULES"
+          [[ "$PLAN" == success && ( "$MODULES" == success || "$MODULES" == skipped ) ]]
 
   js-test:
+    needs: plan
+    if: needs.plan.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,6 +362,8 @@ jobs:
         run: npx jest --testPathPatterns=tests/
 
   e2e:
+    needs: plan
+    if: needs.plan.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -281,6 +411,24 @@ jobs:
         env:
           ELECTRON_DISABLE_SANDBOX: 1
         run: xvfb-run --auto-servernum npx playwright test
+
+      - name: Run system e2e (Electron, browser and a real server)
+        # e2e/system-*.spec.js skip without DANMU_E2E_SERVER, so the step above
+        # does not run them. Without this step 19 of them broke unnoticed.
+        working-directory: danmu-desktop
+        env:
+          ELECTRON_DISABLE_SANDBOX: 1
+          DANMU_E2E_SERVER: http://127.0.0.1:4000
+        run: |
+          (cd ../server && ADMIN_PASSWORD=test PORT=4000 PYTHONPATH=.. \
+            nohup uv run python -m server.app > "$RUNNER_TEMP/server.log" 2>&1 &)
+          for _ in $(seq 60); do curl -fs http://127.0.0.1:4000/health > /dev/null && break; sleep 1; done
+          curl -fs http://127.0.0.1:4000/health
+          xvfb-run --auto-servernum npx playwright test e2e/system-*.spec.js
+
+      - name: Server log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/server.log" || true
 
       - name: Verify electron-builder packaging
         working-directory: danmu-desktop
@@ -377,8 +525,10 @@ jobs:
           fi
 
   desktop-release:
-    needs: [publish-plan, test, browser-test, js-test, e2e, pre-commit, pip-audit, full-osv]
-    if: needs.publish-plan.outputs.desktop == 'true'
+    # Test jobs are skipped on main when the merged PR already passed on the
+    # same tree; a skipped need must not block the release, a failed one must.
+    needs: [plan, publish-plan, test, browser-test, js-test, e2e, pre-commit, pip-audit, full-osv]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.publish-plan.outputs.desktop == 'true' }}
     permissions:
       contents: write
       id-token: write
@@ -396,8 +546,8 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
   server-release:
-    needs: [publish-plan, test, browser-test, js-test, e2e, pre-commit, pip-audit, full-osv]
-    if: needs.publish-plan.outputs.image == 'true'
+    needs: [plan, publish-plan, test, browser-test, js-test, e2e, pre-commit, pip-audit, full-osv]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && needs.publish-plan.outputs.image == 'true' }}
     permissions:
       contents: read
       packages: write
@@ -405,3 +555,40 @@ jobs:
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  deploy:
+    # Waits for approval on the `production` environment, then deploys this
+    # commit to the VPS and smoke-tests it. The SSH key is restricted on the
+    # server to one deploy script (see docs/DEPLOYMENT-CI.md).
+    needs: [publish-plan, server-release]
+    if: ${{ !cancelled() && needs.server-release.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.DEPLOY_URL }}
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Deploy
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+        run: |
+          set -eu
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 "$DEPLOY_TARGET" "$GITHUB_SHA"
+
+      - name: Smoke test
+        env:
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+          VERSION: ${{ needs.publish-plan.outputs.version }}
+        run: scripts/smoke-prod.sh "$DEPLOY_URL" "$VERSION"
