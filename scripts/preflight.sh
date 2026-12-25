@@ -27,7 +27,7 @@ fresh() { # fresh <dir> <build command> <paths to compare>...
 step "pre-commit (black, isort, flake8, yaml/json/toml)" uvx pre-commit run --all-files
 step "flake8 (server venv)" bash -c "cd server && uv run flake8 ."
 step "desktop i18n.js" fresh danmu-desktop "node scripts/build-i18n.js" i18n.js
-step "server i18n bundles" fresh server "node scripts/build-i18n.js" static/js/
+step "server i18n bundles" fresh server "node scripts/build-i18n.js" ':(glob)static/js/i18n*.js'
 step "tailwind.css" fresh server "npm run -s build:css" static/css/tailwind.css
 step "admin.bundle.js" fresh server "node scripts/build-admin-bundle.mjs" static/js/admin.bundle.js
 step "viewer-base.css" fresh server "node scripts/build-viewer-css.mjs" static/css/viewer-base.css
@@ -36,9 +36,12 @@ step "CSS token lint" bash -c 'out=$(node scripts/check-css-tokens.test.mjs 2>&1
 step "server jest" bash -c "cd server && npm run -s test:js -- --runInBand --silent"
 step "desktop jest" bash -c "cd danmu-desktop && npx jest --testPathPatterns=tests/ --silent"
 
-base=$(git merge-base HEAD origin/main 2>/dev/null || true)
-if [[ -n "$base" ]]; then
+# A committed change with no user-visible effect: SKIP_LABEL=true make preflight
+# (the same exception as the no-changelog label on the PR).
+if base=$(git merge-base HEAD origin/main 2>/dev/null); then
   step "CHANGELOG Unreleased" env BASE_SHA="$base" HEAD_SHA=HEAD scripts/check-changelog.sh
+else
+  step "CHANGELOG Unreleased (needs origin/main: run git fetch origin main)" false
 fi
 
 if [[ "${FULL:-}" == 1 ]]; then

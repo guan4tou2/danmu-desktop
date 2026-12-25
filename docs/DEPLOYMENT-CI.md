@@ -35,10 +35,11 @@ main 分支保護要求 PR 跟上 main（strict），所以 squash 合併後 mai
 - GitHub：`production` 環境的 secrets `DEPLOY_SSH_KEY`（私鑰）、`DEPLOY_KNOWN_HOSTS`（VPS 主機金鑰）、`DEPLOY_TARGET`（`使用者@主機`），以及變數 `DEPLOY_URL`。環境只接受受保護的分支（main）。
 - VPS：`~/.ssh/authorized_keys` 裡這把金鑰有 `command="/home/guantou/danmu-deploy.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty`。拿到私鑰的人只能部署 main 上已有的 commit，開不了 shell，也不能轉送 port。
 
-換金鑰：
+換金鑰（新舊兩把在過程中都有效，部署不會中斷）：
 
 1. 在本機 `ssh-keygen -t ed25519 -N "" -f deploy_key`。
-2. 在 VPS 的 `authorized_keys` 把舊的那行換成新的公鑰，`command=...` 前綴保留。
+2. 在 VPS 的 `authorized_keys` 新增一行新的公鑰，`command=...` 前綴照抄舊的那行。舊的那行先留著。
 3. `gh secret set DEPLOY_SSH_KEY --env production < deploy_key`，然後刪掉本機的 `deploy_key`。
+4. 等下一次部署成功，或在本機用新金鑰傳一個 main 上的 SHA 測試，再刪掉 `authorized_keys` 裡舊的那行。
 
-停用自動部署：刪掉 VPS `authorized_keys` 裡那一行即可。deploy 工作會失敗，其他工作不受影響。
+停用自動部署：刪掉 VPS `authorized_keys` 裡那一行。之後的 deploy 工作會失敗，其他工作不受影響。刪掉金鑰擋不住已經連上的那一次：先在 Actions 頁面確認沒有正在跑的 deploy 工作；若有，在 VPS 上用 `pgrep -af danmu-deploy.sh` 找出來，等它跑完（最多約 10 分鐘），或 `kill` 該程序後手動執行 `docker compose up -d server`。

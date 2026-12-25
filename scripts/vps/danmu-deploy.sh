@@ -14,6 +14,9 @@ if git merge-base --is-ancestor "$sha" HEAD; then
 else
   git merge -q --ff-only "$sha"
 fi
+# Never build a commit that is not on main (for example a local commit).
+git merge-base --is-ancestor HEAD origin/main || { echo "HEAD $(git rev-parse HEAD) is not on main" >&2; exit 4; }
 git log --oneline -1
+echo "DEPLOYED $(git rev-parse HEAD)"
 timeout 590 docker compose build -q server
 docker compose up -d server

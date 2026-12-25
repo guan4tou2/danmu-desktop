@@ -27,12 +27,18 @@ trap finish EXIT
 # Checks a PR must have passed before main may skip re-running them.
 REQUIRED_CHECKS=(test browser-test js-test e2e pre-commit)
 
+# Documentation the tests read: changing it can fail a test, so it counts as
+# code. test_ci_workflows.py checks that every root-level .md a test opens is
+# listed here. Release notes are read too, so they are not in docs_only below.
+TESTED_DOCS='^(README\.md|README-CH\.md|DEPLOYMENT\.md|CHANGELOG\.md|docs/FEATURES\.md)$'
+
 # Files that never affect a test result. server/**/*.md and other docs under
-# the code folders still count as code: tests read some of them.
+# the code folders still count as code.
 docs_only() {
   local files="$1"
   [[ -n "$files" ]] || return 0
-  ! grep -qvE '^([^/]+\.md|docs/.*|LICENSE|\.github/release-notes-[^/]+\.md|\.github/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)[^ ]*)$' <<<"$files"
+  grep -qE "$TESTED_DOCS" <<<"$files" && return 1
+  ! grep -qvE '^([^/]+\.md|docs/.*|LICENSE|\.github/(ISSUE_TEMPLATE|PULL_REQUEST_TEMPLATE)[^ ]*)$' <<<"$files"
 }
 
 changed_files() {

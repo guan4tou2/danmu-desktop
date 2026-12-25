@@ -592,6 +592,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Deploy
+        id: deploy
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
@@ -603,10 +604,20 @@ jobs:
           chmod 600 ~/.ssh/deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=20 "$DEPLOY_TARGET" "$GITHUB_SHA"
+            -o ConnectTimeout=20 "$DEPLOY_TARGET" "$GITHUB_SHA" | tee "$RUNNER_TEMP/deploy.log"
+          deployed=$(sed -n 's/^DEPLOYED //p' "$RUNNER_TEMP/deploy.log")
+          echo "sha=$deployed" >> "$GITHUB_OUTPUT"
 
       - name: Smoke test
         env:
           DEPLOY_URL: ${{ vars.DEPLOY_URL }}
           VERSION: ${{ needs.publish-plan.outputs.version }}
-        run: scripts/smoke-prod.sh "$DEPLOY_URL" "$VERSION"
+          DEPLOYED: ${{ steps.deploy.outputs.sha }}
+        run: |
+          # The VPS never rolls back: when it already ran a newer commit, it
+          # keeps that one, whose version this run does not know.
+          if [[ "$DEPLOYED" != "$GITHUB_SHA" ]]; then
+            echo "::notice::The VPS stayed on newer commit $DEPLOYED; skipping the version check."
+            VERSION=""
+          fi
+          scripts/smoke-prod.sh "$DEPLOY_URL" "$VERSION"

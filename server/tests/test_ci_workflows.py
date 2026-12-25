@@ -391,3 +391,23 @@ def test_pytest_shards_cover_every_test_file_once_and_keep_the_coverage_floor():
     assert "coverage combine" in gate_run
     assert "uv run coverage report\n" in gate_run
     assert "black --check" in gate_run and "flake8" in gate_run
+
+
+def test_docs_the_tests_read_are_not_treated_as_documentation_only():
+    """純文件的變更會略過測試；測試會讀的文件改了卻不跑測試，壞掉也不會被發現。
+    每個測試打開的根目錄 .md 都要列在 ci-plan.sh 的 TESTED_DOCS。"""
+    import re
+
+    plan = (REPO_ROOT / "scripts/ci-plan.sh").read_text(encoding="utf-8")
+    tested = re.search(r"^TESTED_DOCS='(.+)'$", plan, re.M).group(1)
+    pattern = re.compile(tested)
+    tests_dir = REPO_ROOT / "server" / "tests"
+    names = set()
+    for path in tests_dir.glob("*.py"):
+        names.update(
+            re.findall(r"[\"']([A-Za-z0-9_-]+\.md)[\"']", path.read_text(encoding="utf-8"))
+        )
+    read = {name for name in names if (REPO_ROOT / name).is_file()} | {"docs/FEATURES.md"}
+    assert read, "expected the tests to read some root documentation"
+    for name in sorted(read):
+        assert pattern.match(name), f"{name} is read by a test but not in TESTED_DOCS"

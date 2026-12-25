@@ -119,7 +119,7 @@ cd server && npm run build:admin-js
   4. `git push` & 開 PR
 - PR checklist / 檢查：
   - `make preflight` 通過
-  - 改到使用者、維運者或插件作者會察覺的行為時，在 `CHANGELOG.md` 的 `## [Unreleased]` 加一行。CI 的 Changelog 檢查會擋下改了產品程式碼卻沒加的 PR；只改測試、CI 或重構時，替 PR 加上 `no-changelog` 標籤
+  - 改到使用者、維運者或插件作者會察覺的行為時，在 `CHANGELOG.md` 的 `## [Unreleased]` 加一行。CI 的 Changelog 檢查會擋下改了產品程式碼卻沒加的 PR；只改測試、CI 或重構時，替 PR 加上 `no-changelog` 標籤，本機則用 `SKIP_LABEL=true make preflight`
   - 文件同步更新
   - Commit 訊息符合規範
 

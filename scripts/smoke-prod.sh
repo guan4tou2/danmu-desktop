@@ -30,7 +30,7 @@ check /overlay 200
 check /ws 400
 
 if [[ -n "$version" ]]; then
-  if curl -s -m 15 "$base/" | grep -q "v$version"; then
+  if curl -s -m 15 "$base/" | grep -qE "v${version//./\\.}([^0-9.]|$)"; then
     echo "ok   viewer page shows v$version"
   else
     echo "FAIL viewer page does not show v$version"; fail=1
