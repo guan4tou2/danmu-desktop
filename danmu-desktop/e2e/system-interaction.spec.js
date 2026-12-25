@@ -9,7 +9,7 @@
 // 涵蓋：overlay WS 連線（經自簽 TLS 前端，驗 trusted-wss-hosts 鏈）、
 // POST /fire → overlay 渲染、試放彈幕鈕、待機 QR toggle、清空畫面。
 const { test, expect, _electron: electron, chromium } = require("@playwright/test");
-const { launchSystemBrowser, openOverlay } = require("./helpers/system-browser");
+const { launchSystemBrowser, openOverlay, LOCALE } = require("./helpers/system-browser");
 const path = require("path");
 const { startTlsProxy } = require("./helpers/tls-proxy");
 
@@ -92,7 +92,9 @@ test.describe("Server ↔ Client 系統互動", () => {
     });
 
     electronApp = await electron.launch({
-      args: [path.join(APP_DIR, "dist", "main.bundle.js")],
+      // --lang 固定 app.getLocale()；不然 CI（英文系統）上主視窗是英文，
+      // 斷言中文按鈕文字的測試會失敗。
+      args: [path.join(APP_DIR, "dist", "main.bundle.js"), `--lang=${LOCALE}`],
       cwd: APP_DIR,
     });
     main = await electronApp.firstWindow();
