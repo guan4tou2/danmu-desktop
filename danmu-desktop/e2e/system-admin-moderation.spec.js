@@ -9,6 +9,7 @@
 // 涵蓋：tab strip、黑名單新增/移除、敏感字沙盒測試＋新增/刪除、封禁 picker
 // （1 小時時限）＋解封、速率限制即時套用、審核佇列空狀態、指紋頁空狀態。
 const { test, expect, chromium } = require("@playwright/test");
+const { launchSystemBrowser, openOverlay } = require("./helpers/system-browser");
 
 const SERVER = process.env.DANMU_E2E_SERVER || "";
 const ADMIN_PASSWORD = process.env.DANMU_E2E_ADMIN_PASSWORD || "test";
@@ -16,12 +17,13 @@ const ADMIN_PASSWORD = process.env.DANMU_E2E_ADMIN_PASSWORD || "test";
 test.skip(!SERVER, "需要 DANMU_E2E_SERVER（本機系統測試專用，CI 略過）");
 
 // tab slug → 該 tab 擁有的 section id（來源：admin-tabs.js TabConfig.moderation）
-const TAB_SECTION = {
-  queue: "sec-modqueue",
-  bans: "sec-modbans-overview",
-  blacklist: "sec-blacklist",
-  ratelimit: "sec-ratelimit",
-  fingerprints: "sec-fingerprints",
+// 2026-08-19 v8：6 個分頁併成 4 個（規則併入「封鎖字」、指紋併入「被封鎖的
+// 觀眾」）。值是該分頁露出的 section，第一個用來判斷分頁已切過去。
+const TAB_SECTIONS = {
+  queue: ["sec-modqueue"],
+  blacklist: ["sec-blacklist"],
+  bans: ["sec-modbans-overview", "sec-fingerprints"],
+  ratelimit: ["sec-ratelimit"],
 };
 
 test.describe("後台審核頁 · 真實 UI 操作", () => {
@@ -53,7 +55,7 @@ test.describe("後台審核頁 · 真實 UI 操作", () => {
     const btn = admin.locator(`.admin-tabs-btn[data-nav="moderation"][data-tab="${slug}"]`);
     await btn.click();
     await expect(btn).toHaveClass(/is-active/);
-    await expect(admin.locator(`#${TAB_SECTION[slug]}`)).toBeVisible();
+    await expect(admin.locator(`#${TAB_SECTIONS[slug][0]}`)).toBeVisible();
   }
 
   /** HudConfirm modal 的「確認」鍵 —— 產品用自製 modal，不是原生 confirm()。 */
@@ -65,7 +67,7 @@ test.describe("後台審核頁 · 真實 UI 操作", () => {
   }
 
   test.beforeAll(async () => {
-    browser = await chromium.launch();
+    browser = await launchSystemBrowser();
     admin = await browser.newPage();
     await admin.goto(new URL("/admin/", SERVER).toString());
     await admin.waitForSelector("#password", { timeout: 10000 });
@@ -99,20 +101,20 @@ test.describe("後台審核頁 · 真實 UI 操作", () => {
 
   // ─── tab strip ───────────────────────────────────────────────────────
 
-  test("審核頁有 6 個 tab，每個 tab 都掛出自己的 section", async () => {
+  test("審核頁有 4 個 tab，每個 tab 都掛出自己的 section", async () => {
     const tabs = admin.locator('.admin-tabs-btn[data-nav="moderation"]');
-    await expect(tabs).toHaveCount(6);
-    await expect(tabs).toHaveText([
-      /審核佇列/, /封禁管理/, /黑名單/, /敏感字/, /速率限制/, /指紋/,
-    ]);
+    await expect(tabs).toHaveCount(4);
+    await expect(tabs).toHaveText([/審核佇列/, /封鎖字/, /被封鎖的觀眾/, /發送上限/]);
 
-    for (const slug of Object.keys(TAB_SECTION)) {
+    for (const slug of Object.keys(TAB_SECTIONS)) {
       await openTab(slug);
       // 只有當前 tab 的 section 該露出來
-      for (const [other, secId] of Object.entries(TAB_SECTION)) {
-        const sec = admin.locator(`#${secId}`);
-        if (other === slug) await expect(sec).toBeVisible();
-        else await expect(sec).toBeHidden();
+      for (const [other, secIds] of Object.entries(TAB_SECTIONS)) {
+        for (const secId of secIds) {
+          const sec = admin.locator(`#${secId}`);
+          if (other === slug) await expect(sec).toBeVisible();
+          else await expect(sec).toBeHidden();
+        }
       }
     }
   });
@@ -348,11 +350,12 @@ test.describe("後台審核頁 · 真實 UI 操作", () => {
   // 直接 503，擋在過濾鏈之前。等 review action 落地再補。
   test.skip("審核佇列：approve 一則待審訊息（待 filter engine 的 review action 實作）", async () => {});
 
-  // ─── 指紋 tab ────────────────────────────────────────────────────────
+  // ─── 指紋（在「被封鎖的觀眾」分頁裡）───────────────────────────────────
 
   test("指紋：頁面渲染，且列表／空狀態與 /admin/fingerprints 的實際筆數一致", async () => {
-    await openTab("fingerprints");
-    await expect(admin.locator("#sec-fingerprints .admin-ui-page-title")).toBeVisible();
+    await openTab("bans");
+    // 併進「被封鎖的觀眾」後，指紋是那一頁的第二塊，沒有自己的頁面標題。
+    await expect(admin.locator("#sec-fingerprints")).toBeVisible();
     await expect(admin.locator("#adminFingerprintRefreshBtn")).toBeVisible();
 
     // 用 UI 的重新整理鈕觸發一次真的抓取，再比對 server 實際資料。
@@ -365,7 +368,7 @@ test.describe("後台審核頁 · 真實 UI 操作", () => {
 
     // 筆數要對得起來（並行測試可能剛好造出指紋，所以不寫死 0）
     await expect(admin.locator("#adminFingerprintCount")).toContainText(
-      `${data.count != null ? data.count : records.length} UNIQUE`,
+      `不重複 ${data.count != null ? data.count : records.length}`,
     );
     if (records.length === 0) {
       await expect(admin.locator('#sec-fingerprints [data-empty-kind="fingerprints"]')).toBeVisible();

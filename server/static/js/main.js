@@ -2431,8 +2431,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
   }
 
+  // 不再另外每 5 秒輪詢 /overlay_status：同一份資料（broadcast 的公開狀態）
+  // 已經在每 2 秒一次的 /session/public-state 裡（`display`），見
+  // _pollViewerState。這裡只在載入時先問一次，讓第一輪輪詢前就有狀態。
   pollOverlayStatus();
-  setInterval(pollOverlayStatus, 5000);
 
   // Closing a session returns the public state to idle. First-time visitors
   // can already be idle, so apply the close policy only after observing live.
@@ -2565,12 +2567,37 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let pollSequence = 0;
   let appliedPoll = 0;
+  // /session/public-state 帶的設定版本。版本沒變就不抓 /get_settings：設定一場
+  // 活動才改幾次，原本每支手機每 2 秒都抓一次完整設定。舊伺服器沒有這個欄位
+  // （undefined），就照舊每輪都抓。
+  let _settingsVersion = null;
+  const _getJson = (url) => fetch(url, { credentials: "same-origin" })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  // 設定內容與它自己的版本（回應標頭，跟內容出自同一份快照）。
+  const _getSettings = () => fetch("/get_settings", { credentials: "same-origin" })
+    .then((r) => (r.ok
+      ? r.json().then((body) => ({ body, version: r.headers.get("X-Settings-Version") }))
+      : null))
+    .catch(() => null);
   async function _pollViewerState() {
     const seq = ++pollSequence;
+    const sessionFetch = _getJson("/session/public-state");
+    // 版本在下面通過 seq 檢查、真的套用設定時才記下：記早了，這一輪若被較新
+    // 的一輪蓋過而丟棄，下一輪看到版本相同就不再抓，這次改動永遠套不上。
+    let fetchedVersion = null;
+    const settingsFetch = sessionFetch.then((s) => {
+      const version = s && s.settings_version;
+      if (version && version === _settingsVersion) return null; // 沒變
+      return _getSettings().then((got) => {
+        if (!got) return null;
+        // 舊伺服器沒有這個標頭：不記版本，下一輪照舊再抓。
+        if (got.version) fetchedVersion = got.version;
+        return got.body;
+      });
+    });
     const fetches = [
-      fetch("/get_settings", { credentials: "same-origin" })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
+      settingsFetch,
       // 只在「上一輪知道有投票」時才抓完整內容。開場的那一輪一定是 false，
       // 所以投票開始後分頁最多晚一個 tick（2 秒）才浮出來——那跟輪詢本來
       // 就有的延遲同一個量級，換掉的是每支手機每 2 秒一支長期空轉的請求。
@@ -2579,9 +2606,7 @@ document.addEventListener("DOMContentLoaded", () => {
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null)
         : Promise.resolve(null),
-      fetch("/session/public-state", { credentials: "same-origin" })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
+      sessionFetch,
     ];
     const [settings, pollState, sessionState] = await Promise.all(fetches);
     if (seq < appliedPoll) return;
@@ -2592,7 +2617,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // change so we don't churn UI every tick.
     if (settings) {
       const hash = JSON.stringify(settings);
-      if (_settingsHash !== null && hash !== _settingsHash) {
+      // _settingsHash 是 null 代表開頁那次沒抓到設定（還沒套用過），這一輪就套用。
+      if (hash !== _settingsHash) {
         currentSettings = settings;
         applyColorSettings(settings);
         if (currentSettings.FontFamily && currentSettings.FontFamily[0]) {
@@ -2608,6 +2634,7 @@ document.addEventListener("DOMContentLoaded", () => {
         updatePreview();
       }
       _settingsHash = hash;
+      if (fetchedVersion) _settingsVersion = fetchedVersion;
     }
 
     // Poll state — feed straight into the existing renderer.
@@ -2637,6 +2664,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (JSON.stringify(_viewerImagePolicy) !== was) updatePreview();
       }
       updateDisplayState(sessionState.display);
+      if (sessionState.display) updateOverlayUI(sessionState.display.overlay_count || 0);
       // 下一輪要不要抓投票內容看這裡（見上面 fetches 的註解）。
       _pollMaybeLive = sessionState.poll_active === true;
       updateSessionLifecycle(sessionState);
@@ -2647,7 +2675,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // offline-card flow (kept from the WS days) still fires after 3
     // misses in 30s — disabled-send + countdown + ops-contact UX must
     // not regress just because the transport changed to polling.
-    if (settings || pollState || sessionState) {
+    if (sessionState || pollState) {
       if (_consecutivePollFailures > 0) {
         _consecutivePollFailures = 0;
         if (_offlineCardActive) hideOfflineCard();
@@ -2658,6 +2686,8 @@ document.addEventListener("DOMContentLoaded", () => {
       _recordWsFailure();
       if (_consecutivePollFailures >= VIEWER_FAIL_THRESHOLD) {
         updateConnectionUI("disconnected");
+        // 大螢幕狀態保留最後一次知道的值：離線卡片會說明連不上，送出列維持
+        // 原位、只是停用，草稿不會因為整列收起而消失。
       }
     }
   }
@@ -2670,9 +2700,25 @@ document.addEventListener("DOMContentLoaded", () => {
       clearInterval(_pollTimer);
       _pollTimer = null;
     }
-    _pollViewerState(); // immediate first tick
-    _pollTimer = setInterval(_pollViewerState, VIEWER_POLL_INTERVAL_MS);
+    if (!document.hidden) {
+      _pollViewerState(); // immediate first tick
+      _pollTimer = setInterval(_pollViewerState, VIEWER_POLL_INTERVAL_MS);
+    }
   }
+
+  // 分頁在背景（手機鎖屏、切到別的 App）時不輪詢：看不到的畫面不需要更新，
+  // 幾百支手機同時鎖屏時伺服器也不用白回這些請求。回到前景立刻補一輪。
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (_pollTimer) {
+        clearInterval(_pollTimer);
+        _pollTimer = null;
+      }
+    } else if (!_pollTimer) {
+      _pollViewerState();
+      _pollTimer = setInterval(_pollViewerState, VIEWER_POLL_INTERVAL_MS);
+    }
+  });
 
   // Stop polling on unload to avoid background traffic.
   window.addEventListener("beforeunload", () => {
@@ -2838,7 +2884,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // --- Initialization ---
   fetch("/get_settings")
-    .then((res) => res.json())
+    .then((res) => res.json().then((settings) => {
+      // 記下開頁時套用的這一份（內容與版本出自同一份快照）。輪詢就以它為
+      // 基準：之後版本一變就重抓、內容不同就套用，開頁到第一輪輪詢之間的
+      // 改動也不會漏掉。
+      _settingsHash = JSON.stringify(settings);
+      _settingsVersion = res.headers.get("X-Settings-Version") || null;
+      return settings;
+    }))
     .then((settings) => {
       currentSettings = settings;
       applyColorSettings(settings);

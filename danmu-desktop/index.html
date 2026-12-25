@@ -251,7 +251,18 @@
           autocomplete="off"
           spellcheck="false"
         />
-        <div class="client-onboarding-status" data-onboarding-status hidden></div>
+        <!-- 伺服器要求連線密碼時才露出（連線測試回 unauthorized）。 -->
+        <div class="client-onboarding-token" data-onboarding-token hidden>
+          <label for="client-onboarding-token-input" data-i18n="clientOnboardTokenLabel">連線密碼</label>
+          <input
+            type="password"
+            id="client-onboarding-token-input"
+            class="client-onboarding-input"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+        <div class="client-onboarding-status" data-onboarding-status role="status" aria-live="polite" hidden></div>
         <div class="client-onboarding-actions">
           <button type="button" class="client-action-btn is-primary" data-onboarding-continue
                   data-i18n="clientOnboardContinue">測試並繼續</button>

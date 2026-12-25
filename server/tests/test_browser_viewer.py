@@ -840,3 +840,39 @@ def test_viewer_applies_session_close_policy_once(viewer_page, behavior):
     else:
         assert not dialog.is_visible()
         assert page.evaluate("performance.getEntriesByType('navigation')[0]?.type") != "reload"
+
+
+def test_settings_changed_before_first_poll_are_applied(viewer_page):
+    """開頁時抓到的設定，在第一輪輪詢前就被改掉，輪詢要把新設定套上去
+    （2026-12-25，PR #288 CodeRabbit）。
+
+    模擬方式：只攔第一次 /get_settings，回一份 Opacity 開關相反的舊快照、
+    版本也是舊的。之後的請求照常，輪詢看到版本不同就重抓並套用。修之前，
+    第一輪輪詢只記下雜湊與版本、不套用，頁面永遠停在舊設定。
+    """
+    page, live_url = viewer_page
+    state = {"first": True, "real_allow": None}
+
+    def _handle(route):
+        if not state["first"]:
+            route.fallback()
+            return
+        state["first"] = False
+        response = route.fetch()
+        settings = response.json()
+        state["real_allow"] = bool(settings["Opacity"][0])
+        settings["Opacity"][0] = not settings["Opacity"][0]
+        route.fulfill(
+            response=response,
+            json=settings,
+            headers={**response.headers, "x-settings-version": "00000000"},
+        )
+
+    page.route("**/get_settings", _handle)
+    page.goto(f"{live_url}/")
+    page.wait_for_function(
+        "(allow) => !!document.getElementById('opacityControl')"
+        " && document.getElementById('opacityControl').hidden === !allow",
+        arg=state["real_allow"] if state["real_allow"] is not None else True,
+        timeout=8000,
+    )

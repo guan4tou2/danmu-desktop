@@ -1279,6 +1279,18 @@ body[data-os="mac"] .client-titlebar{
 }
 
 .client-onboarding-status[hidden] { display: none; }
+.client-onboarding-status.is-error { color: var(--color-error); }
+
+.client-onboarding-token {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  width: 100%;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+  color: var(--color-text-secondary);
+}
+.client-onboarding-token[hidden] { display: none; }
 
 .client-onboarding-actions {
   display: flex;

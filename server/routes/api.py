@@ -1,6 +1,8 @@
 import html
+import json
 import re
 import uuid
+import zlib
 
 from flask import Blueprint, current_app, make_response, request, send_from_directory, session
 from werkzeug.exceptions import HTTPException
@@ -596,9 +598,23 @@ def serve_user_font(filename):
     return send_from_directory(state.USER_FONTS_DIR, filename)
 
 
+def settings_version(options=None) -> str:
+    """Short fingerprint of what GET /get_settings returns (now, or for ``options``)."""
+    if options is None:
+        options = get_options()
+    body = json.dumps(options, sort_keys=True, ensure_ascii=False, default=str)
+    return format(zlib.crc32(body.encode("utf-8")), "08x")
+
+
 @api_bp.route("/get_settings", methods=["GET"])
 def get_settings():
-    return _json_response(get_options(), 200)
+    # 版本跟內容出自同一份快照：觀眾頁記下這個版本，之後 /session/public-state
+    # 的版本相同就不再抓。用 /session/public-state 那一刻的版本配這裡的內容，
+    # 中間若剛好有人改設定，兩邊會對不上。
+    options = get_options()
+    response = _json_response(options, 200)
+    response.headers["X-Settings-Version"] = settings_version(options)
+    return response
 
 
 @api_bp.route("/display-layer", methods=["GET"])
@@ -772,6 +788,9 @@ def session_public_state():
         "hosts": list(img.get("hosts") or []),
         "extensions": list(img.get("extensions") or []),
     }
+    # 設定的版本：觀眾頁每 2 秒問一次這裡，版本變了才去抓 /get_settings。
+    # 原本兩支都每 2 秒打，而設定一場活動才改幾次。
+    state["settings_version"] = settings_version()
     return _json_response(state, 200)
 
 

@@ -17,6 +17,8 @@ const _ERROR_KEYS = {
   timeout: "connErrTimeout",
   "tls-error": "connErrTls",
   "invalid-input": "connErrInvalidInput",
+  rejected: "connErrRejected",
+  busy: "connErrBusy",
   unknown: "statusConnectionFailed",
 };
 
@@ -29,6 +31,8 @@ const _FALLBACK = {
   connErrTimeout: "Timed out",
   connErrTls: "Secure connection failed",
   connErrInvalidInput: "Invalid address",
+  connErrRejected: "Server does not accept this computer",
+  connErrBusy: "Server is full, try again later",
   statusConnectionFailed: "Connection failed",
   connTesting: "Testing…",
 };

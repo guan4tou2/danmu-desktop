@@ -84,7 +84,7 @@ describe("ConnTest state machine", () => {
     const zh = require("../locales/zh/translation.json");
     const t = (k) => (k in zh ? zh[k] : k);
     const codes = ["unauthorized", "connection-refused", "dns-failure", "timeout",
-      "tls-error", "unknown", "invalid-input"];
+      "tls-error", "rejected", "busy", "unknown", "invalid-input"];
     for (const code of codes) {
       const { api, resolve } = makeApiMock({ ok: false, error: code });
       const ct = createConnTest({ api, t });

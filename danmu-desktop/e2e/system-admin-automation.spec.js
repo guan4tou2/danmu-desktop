@@ -7,6 +7,7 @@
 //   DANMU_E2E_SERVER=http://127.0.0.1:4000 npx playwright test e2e/system-admin-automation.spec.js
 // server 需以 ADMIN_PASSWORD=test 啟動（.claude/launch.json 的 danmu-server 即是）。
 const { test, expect, chromium } = require("@playwright/test");
+const { launchSystemBrowser, openOverlay } = require("./helpers/system-browser");
 
 const SERVER = process.env.DANMU_E2E_SERVER || "";
 const ADMIN_PASSWORD = process.env.DANMU_E2E_ADMIN_PASSWORD || "test";
@@ -120,7 +121,7 @@ test.describe("後台互動與自動化（投票 / 排程 / Webhooks）", () => 
   test.beforeAll(async () => {
     // 登入 + 拉限流 + 清殘留，預設 30s hook timeout 不夠（限流本身要重試）。
     test.setTimeout(180000);
-    browser = await chromium.launch();
+    browser = await launchSystemBrowser();
     admin = await browser.newPage();
     await admin.goto(new URL("/admin/", SERVER).toString());
     await admin.waitForSelector("#password", { timeout: 15000 });
@@ -517,7 +518,7 @@ test.describe("後台互動與自動化（投票 / 排程 / Webhooks）", () => 
       await card.locator("[data-wh-action='settings']").click();
       const detail = admin.locator("[data-wh-detail]");
       await expect(detail).toBeVisible();
-      await expect(detail).toContainText("RETRY POLICY");
+      await expect(detail).toContainText("重試策略");
 
       await detail.locator("[data-wh-action='detail-delete']").click();
       // HudConfirm（admin-hud-modal.js）—— 不是原生 confirm()

@@ -9,6 +9,7 @@
 // 涵蓋：overlay WS 連線（經自簽 TLS 前端，驗 trusted-wss-hosts 鏈）、
 // POST /fire → overlay 渲染、試放彈幕鈕、待機 QR toggle、清空畫面。
 const { test, expect, _electron: electron, chromium } = require("@playwright/test");
+const { launchSystemBrowser, openOverlay } = require("./helpers/system-browser");
 const path = require("path");
 const { startTlsProxy } = require("./helpers/tls-proxy");
 
@@ -74,7 +75,7 @@ test.describe("Server ↔ Client 系統互動", () => {
     const health = await serverJson("/health");
     expect(health.status).toBe(200);
 
-    browser = await chromium.launch();
+    browser = await launchSystemBrowser();
     adminPage = await loginAdmin();
     // 收場（session close）會把 broadcast 切成 standby，standby 下彈幕只進
     // 暫存佇列不廣播 —— 這是產品的真實行為，測試前先確保「顯示中」。
@@ -104,14 +105,18 @@ test.describe("Server ↔ Client 系統互動", () => {
     if (await _skip.isVisible().catch(() => false)) await _skip.click();
     await main.locator('[data-client-action="edit-conn"]').click();
     await main.waitForSelector("#conn-server-input", { state: "visible" });
-    await main.evaluate(({ h, p }) => {
+    // 新伺服器預設要連線密碼：從後台讀出來，填進桌面端（使用者也是這樣做）。
+    const wsAuth = await adminPage.evaluate(async () => (await fetch("/admin/ws-auth")).json());
+    await main.evaluate(({ h, p, token }) => {
+      const ti = document.getElementById("ws-token-input");
+      if (ti) { ti.value = token; ti.dispatchEvent(new Event("input")); ti.dispatchEvent(new Event("change")); }
       const sv = document.getElementById("conn-server-input");
       const hi = document.getElementById("host-input");
       const pi = document.getElementById("port-input");
       if (sv) sv.value = `${h}:${p}`;
       if (hi) { hi.value = h; hi.dispatchEvent(new Event("input")); }
       if (pi) { pi.value = String(p); pi.dispatchEvent(new Event("input")); }
-    }, { h: "127.0.0.1", p: proxy.port });
+    }, { h: "127.0.0.1", p: proxy.port, token: wsAuth.require_token ? wsAuth.token : "" });
 
     // 開 overlay，等 child 視窗出現
     await main.evaluate(() => window.OverlayControl.start());
@@ -210,44 +215,67 @@ test.describe("Server ↔ Client 系統互動", () => {
     await expect(btn).toHaveAttribute("aria-pressed", "false");
   });
 
-  test("帶暱稱的彈幕，軌道高度要涵蓋整塊（2026-07-30 回歸：暱稱疊字）", async () => {
-    // 使用者回報：帶暱稱的彈幕會遮住其他彈幕的文字下緣。根因是軌道分配
-    // 只量 h1（訊息文字），暱稱列讓整塊高 ~38%，下緣侵入下一條軌道。
-    // 這裡攔截 findAvailableTrack，驗證傳入的高/寬涵蓋整個 wrapper。
-    await overlay.evaluate(() => {
-      const orig = window.findAvailableTrack;
-      window.__trackCalls = [];
-      window.findAvailableTrack = (area, h, w, speed) => {
-        window.__trackCalls.push({ h, w });
-        return orig(area, h, w, speed);
-      };
+  test("帶暱稱的彈幕不會疊到別則上（2026-07-30 回歸：暱稱疊字）", async () => {
+    // 使用者回報：帶暱稱的彈幕會遮住其他彈幕的文字下緣。根因是軌道分配只量
+    // 訊息文字，暱稱列讓整塊高約 38%，下緣侵入下一條軌道。現在桌面端用共用的
+    // overlay-layout.js 量整個 wrapper（單元測試在 overlay-layout.test.js），
+    // 這裡驗使用者看得到的結果：同時送幾則帶暱稱的彈幕，畫面上任兩則都不重疊。
+    const stamp = Date.now();
+    const markers = Array.from({ length: 6 }, (_, i) => `E2E-暱稱-${stamp}-${i}`);
+    for (const text of markers) {
+      const fired = await serverJson("/fire", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text, color: "88ccff", size: 40, speed: 3,
+          nickname: "測試暱稱-NICK-20字內", // server 驗證上限 20 字（validation.py）
+        }),
+      });
+      expect(fired.status).toBe(200);
+    }
+    await expect(overlay.locator(`.danmu:has-text("${markers[0]}")`).first()).toBeVisible({
+      timeout: 10000,
     });
-    const marker = `E2E-暱稱-dggyj-${Date.now()}`;
-    const fired = await serverJson("/fire", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: marker, color: "88ccff", size: 40, speed: 3,
-        nickname: "測試暱稱-NICK-20字內",  // server 驗證上限 20 字（validation.py）
-      }),
-    });
-    expect(fired.status).toBe(200);
-    const danmu = overlay.locator(`.danmu:has-text("${marker}")`).first();
-    await expect(danmu).toBeVisible({ timeout: 10000 });
 
-    const m = await danmu.evaluate((el) => {
-      const wrapper = el.parentElement;
-      const wr = wrapper.getBoundingClientRect();
-      const hr = el.getBoundingClientRect();
-      const call = (window.__trackCalls || [])[0] || null;
-      return { wrapperH: wr.height, wrapperW: wr.width, h1H: hr.height, call };
-    });
-    expect(m.call).not.toBeNull();
-    // 整塊必須比 h1 高（暱稱真的有佔位）……
-    expect(m.wrapperH).toBeGreaterThan(m.h1H + 8);
-    // ……而軌道分配拿到的高/寬必須涵蓋整塊（允許 1px 取整誤差）
-    expect(m.call.h).toBeGreaterThanOrEqual(m.wrapperH - 1);
-    expect(m.call.w).toBeGreaterThanOrEqual(m.wrapperW - 1);
+    let sampled = 0;
+    for (let i = 0; i < 8; i++) {
+      const boxes = await overlay.evaluate((prefix) => {
+        return [...document.querySelectorAll(".danmu")]
+          .filter((el) => el.textContent.includes(prefix))
+          .map((el) => {
+            const wrapper = el.parentElement;
+            const r = wrapper.getBoundingClientRect();
+            const nick = wrapper.querySelector("span");
+            return {
+              text: el.textContent,
+              hasNick: !!nick && nick !== el && nick.getBoundingClientRect().height > 0,
+              h1H: el.getBoundingClientRect().height,
+              r: { l: r.left, t: r.top, rt: r.right, b: r.bottom, h: r.height },
+              shown: getComputedStyle(wrapper).visibility !== "hidden" && r.right > 0 && r.left < innerWidth,
+            };
+          })
+          .filter((b) => b.shown);
+      }, `E2E-暱稱-${stamp}`);
+      for (const b of boxes) {
+        // 暱稱真的有佔位：整塊比訊息文字高。
+        expect(b.hasNick, `${b.text} 沒有暱稱列`).toBe(true);
+        expect(b.r.h).toBeGreaterThan(b.h1H + 8);
+      }
+      for (let x = 0; x < boxes.length; x++) {
+        for (let y = x + 1; y < boxes.length; y++) {
+          const p = boxes[x].r, q = boxes[y].r;
+          const overlapW = Math.min(p.rt, q.rt) - Math.max(p.l, q.l);
+          const overlapH = Math.min(p.b, q.b) - Math.max(p.t, q.t);
+          expect(
+            overlapW > 1 && overlapH > 1,
+            `${boxes[x].text} 與 ${boxes[y].text} 疊在一起（${overlapW.toFixed(0)}×${overlapH.toFixed(0)}px）`,
+          ).toBe(false);
+        }
+      }
+      if (boxes.length >= 2) sampled++;
+      await overlay.waitForTimeout(400);
+    }
+    expect(sampled, "至少要有幾次同時看到兩則以上，比對才有意義").toBeGreaterThan(2);
   });
 
   test("觀眾在瀏覽器 viewer 頁打字送出 → overlay 渲染（三方完整鏈路）", async () => {

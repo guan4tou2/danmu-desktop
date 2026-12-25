@@ -11,16 +11,21 @@
 
 const _hosts = new Set();
 
+// 主機名稱不分大小寫：`Example.com` 與 `example.com` 是同一個信任項目。
+function _key(host, port) {
+  return `${host.trim().toLowerCase()}:${Number(port)}`;
+}
+
 function add(host, port) {
   if (typeof host !== "string" || !host.trim()) return;
   const p = Number(port);
   if (!Number.isInteger(p) || p < 1 || p > 65535) return;
-  _hosts.add(`${host.trim()}:${p}`);
+  _hosts.add(_key(host, p));
 }
 
 function has(host, port) {
   if (typeof host !== "string") return false;
-  return _hosts.has(`${host}:${Number(port)}`);
+  return _hosts.has(_key(host, port));
 }
 
 // Remove a single host:port entry. Used by `conn:test` to revert temporary
@@ -28,7 +33,7 @@ function has(host, port) {
 // currently active configuration.
 function remove(host, port) {
   if (typeof host !== "string") return;
-  _hosts.delete(`${host}:${Number(port)}`);
+  _hosts.delete(_key(host, port));
 }
 
 function clear() {

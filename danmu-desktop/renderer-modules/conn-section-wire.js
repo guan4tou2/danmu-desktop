@@ -261,7 +261,10 @@ function initConnSection({ api } = {}) {
       // Auto-test after saving so the user gets instant feedback.
       if (parsed) {
         const token = tokenInput && tokenInput.value ? tokenInput.value : "";
-        connTest.start({ host: parsed.host, port: parsed.port, token });
+        const test = connTest.start({ host: parsed.host, port: parsed.port, token });
+        // 首次設定精靈等的就是這一次測試，不另外再測一次（同時兩條測試連線，
+        // 伺服器只剩一個名額時第二條會被 1013 拒絕）。
+        document.dispatchEvent(new CustomEvent("conn:saved", { detail: { test } }));
       }
     });
   }
@@ -292,8 +295,10 @@ function initConnSection({ api } = {}) {
     const syncMultiDisplay = syncMultiDisplayCheckbox
       ? !!syncMultiDisplayCheckbox.checked
       : !!saved.syncMultiDisplay;
-    const wsToken = tokenInput && tokenInput.value
-      ? tokenInput.value.trim()
+    // 欄位在就以欄位為準，空的也照存：使用者清掉密碼、換到不用密碼的伺服器
+    // 時，不能把舊密碼補回來（啟動時欄位會從存檔填好，所以沒改就是原值）。
+    const wsToken = tokenInput
+      ? (tokenInput.value || "").trim()
       : typeof saved.wsToken === "string"
         ? saved.wsToken
         : "";

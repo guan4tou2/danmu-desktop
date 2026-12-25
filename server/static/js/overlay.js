@@ -371,9 +371,10 @@
   var HEARTBEAT_TIMEOUT = 30000;
 
   function getReconnectDelay(attempt) {
-    // Exponential backoff: 1s, 2s, 4s, 8s, 16s max
-    var base = 1000 * Math.pow(2, attempt);
-    return Math.min(base, 16000);
+    // 退避 1→2→4→8→10 秒，之後每 10 秒一次，±20% 抖動；跟桌面版投影同一套
+    // （2026-12-25）。抖動讓同一場的多個畫面不會在伺服器回來的同一刻一起連。
+    var base = Math.min(1000 * Math.pow(2, Math.min(attempt, 10)), 10000);
+    return Math.round(base + base * 0.2 * (Math.random() * 2 - 1));
   }
 
   function startHeartbeat() {
@@ -387,20 +388,82 @@
           if (Date.now() - lastHeartbeatResponse > HEARTBEAT_TIMEOUT) {
             console.log("[overlay] Heartbeat timeout, closing connection");
             clearInterval(heartbeatInterval);
-            ws.close();
+            dropSocket("heartbeat timeout");
           }
         } catch (e) {
           console.error("[overlay] Heartbeat send error:", e.message);
           clearInterval(heartbeatInterval);
-          ws.close();
+          dropSocket("heartbeat send failed");
         }
       }
     }, 15000);
   }
 
+  // 判定連線已死時直接走斷線流程，不等 onclose：TCP 已經靜默斷掉時，瀏覽器
+  // 送出關閉訊框後要等很久才放棄（跟桌面版 overlay-ws.js 同一套）。
+  function dropSocket(reason) {
+    var dead = ws;
+    if (!dead || dead.readyState === WebSocket.CLOSED) return;
+    var onclose = dead.onclose;
+    dead.onclose = null;
+    dead.onerror = null;
+    dead.onmessage = null;
+    try { dead.close(); } catch (_) { /* already closing */ }
+    console.log("[overlay] Dropping connection:", reason);
+    if (typeof onclose === "function") onclose.call(dead, { code: 1006, reason: reason });
+  }
+
+  // 主動確認連線還活著（2026-12-25，參考 alma PM-267）：睡眠喚醒、換網路、
+  // OBS 切回場景後，連線常常已經死了卻還是 OPEN。送一次心跳，5 秒內沒有任何
+  // 訊息就判定斷線；已經斷線、正在退避的就立刻重試。
+  var PROBE_TIMEOUT = 5000;
+  var CONNECT_TIMEOUT = 10000;
+  var probeTimer = null;
+  var connectTimer = null;
+  // 收到的訊息數（探測用計數判斷，不比時間戳；見 overlay-ws.js）。
+  var messagesReceived = 0;
+  function checkAlive(trigger) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      if (probeTimer) return;
+      var probed = ws;
+      var seenBefore = messagesReceived;
+      try {
+        probed.send(JSON.stringify({ type: "heartbeat", timestamp: Date.now() }));
+      } catch (_) {
+        dropSocket(trigger + ": send failed");
+        return;
+      }
+      probeTimer = setTimeout(function () {
+        probeTimer = null;
+        if (ws === probed && probed.readyState === WebSocket.OPEN && messagesReceived === seenBefore) {
+          dropSocket(trigger + ": no reply in " + PROBE_TIMEOUT / 1000 + "s");
+        }
+      }, PROBE_TIMEOUT);
+    } else if (!ws || ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) {
+      console.log("[overlay] " + trigger + ", reconnecting now");
+      reconnectAttempts = 0;
+      connect();
+    }
+  }
+
+  var reconnectTimer = null;
+
   function connect() {
     let nextEffect = null;
+    // 排好的重連與手動觸發的 connect()（例如 OBS 切回場景）只留一個；舊
+    // socket 的 onclose 也先拆掉，不然關掉它會再排一次重連，兩條鏈互相把
+    // 對方剛連上的 socket 關掉。
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    clearTimeout(probeTimer);
+    probeTimer = null;
+    clearTimeout(connectTimer);
     if (ws) {
+      // 舊 socket 的 onclose 不會再跑，它負責的清理在這裡先做。
+      window.OverlayPoll?.hide();
+      clearInterval(heartbeatInterval);
+      ws.onclose = null;
+      ws.onerror = null;
       try { ws.close(); } catch (_) { /* ignore */ }
     }
 
@@ -412,10 +475,19 @@
 
     console.log("[overlay] Connecting to", url);
     ws = new WebSocket(url);
+    // 每次嘗試都有上限（參考 alma 的 REGISTER_TIMEOUT）：被吞掉的連線既不成功
+    // 也不失敗，要等作業系統的 TCP 逾時才輪到下一次。
+    var attempt = ws;
+    connectTimer = setTimeout(function () {
+      if (ws === attempt && attempt.readyState === WebSocket.CONNECTING) dropSocket("connect timeout");
+    }, CONNECT_TIMEOUT);
 
     ws.onopen = function () {
+      clearTimeout(connectTimer);
       console.log("[overlay] Connected");
-      reconnectAttempts = 0;
+      // 退避計數在收到第一則伺服器訊息時才歸零（見 onmessage）：連線密碼不對
+      // （1008）、連線數已滿（1013）都是握手完成後才被關，在這裡歸零會變成
+      // 每秒重試，左下角的斷線提示也永遠出不來。
       lastHeartbeatResponse = Date.now();
       startHeartbeat();
       // Reset idle state back to "idle" palette (cyan dot, no spinner).
@@ -451,7 +523,7 @@
           target: String(url).split("?")[0],
         });
       }
-      setTimeout(connect, delay);
+      reconnectTimer = setTimeout(connect, delay);
       reconnectAttempts++;
     };
 
@@ -461,6 +533,8 @@
 
     ws.onmessage = function (event) {
       lastHeartbeatResponse = Date.now();
+      messagesReceived++;
+      reconnectAttempts = 0;
       // Hide CONNECTING state on the first real message (beats the 500ms timer).
       if (!connectingDidHide) hideConnecting();
       var txt = event.data;
@@ -652,14 +726,19 @@
   }
 
   // Reconnect on visibility change (e.g. OBS scene switch)
+  // 回到前景（OBS 切回場景）、網路恢復、電腦剛睡醒：主動確認連線。握手中
+  // （CONNECTING）的不打斷，見 checkAlive。
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") {
-      if (!ws || ws.readyState !== WebSocket.OPEN) {
-        console.log("[overlay] Page visible, reconnecting");
-        connect();
-      }
-    }
+    if (document.visibilityState === "visible") checkAlive("visible");
   });
+  window.addEventListener("online", function () { checkAlive("online"); });
+  // 睡眠時計時器停擺：醒來後兩次 tick 的間隔遠大於 5 秒，就當作剛喚醒。
+  var lastTick = Date.now();
+  setInterval(function () {
+    var now = Date.now();
+    if (now - lastTick > 20000) checkAlive("wake");
+    lastTick = now;
+  }, 5000);
 
   // ── Track management ───────────────────────────────────────────────────────
   var danmuTracks = [];

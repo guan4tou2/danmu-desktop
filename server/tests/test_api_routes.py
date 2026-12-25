@@ -26,6 +26,32 @@ def test_get_settings_content_type(client):
     assert "application/json" in res.content_type
 
 
+def test_public_state_settings_version_tracks_settings(client):
+    """觀眾頁靠 settings_version 決定要不要重抓 /get_settings：設定不變時版本
+    不變，改了任何一個值版本就變。"""
+    from server.services.settings import set_toggle
+
+    first = client.get("/session/public-state").get_json()["settings_version"]
+    assert re.fullmatch(r"[0-9a-f]{8}", first)
+    assert client.get("/session/public-state").get_json()["settings_version"] == first
+
+    opacity_on = client.get("/get_settings").get_json()["Opacity"][0]
+    set_toggle("Opacity", not opacity_on)
+    try:
+        assert client.get("/session/public-state").get_json()["settings_version"] != first
+    finally:
+        set_toggle("Opacity", opacity_on)
+    assert client.get("/session/public-state").get_json()["settings_version"] == first
+
+
+def test_get_settings_carries_its_own_version(client):
+    """版本標頭跟內容出自同一份快照，與 /session/public-state 的版本同一套算法。"""
+    res = client.get("/get_settings")
+    version = res.headers.get("X-Settings-Version")
+    assert re.fullmatch(r"[0-9a-f]{8}", version)
+    assert client.get("/session/public-state").get_json()["settings_version"] == version
+
+
 # ---------------------------------------------------------------------------
 # /fonts and /api/fonts
 # ---------------------------------------------------------------------------

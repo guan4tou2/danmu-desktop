@@ -136,10 +136,14 @@ test("first run asks exactly one question (design 04 · S1)", () => {
   expect(html).toContain('id="client-onboarding-input"');
   expect(html).toContain("data-onboarding-continue");
   expect(html).toContain("data-onboarding-skip");
-  // 只有一個輸入欄位
+  // 一開始只有一個輸入欄位。連線密碼欄預設隱藏，伺服器回「需要密碼」時
+  // 才展開（2026-12-25）；不需要密碼的伺服器仍然只問一題。
   const panel = html.slice(html.indexOf('id="client-onboarding"'));
   const onboarding = panel.slice(0, panel.indexOf("</div>\n    </div>"));
-  expect((onboarding.match(/<input/g) || []).length).toBe(1);
+  const tokenBlock = onboarding.match(/<div[^>]*data-onboarding-token[^>]*>[\s\S]*?<\/div>/);
+  expect(tokenBlock && tokenBlock[0]).toMatch(/^<div[^>]*\shidden[\s>]/);
+  const visible = onboarding.replace(tokenBlock[0], "");
+  expect((visible.match(/<input/g) || []).length).toBe(1);
 
   expect(html).not.toContain('id="firstRunGate"');
   expect(html).not.toContain("data-firstrun-action");
