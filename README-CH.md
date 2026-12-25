@@ -150,7 +150,7 @@ PYTHONPATH=.. uv run python -m server.app    # HTTP 與 /ws 都由這裡提供
 更新 Mac 版時，請先結束應用程式，再用解壓後的版本取代舊版。使用者設定會保留。
 Windows 維持可攜版，不發布更新 metadata。
 
-**v5.16.0、v5.15.2、v5.15.1 和 v5.15.0** 的 Windows 版未簽章，Mac 版採 ad-hoc 簽章、未經 Apple 公證，系統可能阻擋執行。v5.15.1 起可用 `gh attestation verify 檔名 --repo guan4tou2/danmu-desktop` 驗證各附件的 GitHub 建置來源。
+**v5.17.0、v5.16.0、v5.15.2、v5.15.1 和 v5.15.0** 的 Windows 版未簽章，Mac 版採 ad-hoc 簽章、未經 Apple 公證，系統可能阻擋執行。v5.15.1 起可用 `gh attestation verify 檔名 --repo guan4tou2/danmu-desktop` 驗證各附件的 GitHub 建置來源。
 
 ### 投影前先試送
 

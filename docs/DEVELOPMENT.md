@@ -109,7 +109,7 @@
 
 ### 簽章設定
 
-**僅 v5.15.1、v5.15.2 與 v5.16.0 例外**（清單在 `build.yml` 與 `test_ci_workflows.py::DISCLOSED_UNSIGNED_VERSIONS`）。Windows 建置須確認 EXE 未簽章，macOS 建置須解壓並驗證 ad-hoc 簽章，未經 Apple 公證。各版的發行說明（`.github/release-notes-<版本>.md`）會標明兩平台限制。其他版本缺少正式憑證時會停止發布；要再開例外，得同時加進兩處清單並附上該版的發行說明。
+**僅 v5.15.1、v5.15.2、v5.16.0 與 v5.17.0 例外**（清單在 `build.yml` 與 `test_ci_workflows.py::DISCLOSED_UNSIGNED_VERSIONS`）。Windows 建置須確認 EXE 未簽章，macOS 建置須解壓並驗證 ad-hoc 簽章，未經 Apple 公證。各版的發行說明（`.github/release-notes-<版本>.md`）會標明兩平台限制。其他版本缺少正式憑證時會停止發布；要再開例外，得同時加進兩處清單並附上該版的發行說明。
 
 其他版本請在 GitHub 儲存庫的 Settings → Secrets and variables → Actions 設定下列 repository secrets。只透過受管的憑證流程提供，請勿寫入版本庫、討論串或建置紀錄。
 
