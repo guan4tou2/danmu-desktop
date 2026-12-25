@@ -304,8 +304,8 @@ test("Desktop runtime shells do not expose old Overlay labels", () => {
   expect(childHtml).not.toContain("fonts.gstatic.com");
   // 2026-09-08 設計稿 14：這面畫面觀眾會在投影幕上看到，不該是全大寫英文。
   // 上一輪把 OVERLAY 改成 DESKTOP，這一輪照詞彙表改成「顯示層」並改白話。
-  expect(overlayJs).toContain("顯示層（靜默模式）");
-  expect(overlayJs).toContain("已暫停顯示彈幕");
+  // 2026-12-25：斷線畫面改成左下角的小卡片（OBS 不能被蓋黑），文案跟著改白話。
+  expect(overlayJs).toContain("大螢幕已斷線");
   for (const dead of [
     "OVERLAY · SILENT MODE", "OVERLAY PAUSED",
     "DESKTOP · SILENT MODE", "NO DANMU RENDERING · DESKTOP PAUSED",

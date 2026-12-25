@@ -90,7 +90,7 @@ from .credentials import (
     _preserve_unreadable,
     _target_state,
 )
-from .export import inventory, pack
+from .export import inventory, oversized_files, pack
 from .restore import _RELOAD_AFTER_RESTORE, unpack
 
 __all__ = [
@@ -125,6 +125,7 @@ __all__ = [
     "_same_file",
     "_target_state",
     "inventory",
+    "oversized_files",
     "pack",
     "unpack",
 ]

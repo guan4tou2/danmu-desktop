@@ -355,12 +355,16 @@ describe("initConnectionStatusHandler() – onConnectionStatus state mutations",
     expect(published).toEqual([{ running: false, status: "failed" }]);
   });
 
-  test("'connection-failed' re-enables inputs and shows error toast", () => {
+  test("'connection-failed' re-enables inputs and leaves the explanation to the banner", () => {
     notify({ status: "connected" });
-    notify({ status: "connection-failed" });
+    notify({ status: "connection-failed", reason: "unauthorized" });
     expect(document.getElementById("host-input").disabled).toBe(false);
     expect(document.getElementById("port-input").disabled).toBe(false);
-    expect(deps.showToast).toHaveBeenCalledWith(expect.any(String), "error");
+    // 橫幅說明原因並有「重試」；錯誤 toast 會蓋住橫幅的按鈕，所以不再跳。
+    expect(deps.showToast).not.toHaveBeenCalledWith(expect.any(String), "error");
+    expect(document.body.dataset.connFailReason).toBe("unauthorized");
+    notify({ status: "connecting" });
+    expect(document.body.dataset.connFailReason).toBe("");
   });
 
   test("'connection-failed' second call is ignored (connectionFailureNotified guard)", () => {

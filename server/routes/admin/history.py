@@ -384,7 +384,8 @@ def _resolve_session_window(session_id, all_records):
 
     from ...services import session_service
 
-    candidates = list(session_service.get_archive(limit=200))
+    # 整份封存：列表「全部顯示」後看得到的每一場都要匯得出來。
+    candidates = list(session_service.get_archive(limit=None))
     current = session_service.get_state()
     if current.get("status") == "live" and current.get("id"):
         candidates.append(current)

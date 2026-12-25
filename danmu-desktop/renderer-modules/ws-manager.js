@@ -157,7 +157,7 @@ function startOverlay() {
 
   setUiState("connecting");
   updateConnectionStatus("connecting", t("statusConnecting"));
-  showToast(t("toastStarting"), "info");
+  state.startingToast = showToast(t("toastStarting"), "info");
 }
 
 /** Stops the overlay session and resets the UI to idle. */
@@ -281,6 +281,18 @@ function initConnectionStatusHandler({
 
   window.API.onConnectionStatus((data) => {
     console.log("[Renderer] Connection status update:", data);
+    // 有結果了，「正在啟動」那則就收掉，不要跟結果疊在一起。
+    if (data.status !== "connecting" && state.startingToast) {
+      state.startingToast.remove();
+      state.startingToast = null;
+    }
+    // 失敗原因給主視窗的連線橫幅用（例如連線密碼錯誤）。只有連線狀態本身
+    // 改變才清掉：display-migrated 這類螢幕事件不代表連線好了。
+    if (data.status === "connection-failed") {
+      document.body.dataset.connFailReason = typeof data.reason === "string" ? data.reason : "";
+    } else if (["connecting", "connected", "disconnected", "stopped"].includes(data.status)) {
+      document.body.dataset.connFailReason = "";
+    }
 
     if (data.status === "connected") {
       if (getCurrentStatus() !== "connected") {
@@ -324,13 +336,9 @@ function initConnectionStatusHandler({
         "Connection failed",
         "連線失敗"
       );
-      const failureToastText = getLocalizedText(
-        "toastConnectionFailed",
-        "Unable to reach the server. Please verify settings.",
-        "無法連線至伺服器，請檢查設定"
-      );
+      // 不再另外跳錯誤 toast：主視窗頂端的連線橫幅會說明原因並附「重試」
+      // 「變更位址」，toast 疊在右上角剛好蓋住那兩顆按鈕。
       updateConnectionStatus("connection-failed", failureStatusText);
-      showToast(failureToastText, "error");
       hideConnectionStatus(3000);
     } else if (data.status === "stopped") {
       state.overlayActive = false;

@@ -100,7 +100,7 @@
       subtitle: function (host) {
         return _joinReachable() ? "用手機掃描 QR 連入 " + host : "打字，就會飛到這個螢幕上";
       },
-      noteHtml: function (code) { return '或輸入 6 碼連線碼: <span class="overlay-idle-pair-code" id="overlayIdlePairCode">' + code + '</span>'; },
+      noteHtml: function (code) { return '或輸入 6 碼連線碼：<span class="overlay-idle-pair-code" id="overlayIdlePairCode">' + code + '</span>'; },
       actionsHtml: '<span class="overlay-idle-hint">⌥⌘C 複製配對碼，ESC 進入設定</span>',
     },
     // 2026-09-08：這個狀態實際上只有**重連**會進來（見 onclose 的
@@ -310,10 +310,9 @@
   var heartbeatInterval = null;
   var lastHeartbeatResponse = Date.now();
 
-  // ── 2026-05-18 design v4-r6: silent-mode chrome ────────────────────────────
-  // Full-screen overlay that takes over when WS reconnect attempts ≥ 3.
-  // Concentric pulsing rings, dim Danmu Fire branding, attempt counter,
-  // last-connected timestamp, target WS URL. Hidden on reconnect.
+  // ── 斷線提示 ───────────────────────────────────────────────────────────────
+  // 重連失敗 3 次以上時，在左下角放一張小卡片。畫面其他地方保持透明：
+  // OBS 的瀏覽器來源也用這一頁，蓋滿整個畫面會讓直播變黑。
   var _silentModeEl = null;
   var _silentLastConnected = null;
   var _silentTimer = 0;
@@ -325,43 +324,26 @@
       el = document.createElement("div");
       el.id = "overlay-silent-mode";
       el.className = "overlay-silent";
+      el.setAttribute("role", "status");
       el.innerHTML = ''
-        + '<div class="overlay-silent__chrome">'
-        + '  <div class="overlay-silent__brand">Danmu Fire</div>'
-        + '  <span class="overlay-silent__mode">顯示層（靜默模式）</span>'
-        + '  <span class="overlay-silent__pill">'
-        + '    <span class="overlay-silent__pill-dot"></span>未連線'
-        + '  </span>'
+        + '<div class="overlay-silent__title">'
+        +   '<span class="overlay-silent__dot" aria-hidden="true"></span>'
+        +   '<span data-silent-sub>大螢幕已斷線，重新連線中</span>'
         + '</div>'
-        + '<div class="overlay-silent__center">'
-        + '  <div class="overlay-silent__ring overlay-silent__ring--outer">'
-        + '    <div class="overlay-silent__ring overlay-silent__ring--inner">'
-        + '      <div class="overlay-silent__core"></div>'
-        + '    </div>'
-        + '  </div>'
-        + '  <div class="overlay-silent__title">重新連線中</div>'
-        + '  <div class="overlay-silent__sub" data-silent-sub>連不到伺服器，— 秒後再試</div>'
-        + '  <div class="overlay-silent__note">已暫停顯示彈幕</div>'
-        + '  <div class="overlay-silent__attempt" data-silent-attempt>第 — 次嘗試，間隔逐次加倍</div>'
-        + '</div>'
-        + '<div class="overlay-silent__last" data-silent-last>上次連線：—</div>'
-        + '<div class="overlay-silent__target" data-silent-target>連線位址：—</div>';
+        + '<div class="overlay-silent__line" data-silent-last>上次連線：—</div>'
+        + '<div class="overlay-silent__line" data-silent-target>連線位址：—</div>';
       document.body.appendChild(el);
-      _silentModeEl = el;
     }
     _silentModeEl = el;
 
     var backoffSec = Math.round((info.backoffMs || 0) / 1000);
     var subEl = el.querySelector("[data-silent-sub]");
-    var attemptEl = el.querySelector("[data-silent-attempt]");
-    var lastEl = el.querySelector("[data-silent-last]");
     var targetEl = el.querySelector("[data-silent-target]");
-    if (subEl) subEl.textContent = "連不到伺服器，" + backoffSec + " 秒後再試";
-    if (attemptEl) attemptEl.textContent = "第 " + info.attempt + " 次嘗試，間隔逐次加倍，下次 " + backoffSec + " 秒後";
+    if (subEl) subEl.textContent = "大螢幕已斷線，" + backoffSec + " 秒後重試（第 " + info.attempt + " 次）";
     if (targetEl) targetEl.textContent = "連線位址：" + (info.target || "—");
 
     if (!_silentTimer) {
-      _silentTimer = setInterval(function () {
+      var renderLast = function () {
         var lastNode = _silentModeEl && _silentModeEl.querySelector("[data-silent-last]");
         if (!lastNode || !_silentLastConnected) return;
         var ago = (Date.now() - _silentLastConnected) / 1000;
@@ -373,7 +355,9 @@
         lastNode.textContent = "上次連線："
           + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds())
           + "（" + label + "）";
-      }, 1000);
+      };
+      renderLast(); // 不要先顯示一秒「—」
+      _silentTimer = setInterval(renderLast, 1000);
     }
   }
 
@@ -441,7 +425,7 @@
       if (!connectingDidHide && !connectingHideTimer) {
         connectingHideTimer = setTimeout(hideConnecting, 500);
       }
-      // 2026-05-18 design v4-r6: clear silent-mode chrome on reconnect.
+      // 重新連上就收掉左下角的斷線提示。
       _hideSilentMode();
     };
 
@@ -458,15 +442,13 @@
       // doesn't expose a separate "reconnecting" state, so we map both
       // first-pair handshake and reconnect attempts to the same visual.
       _setIdleState("scanning");
-      // 2026-05-18 design v4-r6: after 3 failed reconnects, switch the
-      // entire overlay to silent-mode chrome (concentric pulsing rings +
-      // attempt counter + target WS URL). Renders OVER the overlay so
-      // any straggler danmu still on screen fade behind the dim layer.
+      // 重連失敗 3 次以上，在左下角放斷線提示（畫面其他地方保持透明）。
       if (reconnectAttempts >= 3) {
         _showSilentMode({
           attempt: reconnectAttempts + 1,
           backoffMs: delay,
-          target: url,
+          // 投影幕是公開畫面：只顯示位址，不印 ?token= 連線密碼。
+          target: String(url).split("?")[0],
         });
       }
       setTimeout(connect, delay);

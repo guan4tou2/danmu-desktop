@@ -183,6 +183,7 @@ describe("initOverlayWs connection bootstrap", () => {
     expect(window.API.sendConnectionStatus).toHaveBeenCalledWith(
       "connected",
       undefined,
+      undefined,
       undefined
     );
   });
@@ -197,12 +198,29 @@ describe("initOverlayWs connection bootstrap", () => {
     expect(window.API.sendConnectionStatus).toHaveBeenCalledWith(
       "connection-failed",
       undefined,
-      undefined
+      undefined,
+      "rejected"
     );
 
     // No reconnect ever gets scheduled — still just the one socket.
     jest.advanceTimersByTime(60000);
     expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  test("a 1008 'unauthorized' close tells the window the password is the problem", () => {
+    // 伺服器要連線密碼時，畫面要說「密碼錯或沒填」，不是叫人檢查位址。
+    const ws = startClient();
+    openAndSettle(ws);
+    window.API.sendConnectionStatus.mockClear();
+
+    ws.simulateClose(1008, "unauthorized");
+    jest.advanceTimersByTime(300);
+    expect(window.API.sendConnectionStatus).toHaveBeenCalledWith(
+      "connection-failed",
+      undefined,
+      undefined,
+      "unauthorized"
+    );
   });
 });
 

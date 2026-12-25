@@ -70,8 +70,9 @@ try {
       ipcRenderer.on("overlay:path", _handlers.path);
     },
     getOverlayConfig: () => ipcRenderer.invoke("overlay:get-config"),
-    sendConnectionStatus: (status, attempt, maxAttempts) => {
-      ipcRenderer.send("overlay-connection-status", { status, attempt, maxAttempts });
+    sendConnectionStatus: (status, attempt, maxAttempts, reason) => {
+      const why = reason === "unauthorized" || reason === "rejected" ? reason : undefined;
+      ipcRenderer.send("overlay-connection-status", { status, attempt, maxAttempts, reason: why });
     },
     onConnectionStatus: (callback) => {
       if (_handlers.connectionStatus) {

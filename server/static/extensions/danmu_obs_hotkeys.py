@@ -67,6 +67,23 @@ def explain(status):
     }.get(status, "HTTP %s" % status)
 
 
+QUEUED_STANDBY = "queued: the screen is on standby, it shows once the host starts the display"
+QUEUED_FULL = "queued: the screen is full, it shows when there is room"
+
+
+def describe(status, body=b""):
+    """explain(), except that a 200 whose body says "queued" is not on screen yet:
+    the display is on standby, or the screen is full and the message waits."""
+    if status == 200:
+        try:
+            data = json.loads(body or b"{}")
+        except ValueError:
+            data = {}
+        if isinstance(data, dict) and data.get("status") == "queued":
+            return QUEUED_STANDBY if data.get("reason") == "broadcast_standby" else QUEUED_FULL
+    return explain(status)
+
+
 def send(request, cafile="", timeout=5.0):
     """Send one request. Returns (status, reason). Never raises."""
     context = None
@@ -76,7 +93,7 @@ def send(request, cafile="", timeout=5.0):
         context = ssl.create_default_context(cafile=cafile.strip() or None)
     try:
         with urllib.request.urlopen(request, timeout=timeout, context=context) as resp:
-            return resp.status, explain(resp.status)
+            return resp.status, describe(resp.status, resp.read(4096))
     except urllib.error.HTTPError as exc:
         return exc.code, explain(exc.code)
     except (urllib.error.URLError, OSError, ValueError) as exc:

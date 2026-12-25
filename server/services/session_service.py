@@ -490,8 +490,10 @@ def set_viewer_end_behavior(behavior: str) -> Dict[str, Any]:
         return dict(_state)  # type: ignore[arg-type]
 
 
-def get_archive(limit: int = 100) -> List[Dict[str, Any]]:
-    """Return archived sessions newest-first (from sessions_archive.jsonl)."""
+def get_archive(limit: Optional[int] = 100) -> List[Dict[str, Any]]:
+    """Return archived sessions newest-first (from sessions_archive.jsonl).
+
+    ``limit=None`` returns every archived session."""
     if not _ARCHIVE_FILE.exists():
         return []
     records: List[Dict[str, Any]] = []
@@ -511,7 +513,7 @@ def get_archive(limit: int = 100) -> List[Dict[str, Any]]:
 
     # Newest-first
     records.sort(key=lambda r: r.get("started_at", 0), reverse=True)
-    return records[:limit]
+    return records if limit is None else records[:limit]
 
 
 def reset_for_tests() -> None:
