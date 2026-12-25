@@ -190,22 +190,22 @@ jobs:
         run: uv run flake8 .
 
   browser-module:
-    # 每個瀏覽器模組一個工作平行跑（原本六個依序跑要 4.5 分鐘）。各自另開
-    # 程序，跟 tests/test_browser_isolated.py 的做法一樣；清單要跟那支檔案的
-    # _BROWSER_MODULES 相同（test_ci_workflows.py 會檢查）。它們不計入覆蓋率。
+    # 瀏覽器模組分三個工作平行跑（原本六個依序跑要 4.5 分鐘）。每個模組各自
+    # 另開程序，跟 tests/test_browser_isolated.py 的做法一樣；清單要涵蓋那支
+    # 檔案的 _BROWSER_MODULES（test_ci_workflows.py 會檢查）。不計入覆蓋率。
     needs: plan
     if: needs.plan.outputs.run_tests == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
+        # Two modules per job, paired by measured run time (about 3 minutes
+        # each with setup, like the pytest shards). All jobs share the
+        # account's 20 concurrent runners, so more jobs mean more queueing.
         module:
-          - tests/test_browser_admin.py
-          - tests/test_browser_admin_routes.py
-          - tests/test_browser_fire_e2e.py
-          - tests/test_browser_overlay_render.py
-          - tests/test_browser_p3_pages.py
-          - tests/test_browser_viewer.py
+          - tests/test_browser_admin.py tests/test_browser_fire_e2e.py
+          - tests/test_browser_overlay_render.py tests/test_browser_admin_routes.py
+          - tests/test_browser_viewer.py tests/test_browser_p3_pages.py
     name: browser (${{ matrix.module }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -252,7 +252,13 @@ jobs:
           DANMU_BROWSER_TEST_CHILD: "1"
           ADMIN_PASSWORD: test
           PYTHONPATH: ".."
-        run: uv run python -m pytest -v ${{ matrix.module }}
+        # One pytest process per module: modules share module-level server
+        # fixtures and must not run in the same process.
+        run: |
+          for module in ${{ matrix.module }}; do
+            uv run python -m pytest -v "$module" || status=1
+          done
+          exit "${status:-0}"
 
   browser-test:
     # Required check. Passes when every browser module passed, or when the

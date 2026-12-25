@@ -7,7 +7,7 @@ Tests workflow（`.github/workflows/test.yml`）的流程與正式站部署方�
 `plan` 工作先執行 `scripts/ci-plan.sh`，決定要不要跑測試：
 
 - PR 只改文件（根目錄的 `*.md`、`docs/`、`.github/release-notes-*`）時略過測試。被略過的必過檢查會回報通過，所以純文件 PR 不必用 `--admin` 合併。
-- 其他 PR 會跑全部測試。pytest 分成 3 份、瀏覽器測試分成 6 個模組，同時跑。
+- 其他 PR 會跑全部測試。pytest 分成 3 份、瀏覽器測試的 6 個模組分成 3 組，同時跑，每份約 3 分鐘。帳號內所有 repo 共用同時 20 個工作的上限，所以不要再拆得更細：其他 repo 忙的時候，工作越多排隊越久。
 - 必過檢查的名稱不變：test、browser-test、js-test、e2e、pre-commit、pip-audit。`test` 與 `browser-test` 是彙總工作，分片全部通過才算通過。覆蓋率門檻（`pyproject.toml` 的 `fail_under`）在 `test` 合併各分片的覆蓋率後檢查。
 - e2e 工作也跑系統 e2e：在 CI 上啟動真伺服器（`ADMIN_PASSWORD=test`、port 4000），再用 xvfb 跑 `e2e/system-*.spec.js`。
 - Changelog workflow 檢查改了產品程式碼的 PR 有沒有在 `CHANGELOG.md` 的 `## [Unreleased]` 加一行。只改測試、CI 或重構時加上 `no-changelog` 標籤；dependabot 的 PR 不檢查。

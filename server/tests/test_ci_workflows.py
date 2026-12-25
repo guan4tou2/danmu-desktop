@@ -285,19 +285,23 @@ def test_desktop_release_attests_and_verifies_all_files_before_upload():
 
 
 def test_browser_tests_run_in_their_own_job_and_still_gate_releases():
-    """瀏覽器模組每個一個工作平行跑（2026-12-25）。三件事不能漏：主測試工作不重跑
-    它們、矩陣清單跟 test_browser_isolated.py 一致、兩個發行工作仍要等 browser-test。"""
+    """瀏覽器模組分組平行跑（2026-12-25）。三件事不能漏：主測試工作不重跑它們、
+    矩陣恰好涵蓋 test_browser_isolated.py 的每個模組一次、發行工作仍要等 browser-test。"""
     from tests.test_browser_isolated import _BROWSER_MODULES
 
     jobs = workflow_jobs("test")
     shard_run = "\n".join(step.get("run", "") for step in jobs["pytest-shard"]["steps"])
     assert "grep -v '^tests/test_browser_'" in shard_run
     module_job = jobs["browser-module"]
-    assert module_job["strategy"]["matrix"]["module"] == _BROWSER_MODULES
+    groups = module_job["strategy"]["matrix"]["module"]
+    listed = [module for group in groups for module in group.split()]
+    assert sorted(listed) == sorted(_BROWSER_MODULES)
+    assert len(listed) == len(set(listed))
     assert module_job["strategy"]["fail-fast"] is False
     module_run = "\n".join(step.get("run", "") for step in module_job["steps"])
     assert "playwright install" in module_run
-    assert "${{ matrix.module }}" in module_run
+    assert "for module in ${{ matrix.module }}" in module_run
+    assert 'pytest -v "$module"' in module_run
     gate = jobs["browser-test"]
     assert gate["if"] == "always()"
     assert set(gate["needs"]) == {"plan", "browser-module"}
