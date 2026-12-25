@@ -5,4 +5,4 @@
 {% set retry_label = "立即重試" %}
 {% set retry_countdown_sec = 5 %}
 
-{% block foot %}502 · 第 {{ attempt|default(1) }} / {{ max_attempts|default(10) }} 次{% endblock %}
+{% block foot %}<span>502</span><span>第 {{ attempt|default(1) }} / {{ max_attempts|default(10) }} 次</span>{% endblock %}

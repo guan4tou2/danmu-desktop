@@ -3063,5 +3063,11 @@ document.addEventListener("DOMContentLoaded", () => {
           });
       }
     })
-    .catch((err) => console.error("Failed to load settings:", err));
+    // 第一次設定套用完（或失敗）就標在 <html> 上：顏色欄位之後不會再被這一步重設。
+    // 瀏覽器測試等這個屬性再操作，不必猜請求何時回來。
+    .then(() => { document.documentElement.dataset.viewerSettings = "applied"; })
+    .catch((err) => {
+      console.error("Failed to load settings:", err);
+      document.documentElement.dataset.viewerSettings = "failed";
+    });
 });

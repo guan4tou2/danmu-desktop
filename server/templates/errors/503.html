@@ -6,5 +6,5 @@
 {% set retry_countdown_sec = retry_after|default(8) %}
 
 {% block foot %}
-  503 · {{ retry_after|default(8) }} 秒後自動重試{% if queue_position %} · 排隊 #{{ queue_position }}{% endif %}
+  <span>503</span><span>{{ retry_after|default(8) }} 秒後自動重試</span>{% if queue_position %}<span>排隊 #{{ queue_position }}</span>{% endif %}
 {% endblock %}

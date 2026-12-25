@@ -11051,6 +11051,10 @@ body.admin-pu-open { overflow: hidden; }
 
 /* 頁腳小字：狀態碼、時間戳、trace ref */
 .admin-err__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
   margin-top: var(--space-6);
   max-width: 100%;
   overflow-wrap: anywhere;
