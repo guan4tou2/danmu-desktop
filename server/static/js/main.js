@@ -2617,7 +2617,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // change so we don't churn UI every tick.
     if (settings) {
       const hash = JSON.stringify(settings);
-      if (_settingsHash !== null && hash !== _settingsHash) {
+      // _settingsHash 是 null 代表開頁那次沒抓到設定（還沒套用過），這一輪就套用。
+      if (hash !== _settingsHash) {
         currentSettings = settings;
         applyColorSettings(settings);
         if (currentSettings.FontFamily && currentSettings.FontFamily[0]) {
@@ -2883,7 +2884,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // --- Initialization ---
   fetch("/get_settings")
-    .then((res) => res.json())
+    .then((res) => res.json().then((settings) => {
+      // 記下開頁時套用的這一份（內容與版本出自同一份快照）。輪詢就以它為
+      // 基準：之後版本一變就重抓、內容不同就套用，開頁到第一輪輪詢之間的
+      // 改動也不會漏掉。
+      _settingsHash = JSON.stringify(settings);
+      _settingsVersion = res.headers.get("X-Settings-Version") || null;
+      return settings;
+    }))
     .then((settings) => {
       currentSettings = settings;
       applyColorSettings(settings);
