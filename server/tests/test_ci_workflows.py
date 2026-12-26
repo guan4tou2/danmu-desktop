@@ -1,4 +1,6 @@
 import json
+import re
+import shlex
 import tomllib
 from pathlib import Path
 
@@ -375,8 +377,42 @@ def test_test_only_changes_do_not_rebuild_the_image_or_ask_for_a_deploy():
     assert "!server/tests/**" in on["pull_request"]["paths"]
     # The exclusion is only safe while the image never copies the tests.
     dockerfile = (REPO_ROOT / "server/Dockerfile").read_text(encoding="utf-8")
-    assert "server/tests" not in dockerfile
-    assert "COPY server/ " not in dockerfile and "COPY server " not in dockerfile
+    assert not _copies_server_tests(dockerfile)
+    for mutant in (
+        "COPY server/ ./",
+        "COPY server ./",
+        "COPY --chown=appuser:appuser server/ ./",
+        'COPY ["server/", "./"]',
+        "COPY --link . /app",
+        "COPY server/tests/ tests/",
+        "COPY server/app.py \\\n    server/ ./",
+    ):
+        assert _copies_server_tests(mutant), mutant
+
+
+def _copies_server_tests(dockerfile):
+    """True when a COPY from the build context would bring server/tests along."""
+    joined = re.sub(r"\\\n", " ", dockerfile)
+    for line in joined.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) < 2 or parts[0].upper() not in ("COPY", "ADD"):
+            continue
+        rest = parts[1].strip()
+        while rest.startswith("--"):
+            flag, _, rest = rest.partition(" ")
+            if flag.startswith("--from"):
+                rest = ""
+            rest = rest.strip()
+        if not rest:
+            continue
+        operands = json.loads(rest) if rest.startswith("[") else shlex.split(rest)
+        for src in operands[:-1]:
+            norm = src.strip().rstrip("/").removeprefix("./") or "."
+            if norm in (".", "*", "server", "server/*", "server/.") or norm.startswith(
+                "server/tests"
+            ):
+                return True
+    return False
 
 
 def test_pytest_shards_cover_every_test_file_once_and_keep_the_coverage_floor():
