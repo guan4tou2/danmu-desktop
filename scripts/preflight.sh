@@ -34,7 +34,7 @@ step "viewer-base.css" fresh server "node scripts/build-viewer-css.mjs" static/c
 step "tokens.css symlink" test "$(readlink server/static/css/tokens.css)" = "../../../shared/tokens.css"
 step "CSS token lint" bash -c 'out=$(node scripts/check-css-tokens.test.mjs 2>&1) || { echo "$out"; exit 1; }; node scripts/check-css-tokens.mjs'
 step "server jest" bash -c "cd server && npm run -s test:js -- --runInBand --silent"
-step "desktop jest" bash -c "cd danmu-desktop && npx jest --testPathPatterns=tests/ --silent"
+step "desktop jest" bash -c "cd danmu-desktop && npm test -s -- --silent"
 
 # A committed change with no user-visible effect: SKIP_LABEL=true make preflight
 # (the same exception as the no-changelog label on the PR).
