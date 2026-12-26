@@ -11,7 +11,7 @@
     "build:webpack": "npm run sync:tokens && webpack",
     "build:i18n": "node scripts/build-i18n.js",
     "build": "npm run build:i18n && npm run build:webpack",
-    "test": "jest --testPathPatterns=tests/",
+    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js --testPathPatterns=tests/",
     "test:e2e": "npx playwright test",
     "test:system": "DANMU_E2E_SERVER=${DANMU_E2E_SERVER:-http://127.0.0.1:4000} npx playwright test e2e/system-*.spec.js"
   },

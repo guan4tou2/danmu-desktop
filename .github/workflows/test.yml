@@ -365,7 +365,7 @@ jobs:
 
       - name: Run Jest tests
         working-directory: danmu-desktop
-        run: npx jest --testPathPatterns=tests/
+        run: npm test
 
   e2e:
     needs: plan
