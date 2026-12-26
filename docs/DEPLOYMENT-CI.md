@@ -22,7 +22,7 @@ main 分支保護要求 PR 跟上 main（strict），所以 squash 合併後 mai
 
 ## 發行與部署
 
-1. 版號改變時發佈桌面版（GitHub Release），`server/`、`shared/` 等有改動時發佈伺服器映像。
+1. 版號改變時發佈桌面版（GitHub Release），`server/`、`shared/` 等有改動時發佈伺服器映像。只改 `server/tests/` 不算，因為映像不含測試。
 2. 伺服器映像發佈後，`deploy` 工作等待 `production` 環境的核准。核准人是 repo owner，在 Actions 頁面的那次執行裡按 Review deployments。
 3. 核准後，runner 用部署金鑰 SSH 到 VPS，只傳這次的 commit SHA。
 4. VPS 上的 `~/danmu-deploy.sh`（repo 裡的副本是 `scripts/vps/danmu-deploy.sh`）確認這個 SHA 在 main 上，fast-forward 到它，執行 `docker compose build server` 與 `up -d server`。VPS 已經在更新的 commit 上時，只重建、不倒退。

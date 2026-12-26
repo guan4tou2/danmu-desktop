@@ -365,6 +365,20 @@ def test_deploy_needs_approval_and_never_fires_on_production():
     assert "-X" not in code and "--data" not in code
 
 
+def test_test_only_changes_do_not_rebuild_the_image_or_ask_for_a_deploy():
+    plan = "\n".join(step.get("run", "") for step in workflow_jobs("test")["publish-plan"]["steps"])
+    assert "':(exclude)server/tests'" in plan
+    pr_paths = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/docker-build.yml").read_text(encoding="utf-8")
+    )
+    on = pr_paths.get("on", pr_paths.get(True))
+    assert "!server/tests/**" in on["pull_request"]["paths"]
+    # The exclusion is only safe while the image never copies the tests.
+    dockerfile = (REPO_ROOT / "server/Dockerfile").read_text(encoding="utf-8")
+    assert "server/tests" not in dockerfile
+    assert "COPY server/ " not in dockerfile and "COPY server " not in dockerfile
+
+
 def test_pytest_shards_cover_every_test_file_once_and_keep_the_coverage_floor():
     import re
 
