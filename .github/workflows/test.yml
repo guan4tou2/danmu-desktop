@@ -538,7 +538,9 @@ jobs:
           fi
           old=$(git show "$BEFORE:danmu-desktop/package.json" | node -p 'JSON.parse(require("fs").readFileSync(0)).version')
           if [[ "$old" != "$version" ]]; then echo "desktop=true" >> "$GITHUB_OUTPUT"; fi
-          if ! git diff --quiet "$BEFORE" HEAD -- server shared docker-compose.yml .env.example .github/workflows/docker-build.yml; then
+          # server/tests never reaches the image (see server/Dockerfile), so a
+          # test-only change must not rebuild it or ask for a deploy.
+          if ! git diff --quiet "$BEFORE" HEAD -- server shared docker-compose.yml .env.example .github/workflows/docker-build.yml ':(exclude)server/tests'; then
             echo "image=true" >> "$GITHUB_OUTPUT"
           fi
 

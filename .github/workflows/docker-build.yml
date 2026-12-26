@@ -12,6 +12,7 @@ on:
       - main
     paths:
       - "server/**"
+      - "!server/tests/**"
       - "shared/**"
       - "docker-compose.yml"
       - "server/Dockerfile"
